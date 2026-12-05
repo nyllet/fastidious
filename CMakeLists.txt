@@ -64,32 +64,6 @@ if(ENABLE_COVERAGE)
     endif()
 endif()
 
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import importlib.util; print(importlib.util.find_spec('stdlib_list') is not None)"
-    OUTPUT_VARIABLE PACKAGE_INSTALLED
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-)
-
-if(PACKAGE_INSTALLED STREQUAL "True")
-    message(STATUS "python3-stdlib-list is installed.")
-else()
-    # A bare 'pip install' is refused by an externally managed python - Homebrew's,
-    # and Debian's since bookworm - so a virtual environment is the advice that works
-    # everywhere. The interpreter is named because installing the package into any
-    # other python does nothing for this build.
-    message(FATAL_ERROR "The python package stdlib-list is not installed for ${Python3_EXECUTABLE}.
-Install it with your system's package manager:
-    debian/ubuntu: apt-get install python3-stdlib-list
-    openbsd:       pkg_add py3-stdlib-list
-or in a virtual environment, activated before running cmake:
-    python3 -m venv ~/.venvs/fastidious
-    . ~/.venvs/fastidious/bin/activate
-    pip install stdlib-list
-and then configure a fresh build directory, since this one has the interpreter cached.
-See docs/setup.md for more.")
-endif()
-
-
 # The same warnings in both branches, so a Debug and a Release configure agree about
 # what a grammar conflict is: -Werror -Weverything makes one fail the build either way.
 # -Wno-conflicts-sr alone would not have been enough to relax it - -Weverything also

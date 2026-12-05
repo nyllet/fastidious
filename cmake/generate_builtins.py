@@ -21,7 +21,6 @@ import keyword
 import platform
 import sys
 from pathlib import Path
-from stdlib_list import stdlib_list
 
 if len(sys.argv) != 3:
     print(
@@ -51,8 +50,12 @@ built_in_names = [
     if name.startswith('__') and name.endswith('__')
 ]
 
-python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
-stdlib_modules_sorted = sorted(stdlib_list(python_version))
+# The interpreter's own list rather than a table keyed by version: a table has to carry
+# an entry for each python release, and one it has no entry for is a build that fails
+# rather than a list that is merely behind. Only top level names are in it, which is all
+# that can ever be asked about - an import names a single NAME, which holds no dot.
+# '__main__' is importable and sys.stdlib_module_names leaves it out.
+stdlib_modules_sorted = sorted(set(sys.stdlib_module_names) | {"__main__"})
 
 # Sort the lists alphabetically
 built_in_functions_sorted = sorted(built_in_functions)

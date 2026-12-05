@@ -14,8 +14,6 @@ a starting point rather than a recipe that is known to work.
 - **bison 3.8.2** or later
 - **flex 2.6.4** or later
 - **Python 3.14.4** or later
-- **stdlib-list**, a Python package. It must be a release that knows your
-  version of Python: 0.12.0 works with Python 3.14.
 - **Boost headers**, for building generated programs that use a `dict`.
   Boost.MultiIndex is header-only, so there is nothing to link. fastidious only
   writes `find_package(Boost)` into the generated `CMakeLists.txt` when the
@@ -40,13 +38,8 @@ Debian 14 "forky" and Ubuntu 26.04 have recent enough versions; older releases
 do not.
 
 ```sh
-sudo apt-get install bison cmake flex g++ libboost-dev make python3 \
-    python3-stdlib-list
+sudo apt-get install bison cmake flex g++ libboost-dev make python3
 ```
-
-If your distribution's `python3-stdlib-list` is older than its Python, install
-stdlib-list with pip in a virtual environment instead, as described for macOS
-below. Creating a virtual environment needs the `python3-venv` package.
 
 ### macOS
 
@@ -68,20 +61,9 @@ yourself (in your shell profile, to make it permanent):
 export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
 ```
 
-Homebrew's Python does not let `pip` install packages into it directly, so
-install stdlib-list in a virtual environment. CMake picks up the Python of an
-active virtual environment, so activate it before configuring:
-
-```sh
-python3.14 -m venv ~/.venvs/fastidious
-. ~/.venvs/fastidious/bin/activate
-pip install stdlib-list
-```
-
 ### FreeBSD
 
-This is untested. Install Python 3.14 and the build tools, then
-install stdlib-list in a virtual environment as on macOS:
+This is untested. Install Python 3.14 and the build tools:
 
 ```sh
 pkg install bash bison boost-libs cmake flex python314

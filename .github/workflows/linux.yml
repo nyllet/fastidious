@@ -51,11 +51,6 @@ jobs:
         with:
           python-version: '>=3.14.4'
 
-      # generate_builtins.py introspects this package at configure time, and
-      # CMakeLists stops with a FATAL_ERROR when it is missing
-      - name: Install stdlib_list
-        run: python3 -m pip install stdlib_list
-
       # printed before the build so that a version mismatch is obvious in the log
       # rather than something to work out from a confusing cmake error
       - name: Report the toolchain
