@@ -1,0 +1,3 @@
+tests/negative/functions/function_used_as_a_value.py:27.13-18 [ERROR] 'framed' is a function, which fastidious cannot use as a value. Call it: 'framed(...)'
+tests/negative/functions/function_used_as_a_value.py:29.11-16 [ERROR] 'framed' is a function, which fastidious cannot use as a value. Call it: 'framed(...)'
+tests/negative/functions/function_used_as_a_value.py:30.11-16 [ERROR] 'framed' is a function, which fastidious cannot use as a value. Call it: 'framed(...)'

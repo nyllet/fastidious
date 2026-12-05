@@ -1,0 +1,1 @@
+tests/negative/encoding/null_character_in_a_string.py:21.12-17 [ERROR] a string cannot hold a null character

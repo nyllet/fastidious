@@ -1,0 +1,1 @@
+tests/negative/datatypes/mixed_key_types_in_a_dict.py:18.13-30 [ERROR] the keys of a dict must all have the same type: 'int' cannot join a dict keyed by 'str'

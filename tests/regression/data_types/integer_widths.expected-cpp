@@ -1,0 +1,54 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(integer_widths LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(integer_widths ${SOURCES})
+
+==== src/integer_widths.cpp
+#include <format>
+#include <iostream>
+/** @brief Asking for a particular c++ arithmetic type ... */
+
+/** @brief Declare a value of every arithmetic type fastidious understands ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto given = argc; // 1, but not a constant cppcheck can fold away
+short a = given;
+unsigned short b = given + 1;
+long c = given + 2;
+long long d = given + 3;
+unsigned int e = given + 4;
+unsigned long f = given + 5;
+unsigned long long g = given + 6;
+int h = given + 7;
+float i = given + 8;
+double j = given + 9;
+long double k = given + 10;
+std::cout << a << '\n';
+std::cout << b << '\n';
+std::cout << c << '\n';
+std::cout << d << '\n';
+std::cout << e << '\n';
+std::cout << f << '\n';
+std::cout << g << '\n';
+std::cout << h << '\n';
+std::cout << std::format("{}", i) << '\n';
+std::cout << std::format("{}", j) << '\n';
+std::cout << std::format("{}", k) << '\n';
+int total = a + b + c + d + e + f + g + h;
+std::cout << total << '\n';
+
+}

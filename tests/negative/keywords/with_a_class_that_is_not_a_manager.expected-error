@@ -1,0 +1,2 @@
+tests/negative/keywords/with_a_class_that_is_not_a_manager.py:26.5-8 [ERROR] 'Plain' is used as a context manager but has no __enter__. python needs both __enter__ and __exit__ for a with statement
+tests/negative/keywords/with_a_class_that_is_not_a_manager.py:26.5-8 [ERROR] 'Plain' is used as a context manager but has no __exit__. python needs both __enter__ and __exit__ for a with statement

@@ -1,0 +1,4 @@
+tests/negative/datatypes/attribute_of_a_builtin.py:22.11-16 [ERROR] 'str' has no attribute 'stri'
+tests/negative/datatypes/attribute_of_a_builtin.py:23.11-16 [ERROR] 'list' has no attribute 'lenght'
+tests/negative/datatypes/attribute_of_a_builtin.py:24.11-14 [ERROR] 'set' has no attribute 'siz'
+tests/negative/datatypes/attribute_of_a_builtin.py:25.11-16 [ERROR] 'dict' has no attribute 'entries'

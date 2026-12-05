@@ -1,0 +1,2 @@
+tests/negative/keywords/class/attribute_reached_by_its_bare_name.py:43.15-21 [ERROR] 'species' is an attribute of 'Dog' rather than a name in scope here: write 'self.species'
+tests/negative/keywords/class/attribute_reached_by_its_bare_name.py:44.15-19 [ERROR] 'noise' is an attribute of 'Dog' rather than a name in scope here: write 'self.noise'

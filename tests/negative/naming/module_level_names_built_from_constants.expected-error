@@ -1,0 +1,3 @@
+tests/negative/naming/module_level_names_built_from_constants.py:20.1-6 [ERROR] 'copied' is a compile time constant, so it is spelled 'COPIED'
+tests/negative/naming/module_level_names_built_from_constants.py:21.1-7 [ERROR] 'negated' is a compile time constant, so it is spelled 'NEGATED'
+tests/negative/naming/module_level_names_built_from_constants.py:22.1-5 [ERROR] 'total' is a compile time constant, so it is spelled 'TOTAL'

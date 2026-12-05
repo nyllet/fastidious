@@ -1,0 +1,1 @@
+tests/negative/private_names/private_name_at_module_level.py:20.1-9 [ERROR] '__VERSION' asks to be private, which only means something inside a class. Write 'VERSION'

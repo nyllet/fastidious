@@ -1,0 +1,4 @@
+tests/negative/keywords/class/class_used_as_a_value.py:31.13-17 [ERROR] 'Point' is a class, which fastidious cannot use as a value. Build one: 'Point(...)'
+tests/negative/keywords/class/class_used_as_a_value.py:33.11-15 [ERROR] 'Point' is a class, which fastidious cannot use as a value. Build one: 'Point(...)'
+tests/negative/keywords/class/class_used_as_a_value.py:34.16-20 [ERROR] 'Point' is a class, which fastidious cannot use as a value. Build one: 'Point(...)'
+tests/negative/keywords/class/class_used_as_a_value.py:35.15-19 [ERROR] 'Point' is a class, which fastidious cannot use as a value. Build one: 'Point(...)'

@@ -1,0 +1,1 @@
+tests/negative/syntax/line_longer_than_the_limit.py:30.121 [ERROR] this line is 123 characters long, and fastidious reads at most 120

@@ -1,0 +1,275 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "ast/name_expr.hpp"
+#include <optional>
+#include <cstddef>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+#include "ast/number_expr.hpp"
+#include "ast/call_expr.hpp"
+#include "ast/unary_expr.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/expression_node.hpp"
+#include "builtin_types.hpp"
+#include "code_generating_visitor.hpp"
+#include "location.hh"
+#include "semantic_validator.hpp"
+#include "symbol.hpp"
+#include "symbol_table.hpp"
+#include "type_inference_visitor.hpp"
+
+namespace ir {
+
+   NameExpr::NameExpr(std::string name, const Type& type)
+      : myName(std::move(name)), mySubscription(nullptr), myType(type) {
+   }
+
+   NameExpr::NameExpr(std::string name, const Type& type, std::unique_ptr<ExpressionNode> subscript)
+      : myName(std::move(name)), mySubscription(std::move(subscript)), myType(type) {
+   }
+
+}
+
+NameExpr::NameExpr(const yy::location& loc, const SymbolTable* st, const std::string& nm)
+   : ExpressionNode(loc), mySymbolTable(st), myName(nm), mySubscription(nullptr) {
+}
+
+NameExpr::NameExpr(const yy::location& loc, const SymbolTable* st, const std::string& nm,
+                   std::unique_ptr<ExpressionNode> en)
+   : ExpressionNode(loc), mySymbolTable(st), myName(nm), mySubscription(std::move(en)) {
+}
+
+namespace ir {
+   void NameExpr::accept(CodeGeneratingVisitor* cv) const {
+      cv->visit(this);
+   }
+}
+
+void NameExpr::accept(SemanticValidator* sv) const {
+   sv->visit(this);
+}
+
+void NameExpr::accept(TypeInferenceVisitor* tiv) const {
+   tiv->visit(this);
+}
+
+namespace {
+
+/**
+ * The constant index of a subscript, when it is a plain non-negative integer literal.
+ * -1 for anything else. A tuple can only be indexed by a constant in c++, since every
+ * element may have a different type, so that is the only case that can be lowered.
+ */
+   long long constantIndexOf(const ExpressionNode* subscript) {
+      const auto* const number = dynamic_cast<const NumberExpr*>(subscript);
+      if (number == nullptr) {
+         return -1;
+      }
+      const std::optional<long long> index = number->wholeNumber();
+      return index.has_value() && *index >= 0 ? *index : -1;
+   }
+
+/**
+ * Whether a subscript is a written-out index counted from the end. '-0' is not one:
+ * python reads it as 0, and so does the ordinary path.
+ */
+   bool countsFromTheEnd(const ExpressionNode* subscript) {
+      const auto* const negated = dynamic_cast<const UnaryExpr*>(subscript);
+      if (negated == nullptr || negated->getOperation() != UnaryOperation::Minus) {
+         return false;
+      }
+      const auto* const number = dynamic_cast<const NumberExpr*>(negated->getExpression());
+      const std::optional<long long> value = number == nullptr ? std::nullopt : number->wholeNumber();
+      return value.has_value() && *value > 0;
+   }
+
+}
+
+std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
+   //a private member is written without its leading underscores in c++; a '__x'
+   //anywhere else was rejected while it was declared, so this needs no context.
+   //A name a function scope declares gives way to the class's own besides, c++ putting
+   //members in scope inside a member function where python does not
+   const std::string generated
+      = myIsAttribute ? SymbolTable::generatedNameFor(myName) : SymbolTable::generatedNameFor(myName, mySymbolTable);
+   //getType() answers what a subscript READS. Everything below asks what is being read
+   //FROM, which is the container the symbol holds
+   const Symbol* const holder = getSymbol();
+   const Type container = holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType();
+   if (mySubscription != nullptr && container.is(BuiltinType::Tuple)) {
+      //a tuple is heterogeneous, so t[0] is std::get<0>(t) rather than an index into
+      //uniform storage. SemanticValidator has already refused anything but a constant
+      const long long index = constantIndexOf(mySubscription.get());
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::make_unique<ir::NameExpr>(generated, container));
+      return std::make_unique<ir::CallExpr>(
+         "", std::make_unique<ir::NameExpr>("std::get<" + std::to_string(index) + ">", getType()),
+         std::move(arguments));
+   }
+   if (mySubscription != nullptr && countsFromTheEnd(mySubscription.get())
+       && (container.is(BuiltinType::List) || container.is(BuiltinType::Str))) {
+      //c++ counts forwards only, so an index written from the end is handed to the
+      //runtime header, which knows the size. A dict is left alone: a negative key is
+      //a key rather than a position
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::make_unique<ir::NameExpr>(generated, container));
+      arguments->append(mySubscription->cloneAsIr());
+      std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>("fastidious::at", getType());
+      callee->setRuntimeHeader("fastidious/element.hpp");
+      return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+   }
+   if (mySubscription != nullptr) {
+      //a dict is asked for its key by the type it stores, so a view standing as one
+      //has to own its characters. An index is a number and passes through untouched
+      return std::make_unique<ir::NameExpr>(generated, getType(), loweredAsAnOwnedString(*mySubscription));
+   }
+   return std::make_unique<ir::NameExpr>(generated, getType());
+}
+
+namespace ir {
+   const std::string& NameExpr::getName() const {
+      return myName;
+   }
+}
+
+const std::string& NameExpr::getName() const {
+   return myName;
+}
+
+namespace ir {
+   std::set<std::string> NameExpr::getSourceIncludes() const {
+      if (!myRuntimeHeader.empty()) {
+         //a standard header arrives already spelled with its angle brackets; anything
+         //else is one of the runtime headers, which is quoted because it is copied in
+         //beside the generated source rather than found on the include path
+         if (myRuntimeHeader.starts_with('<')) {
+            return {myRuntimeHeader};
+         }
+         return {"\"" + myRuntimeHeader + "\""};
+      }
+      if (myName == "print") {
+         return {"<iostream>"};
+      }
+      return {};
+   }
+
+   void NameExpr::setRuntimeHeader(std::string header) {
+      myRuntimeHeader = std::move(header);
+   }
+}
+
+namespace ir {
+   const ExpressionNode* NameExpr::getSubscript() const {
+      return mySubscription.get();
+   }
+}
+
+void NameExpr::markAsAttribute() {
+   myIsAttribute = true;
+}
+
+bool NameExpr::isAttribute() const {
+   return myIsAttribute;
+}
+
+const Symbol* NameExpr::getSymbol() const {
+   return mySymbolTable->lookup(myName);
+}
+
+const SymbolTable* NameExpr::getSymbolTable() const {
+   return mySymbolTable;
+}
+
+const ExpressionNode* NameExpr::getSubscript() const {
+   return mySubscription.get();
+}
+
+namespace {
+   /**
+    * @brief What a subscript reads out of a container, which is not the container.
+    *
+    * `words[0]` is a str where `words` is a list of them, and saying otherwise makes
+    * every rule that asks - a return, an annotated assignment, a comparison - complain
+    * about something the author did not write.
+    *
+    * A str answers a str: python has no character type. A tuple answers the element the
+    * index names, so only a written-out index can be answered at all - which is the same
+    * thing `std::get<N>` needs, and a tuple read any other way is refused already.
+    */
+   Type elementTypeOf(const Type& container, const ExpressionNode* index) {
+      const std::vector<Type>& parameters = container.getParameters();
+      if (container.is(BuiltinType::Str)) {
+         return BuiltinType::Str;
+      }
+      if (container.is(BuiltinType::Dict)) {
+         return parameters.size() == 2 ? parameters[1] : Type(BuiltinType::Unknown);
+      }
+      if (container.is(BuiltinType::List) || container.is(BuiltinType::Set)) {
+         return parameters.empty() ? Type(BuiltinType::Unknown) : parameters[0];
+      }
+      if (container.is(BuiltinType::Tuple)) {
+         const auto* const literal = dynamic_cast<const NumberExpr*>(index);
+         const std::optional<long long> at = literal == nullptr ? std::nullopt : literal->wholeNumber();
+         const bool names = at.has_value() && *at >= 0 && static_cast<std::size_t>(*at) < parameters.size();
+         return names ? parameters[static_cast<std::size_t>(*at)] : Type(BuiltinType::Unknown);
+      }
+      return container;
+   }
+}
+
+Type NameExpr::getType() const {
+   const Symbol* sym = mySymbolTable->lookup(myName);
+   if (sym == nullptr) {
+      //names that never enter the symbol table, such as builtins and __name__
+      return BuiltinType::Unknown;
+   }
+   const Type held = sym->getType();
+   return mySubscription == nullptr ? held : elementTypeOf(held, mySubscription.get());
+}
+
+namespace ir {
+   Type NameExpr::getType() const {
+      return myType;
+   }
+}
+
+namespace ir {
+   bool NameExpr::isUsingCommandLineArguments() const {
+      //the subscript is read as surely as the name is, and 'len(sys.argv)' is lowered
+      //to a name of its own - so 'values[len(sys.argv)]' asks for argc through it
+      return myUsesCommandLineArguments || (mySubscription != nullptr && mySubscription->isUsingCommandLineArguments());
+   }
+}
+
+namespace ir {
+   void NameExpr::setSubscriptCreates() {
+      mySubscriptCreates = true;
+   }
+
+   bool NameExpr::subscriptCreates() const {
+      return mySubscriptCreates;
+   }
+
+   void NameExpr::setUsesCommandLineArguments() {
+      myUsesCommandLineArguments = true;
+   }
+}

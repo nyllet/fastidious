@@ -1,0 +1,1 @@
+tests/negative/functions/local_nothing_reads.py:22.5-11 [ERROR] 'success' is assigned and never read: drop it, or name it '_success' to say it is there to be ignored

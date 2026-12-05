@@ -1,0 +1,4 @@
+tests/negative/encoding/truncated_escape_sequence.py:25.11-17 [ERROR] truncated \xXX escape: 2 hex digits must follow
+tests/negative/encoding/truncated_escape_sequence.py:26.11-17 [ERROR] truncated \uXXXX escape: 4 hex digits must follow
+tests/negative/encoding/truncated_escape_sequence.py:27.11-19 [ERROR] truncated \UXXXXXXXX escape: 8 hex digits must follow
+tests/negative/encoding/truncated_escape_sequence.py:28.11-16 [ERROR] malformed \N character escape: it names a character, as in '\N{BULLET}'

@@ -1,0 +1,1 @@
+tests/negative/imports/module_name_that_was_not_imported.py:16.11-16 [ERROR] 'random' has not been declared

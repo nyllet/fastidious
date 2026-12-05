@@ -1,0 +1,1 @@
+tests/negative/keywords/class/calling_an_attribute.py:23.16-19 [ERROR] 'total' is an 'int' rather than a method, so it cannot be called

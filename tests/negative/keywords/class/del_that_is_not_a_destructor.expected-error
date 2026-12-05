@@ -1,0 +1,2 @@
+tests/negative/keywords/class/del_that_is_not_a_destructor.py:29.5-7 [ERROR] __del__ has to be '-> None'
+tests/negative/keywords/class/del_that_is_not_a_destructor.py:29.5-7 [ERROR] The special method '__del__' expects 0 param(s), 1 was given

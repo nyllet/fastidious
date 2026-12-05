@@ -1,0 +1,4 @@
+tests/negative/keywords/class/bare_self.py:40.26-29 [ERROR] 'self' is the object itself rather than one of its values: write 'self.<attribute>' or call a method on it
+tests/negative/keywords/class/bare_self.py:45.15-18 [ERROR] 'self' is the object itself rather than one of its values: write 'self.<attribute>' or call a method on it
+tests/negative/keywords/class/bare_self.py:50.19-22 [ERROR] 'self' is the object itself rather than one of its values: write 'self.<attribute>' or call a method on it
+tests/negative/keywords/class/bare_self.py:62.28-31 [ERROR] 'self' is the object itself rather than one of its values: write 'self.<attribute>' or call a method on it

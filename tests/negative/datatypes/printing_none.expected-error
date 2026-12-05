@@ -1,0 +1,1 @@
+tests/negative/datatypes/printing_none.py:24.11-14 [ERROR] None cannot be printed. A variable declared 'T | None' may be printed once it has been checked with 'is not None'

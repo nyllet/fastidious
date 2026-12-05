@@ -1,0 +1,1 @@
+tests/negative/keywords/pass_before_a_statement.py:10.5-8 [ERROR] this pass is unnecessary: a pass stands in for an empty block, and this block has other statements

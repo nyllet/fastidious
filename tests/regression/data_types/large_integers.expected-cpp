@@ -1,0 +1,61 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(large_integers LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(large_integers ${SOURCES})
+
+==== include/Holder.hpp
+#pragma once
+
+
+/** @brief Hold numbers from either side of the boundary ... */
+class Holder {
+public:
+static constexpr int ceiling = 2147483647;
+static constexpr long long beyond = 2147483648;
+/** @brief Remember one of its own ... */
+explicit Holder();
+
+long long count;
+};
+
+==== src/classes/Holder.cpp
+#include "Holder.hpp"
+
+Holder::Holder() {
+this->count = 36809551617;
+
+}
+
+==== src/large_integers.cpp
+#include "Holder.hpp"
+#include <iostream>
+/** @brief Whole numbers that do not fit a c++ int ... */
+inline constexpr auto LIMIT = 36809551617;
+/** @brief Print numbers from both sides of the boundary ... */
+int main() {
+constexpr long long hinted = 36809551617;
+std::cout << LIMIT << '\n';
+std::cout << hinted << '\n';
+std::cout << 36809551617 << '\n';
+std::cout << LIMIT + LIMIT << '\n';
+std::cout << Holder::ceiling << '\n';
+std::cout << Holder::beyond << '\n';
+Holder holder;
+std::cout << holder.count << '\n';
+
+}

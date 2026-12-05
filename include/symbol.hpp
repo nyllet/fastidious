@@ -1,0 +1,231 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <set>
+#include <string>
+
+#include <vector>
+#include "builtin_types.hpp"
+#include "location.hh"
+
+class Symbol {
+public:
+   Symbol(const yy::location& loc, std::string name)
+      : myName(std::move(name)), first_location(loc), myType(BuiltinType::Unknown) {
+   }
+
+   const yy::location& getFirstLocation() const {
+      return first_location;
+   }
+
+   /**
+    * @brief Move the first binding back to where a parameter declares it.
+    *
+    * A function's parameters are entered once its whole body has been parsed, so a
+    * body that assigns to a parameter reaches the table first and the name is born at
+    * that statement. The parameter is still what declares it, and what reads this is
+    * the question of whether an assignment declares its target.
+    */
+   void markDeclaredAt(const yy::location&);
+
+   /**
+    * @brief Whether a function's parameter list declared this name.
+    *
+    * A parameter that is not a scalar is passed by const reference, so giving it a new
+    * value is the one assignment that cannot be generated - and nothing else can tell
+    * a parameter from a local, the two living in the same table.
+    */
+   bool isParameter() const;
+   void markAsParameter();
+
+   /**
+    * @brief Whether the body changes the container this parameter names.
+    *
+    * python hands a function the caller's own container, so a body that appends to one
+    * really does change what the caller holds - which a const reference cannot do. The
+    * signature is written long after the body is walked, so what the body does is
+    * remembered here and asked for while lowering.
+    */
+   bool isChangedInPlace() const;
+   void markChangedInPlace();
+   /**
+    * @brief Whether this method writes anything of the instance it was called on.
+    *
+    * A method that only reads is written `const`, which is what lets a const reference
+    * call it - and a class instance is passed by const reference. Reaching a sibling
+    * that writes counts, c++ refusing a const method that calls a non-const one.
+    */
+   bool changesItsInstance() const;
+   void markChangesItsInstance();
+   /** The methods of the same class this one calls, for settling the answer above. */
+   void noteCallsSibling(const std::string& name);
+   const std::set<std::string>& getCalledSiblings() const;
+
+   /**
+    * @brief Which of a function's parameters its body changes in place, by position.
+    *
+    * A call has to know, for two reasons: such a parameter is a plain reference, which
+    * nothing computed on the spot can be bound to, and an argument passed on to one is
+    * changed by that call as surely as by a statement of its own.
+    */
+   bool changesParameter(std::size_t position) const;
+   void setParametersChangedInPlace(std::set<std::size_t> positions);
+
+   /**
+    * @brief Whether the body reads this parameter anywhere but where it changes it.
+    *
+    * A function that changes a container and never looks at it again has done nothing
+    * its caller can see except through the container, so a call handed a value built on
+    * the spot has thrown the work away. One that reads it has something to show for the
+    * call, which is a different thing to tell the author.
+    */
+   bool isReadBesidesChanging() const;
+   void markReadBesidesChanging();
+
+   /**
+    * @brief Which of a function's changed parameters its body also reads, by position.
+    *
+    * Asked only of a parameter 'changesParameter' has already answered for, and counted
+    * the same way.
+    */
+   bool readsParameter(std::size_t position) const;
+   void setParametersRead(std::set<std::size_t> positions);
+
+   const std::string& getName() const {
+      return myName;
+   }
+
+   const Type& getType() const;
+
+   void setType(const Type&);
+
+   /**
+    * @brief What the parameters of this function are called, in order.
+    *
+    * Empty for anything that is not a function. c++ has no keyword arguments, so
+    * 'f(b=2)' can only be passed positionally - which is right exactly when the
+    * keyword names the parameter already in that position, and this is what lets
+    * SemanticValidator tell the two apart.
+    */
+   const std::vector<std::string>& getParameterNames() const;
+
+   void setParameterNames(std::vector<std::string>);
+
+   /**
+    * @brief What those parameters are declared to hold, in the same order.
+    *
+    * Empty for anything that is not a function. A call's arguments are checked against
+    * these, which is a question about the declaration rather than about the call - so
+    * the types have to travel with the name the call reaches.
+    */
+   const std::vector<Type>& getParameterTypes() const;
+
+   void setParameterTypes(std::vector<Type>);
+
+   /**
+    * @brief How many of those parameters a call has to supply.
+    *
+    * The names give the most a call may pass and this gives the fewest: a parameter
+    * with a default may be left out. Zero for anything that is not a function, which
+    * is also what a function of no parameters answers - ask getParameterNames() to
+    * tell those two apart.
+    */
+   std::size_t getRequiredParameterCount() const;
+
+   void setRequiredParameterCount(std::size_t);
+
+   /**
+    * @brief Whether a function or a method declared this name.
+    *
+    * An empty parameter list reads the same as no parameter list at all, so this is
+    * what tells 'def f() -> None' from a variable - and it is what says a call may be
+    * counted against a declaration in the first place.
+    */
+   /** Whether one statement is the only thing that ever assigns this name. */
+   bool isAssignedOnce() const;
+   void markAssignedAgain();
+   //a name the class body binds, rather than one a method binds through 'self'. The
+   //two are told apart only here: both live in the class's table
+   bool isClassAttribute() const;
+   void markAsClassAttribute();
+   bool isFunction() const;
+
+   void markAsFunction();
+
+   /**
+    * @brief The module 'from <module> import <this name>' brought it in from.
+    *
+    * Empty for everything else. It is what lets a lowering recognise os.remove by
+    * where the name came from rather than by how it is spelled - a program is free
+    * to define a function of its own called 'remove', and rewriting that one into a
+    * call on the runtime header would be a silent wrong answer.
+    */
+   const std::string& getImportedFrom() const;
+
+   void setImportedFrom(std::string);
+
+   /**
+    * @brief The text this name stands for, when one statement bound it to a literal.
+    *
+    * Nothing for a name bound to something only a run can work out, and nothing for
+    * one bound more than once - neither has a single value to answer with. It is what
+    * lets a constant stand where a literal is needed.
+    */
+   const std::optional<std::string>& getBoundText() const;
+
+   /**
+    * @brief Whether a lowering read this name's text and wrote it nowhere.
+    *
+    * An open mode decides the TYPE of the stream and then vanishes, so the generated
+    * declaration is read by nothing although the python reads it. What is true of the
+    * python decides whether the name is refused; this is what the generated c++ needs
+    * to be told instead.
+    */
+   bool wasTextConsumed() const;
+   void markTextConsumed();
+
+   //asked as each assignment to the name is parsed, so that a second one takes the
+   //answer away again rather than leaving the first value standing
+   void bindText(const std::string* text);
+
+private:
+   std::string myName;
+   yy::location first_location;
+   Type myType;
+   std::vector<std::string> myParameterNames;
+   std::vector<Type> myParameterTypes;
+   std::set<std::size_t> myParametersChangedInPlace;
+   std::set<std::size_t> myParametersRead;
+   std::size_t myRequiredParameterCount {0};
+   bool myIsFunction {false};
+   bool myIsClassAttribute {false};
+   bool myChangesItsInstance {false};
+   std::set<std::string> myCalledSiblings;
+   bool myIsAssignedOnce {true};
+   std::string myImportedFrom;
+   std::optional<std::string> myBoundText;
+   bool myIsParameter {false};
+   bool myIsChangedInPlace {false};
+   bool myIsReadBesidesChanging {false};
+   bool mySawAnAssignment {false};
+   bool myTextWasConsumed {false};
+};

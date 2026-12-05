@@ -1,0 +1,1 @@
+tests/negative/syntax/tab_indentation.py:16.1 [ERROR] Tabs are not permitted. Please use spaces instead

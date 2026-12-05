@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/unnecessary_str_in_a_print.py:20.11-13 [ERROR] str() is unnecessary here: print() writes what it is given as text

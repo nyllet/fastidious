@@ -1,0 +1,1 @@
+tests/negative/syntax/carriage_return_in_a_comment.py:20.53 [ERROR] there is a carriage return in the middle of this line. python ends the line there and reads what follows as its own, so remove it - it is not a character anything here means to carry

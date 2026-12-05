@@ -1,0 +1,1 @@
+tests/negative/keywords/class/illegal_name1.py:9.7-9 [ERROR] syntax error, unexpected NUMBER, expecting NAME

@@ -1,0 +1,4 @@
+tests/negative/datatypes/mixed_elements_in_a_declared_container.py:28.29-36 [ERROR] list item has incompatible type 'str'; expected 'int'
+tests/negative/datatypes/mixed_elements_in_a_declared_container.py:29.29-36 [ERROR] list item has incompatible type 'int'; expected 'str'
+tests/negative/datatypes/mixed_elements_in_a_declared_container.py:30.22-29 [ERROR] set item has incompatible type 'str'; expected 'int'
+tests/negative/datatypes/mixed_elements_in_a_declared_container.py:31.32-39 [ERROR] the elements of a list must all have the same type: a 'str' cannot join a list of int

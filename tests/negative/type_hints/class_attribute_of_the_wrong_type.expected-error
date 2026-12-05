@@ -1,0 +1,2 @@
+tests/negative/type_hints/class_attribute_of_the_wrong_type.py:20.5-11 [ERROR] incompatible types in assignment: 'int' cannot be assigned to a 'str'
+tests/negative/type_hints/class_attribute_of_the_wrong_type.py:21.5-12 [ERROR] None cannot be assigned to a variable unless the variable is declared to allow it, as in 'value: str | None = None'

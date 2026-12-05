@@ -1,0 +1,2 @@
+tests/negative/datatypes/format_spec_a_str_cannot_take.py:13.13 [ERROR] the format spec '+5' does not suit a 'str', which is what it is given
+tests/negative/datatypes/format_spec_a_str_cannot_take.py:14.13 [ERROR] the format spec '#5' does not suit a 'str', which is what it is given

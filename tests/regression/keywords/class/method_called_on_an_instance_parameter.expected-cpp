@@ -1,0 +1,107 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(method_called_on_an_instance_parameter LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(method_called_on_an_instance_parameter ${SOURCES})
+
+==== include/Dog.hpp
+#pragma once
+
+#include <string>
+#include <vector>
+
+/** @brief A dog with a name and a list of tricks ... */
+class Dog {
+public:
+/** @brief Remember the name ... */
+explicit Dog(const std::string& name_);
+
+/** @brief Read the instance, and reach a sibling declared below ... */
+void describe() const;
+
+/** @brief Read what an attribute holds ... */
+void say_how_many() const;
+
+/** @brief Change a local, which is nothing of the instance ... */
+void counts_without_changing() const;
+
+/** @brief Write to what an attribute holds, so this one is not const ... */
+void learn(int trick);
+
+std::string name;
+std::vector<int> tricks;
+};
+
+==== src/classes/Dog.cpp
+#include "Dog.hpp"
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+void introduce(const Dog& dog);
+
+Dog::Dog(const std::string& name_) {
+this->name = name_;
+this->tricks = std::vector<int>{1, 2};
+
+}
+
+void Dog::describe() const {
+std::cout << this->name << '\n';
+this->say_how_many();
+
+}
+
+void Dog::say_how_many() const {
+std::cout << static_cast<int>(std::ssize(this->tricks)) << '\n';
+
+}
+
+void Dog::counts_without_changing() const {
+auto spare = std::vector<int>{1, 2};
+spare.push_back(3);
+std::cout << static_cast<int>(std::ssize(spare)) << '\n';
+std::cout << this->name << '\n';
+
+}
+
+void Dog::learn(int trick) {
+this->tricks.push_back(trick);
+
+}
+
+==== src/method_called_on_an_instance_parameter.cpp
+#include "Dog.hpp"
+/** @brief Calling a method on an instance a function was handed ... */
+void introduce(const Dog& dog);
+
+/** @brief Ask an instance this function was handed to speak ... */
+void introduce(const Dog& dog) {
+dog.describe();
+dog.counts_without_changing();
+
+}
+
+
+/** @brief Build a dog, change it, then hand it over ... */
+int main() {
+Dog rex("rex");
+rex.learn(3);
+introduce(rex);
+
+}

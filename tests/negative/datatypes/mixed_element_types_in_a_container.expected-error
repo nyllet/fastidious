@@ -1,0 +1,2 @@
+tests/negative/datatypes/mixed_element_types_in_a_container.py:29.14-21 [ERROR] the elements of a list must all have the same type: a 'str' cannot join a list of int
+tests/negative/datatypes/mixed_element_types_in_a_container.py:30.12-19 [ERROR] the elements of a set must all have the same type: an 'int' cannot join a set of str

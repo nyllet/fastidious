@@ -1,0 +1,1 @@
+tests/backlog/negative/deleting_a_module.py:32.1-3 [ERROR] syntax error, unexpected DEL, expecting end of file

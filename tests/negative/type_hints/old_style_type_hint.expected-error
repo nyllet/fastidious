@@ -1,0 +1,1 @@
+tests/negative/type_hints/old_style_type_hint.py:8.5 [ERROR] '# type: int' is a deprecated python type comment. Write 'x: int = <value>' instead

@@ -1,0 +1,1 @@
+tests/negative/files/binary_mode_with_an_encoding.py:30.32-35 [ERROR] binary mode hands back bytes, which nothing has decoded, so it cannot be given an encoding as well - drop one of the two

@@ -1,0 +1,36 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(adding_two_string_literals LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(adding_two_string_literals ${SOURCES})
+
+==== src/adding_two_string_literals.cpp
+#include <iostream>
+#include <string_view>
+/** @brief Join string literals with + ... */
+/** @brief Join literals several ways and print what comes out ... */
+int main() {
+constexpr std::string_view where = "/etc/passwd";
+std::cout << where << '\n';
+constexpr std::string_view three = "abc";
+std::cout << three << '\n';
+constexpr std::string_view across = "first\nsecond";
+std::cout << across << '\n';
+constexpr std::string_view name = "tail";
+std::cout << "head-" << name << '\n';
+
+}

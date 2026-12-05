@@ -1,0 +1,5 @@
+tests/negative/keywords/loop_variable_nothing_reads.py:33.5-7 [ERROR] 'item' is the loop variable and nothing in the loop reads it: drop it, or name it '_item' to say it is there to be ignored
+tests/negative/keywords/loop_variable_nothing_reads.py:35.5-7 [ERROR] 'letter' is the loop variable and nothing in the loop reads it: drop it, or name it '_letter' to say it is there to be ignored
+tests/negative/keywords/loop_variable_nothing_reads.py:37.5-7 [ERROR] 'index' is the loop variable and nothing in the loop reads it: drop it, or name it '_index' to say it is there to be ignored
+tests/negative/keywords/loop_variable_nothing_reads.py:39.5-7 [ERROR] 'name' is the loop variable and nothing in the loop reads it: drop it, or name it '_name' to say it is there to be ignored
+tests/negative/keywords/loop_variable_nothing_reads.py:39.5-7 [ERROR] 'score' is the loop variable and nothing in the loop reads it: drop it, or name it '_score' to say it is there to be ignored

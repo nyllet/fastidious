@@ -1,0 +1,1 @@
+tests/negative/files/writing_to_a_file_opened_for_reading.py:19.9-20 [ERROR] this file was opened to read from, so it cannot be written to. Open it with the mode 'w' to replace it or 'a' to add to it

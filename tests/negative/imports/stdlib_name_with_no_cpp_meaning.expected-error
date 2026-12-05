@@ -1,0 +1,2 @@
+tests/negative/imports/stdlib_name_with_no_cpp_meaning.py:19.1-4 [ERROR] fastidious has no c++ meaning for 'math.ulp' yet
+tests/negative/imports/stdlib_name_with_no_cpp_meaning.py:26.11-12 [ERROR] fastidious has no c++ meaning for 'os.ctermid' yet

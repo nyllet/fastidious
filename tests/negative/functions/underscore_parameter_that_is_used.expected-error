@@ -1,0 +1,1 @@
+tests/negative/functions/underscore_parameter_that_is_used.py:23.11-15 [ERROR] '_name' says it is there to be ignored, and then 'greet' uses it: drop the underscore

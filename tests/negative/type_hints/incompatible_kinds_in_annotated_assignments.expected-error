@@ -1,0 +1,5 @@
+tests/negative/type_hints/incompatible_kinds_in_annotated_assignments.py:25.5-8 [ERROR] incompatible types in assignment: 'bool' cannot be assigned to a 'str'
+tests/negative/type_hints/incompatible_kinds_in_annotated_assignments.py:26.5-10 [ERROR] incompatible types in assignment: 'float' cannot be assigned to a 'str'
+tests/negative/type_hints/incompatible_kinds_in_annotated_assignments.py:27.5-11 [ERROR] incompatible types in assignment: 'dict' cannot be assigned to a 'str'
+tests/negative/type_hints/incompatible_kinds_in_annotated_assignments.py:28.5-11 [ERROR] incompatible types in assignment: 'set' cannot be assigned to a 'str'
+tests/negative/type_hints/incompatible_kinds_in_annotated_assignments.py:29.5-9 [ERROR] incompatible types in assignment: 'str' cannot be assigned to an 'int | None'

@@ -1,0 +1,7 @@
+tests/negative/datatypes/optional_used_without_a_check.py:48.11-16 [ERROR] 'answer' may be None, so it cannot be used as an 'int': check it first, as in 'if answer is not None:'
+tests/negative/datatypes/optional_used_without_a_check.py:49.12-17 [ERROR] 'answer' may be None, so it cannot be used as an 'int': check it first, as in 'if answer is not None:'
+tests/negative/datatypes/optional_used_without_a_check.py:50.18-23 [ERROR] 'answer' may be None, so it cannot be used as an 'int': check it first, as in 'if answer is not None:'
+tests/negative/datatypes/optional_used_without_a_check.py:51.11-14 [ERROR] 'word' may be None, so it cannot be used as a 'str': check it first, as in 'if word is not None:'
+tests/negative/datatypes/optional_used_without_a_check.py:54.11-16 [ERROR] 'answer' may be None, so it cannot be used as an 'int': check it first, as in 'if answer is not None:'
+tests/negative/datatypes/optional_used_without_a_check.py:55.11-31 [ERROR] this may be None, so it cannot be used as an 'int': put it in a name and check that with 'is not None' first
+tests/negative/datatypes/optional_used_without_a_check.py:56.11-16 [ERROR] this may be None, so it cannot be used as an 'int': put it in a name and check that with 'is not None' first

@@ -1,0 +1,2 @@
+tests/negative/functions/parameter_nothing_uses.py:15.11-14 [ERROR] 'name' is a parameter of 'greet' that nothing in it uses: drop it, or rename it '_name' to say so on purpose
+tests/negative/functions/parameter_nothing_uses.py:15.22-27 [ERROR] 'loudly' is a parameter of 'greet' that nothing in it uses: drop it, or rename it '_loudly' to say so on purpose

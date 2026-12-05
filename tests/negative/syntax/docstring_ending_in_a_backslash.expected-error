@@ -1,0 +1,1 @@
+tests/negative/syntax/docstring_ending_in_a_backslash.py:1.1-3 [ERROR] unterminated string literal: a backslash before the closing quotes escapes one of them, so they close nothing

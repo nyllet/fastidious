@@ -1,0 +1,2657 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "type_inference_visitor.hpp"
+#include "ast/assign_statement_node.hpp"
+#include "builtins.hpp"
+#include "ast/binary_expr.hpp"
+#include "ast/call_expr.hpp"
+#include "ast/class_def.hpp"
+#include "ast/expression_node.hpp"
+#include "ast/expression_statement.hpp"
+#include "dict_entry.hpp"
+#include "ast/del_statement.hpp"
+#include "ast/dict_expr.hpp"
+#include "ast/fast_module_node.hpp"
+#include "ast/for_statement_node.hpp"
+#include "ast/function_def_node.hpp"
+#include "ast/joined_string_expr.hpp"
+#include "ast/member_access_expr.hpp"
+#include "ast/name_expr.hpp"
+#include "ast/keyword_argument.hpp"
+#include "ast/list_expr.hpp"
+#include "ast/none_expr.hpp"
+#include "ast/number_expr.hpp"
+#include "ast/parameter_list.hpp"
+#include "ast/parameter_node.hpp"
+#include "ast/positional_argument.hpp"
+
+#include "ast/return_statement.hpp"
+#include "ast/set_expr.hpp"
+#include "ast/tuple_expr.hpp"
+#include "ast/unary_expr.hpp"
+#include "ast/while_statement.hpp"
+#include "ast/with_statement.hpp"
+#include "builtin_types.hpp"
+#include "format_spec.hpp"
+#include "diagnostic_colour.hpp"
+#include "location.hh"
+#include "symbol.hpp"
+#include <optional>
+#include <cstddef>
+#include <iostream>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+TypeInferenceVisitor::TypeInferenceVisitor(SymbolTable* st)
+   : current_symbol_table(st), hasErrors(false), hasProperMainFunction(false), isInsideMain(false) {
+}
+
+bool TypeInferenceVisitor::has_errors() const {
+   return hasErrors;
+}
+
+void TypeInferenceVisitor::report_error(const yy::location& loc, const std::string& msg) {
+   std::cerr << loc << " [ERROR] " << diagnostic::red() << msg << diagnostic::plain() << '\n';
+   hasErrors = true;
+}
+
+void TypeInferenceVisitor::visit(const ArgumentListNode* aln) {
+   for (const auto& item : aln->getArguments()) {
+      item->accept(this);
+   }
+}
+
+namespace {
+
+/**
+ * @brief Whether a value of `given` may stand where `wanted` was declared.
+ *
+ * Unknown on either side means nothing is known yet, which is not a mistake to report
+ * - an unannotated local has no type until this pass gives it one.
+ *
+ * An int where a float was asked for is a promotion python makes too. None fits any
+ * optional, and so does a value of the type the optional holds: c++ writes both as a
+ * plain assignment, std::optional converting from either.
+ *
+ * Shared by an annotated assignment and a return, because both ask the same question
+ * of different things: may this value stand where that type was declared. One answer
+ * keeps them from drifting apart.
+ */
+/**
+ * Whether the value is a whole number with more in it than the declaration can hold.
+ *
+ * 'long long' is the one spelling fastidious reaches for by itself, where a literal will
+ * not fit an int, so a bare 'int' is the only declaration that can be too narrow without
+ * the author having asked for it. Narrowing it would store a different number.
+ */
+   bool tooWideForTheDeclaration(const Type& wanted, const Type& given) {
+      return wanted.is(BuiltinType::Int) && wanted.getCppName().empty() && given.is(BuiltinType::Int)
+          && given.getCppName() == "long long";
+   }
+
+   bool fitsDeclaredType(const Type& wanted, const Type& given) {
+      if (wanted.is(BuiltinType::Unknown) || given.is(BuiltinType::Unknown)) {
+         return true;
+      }
+      if (wanted.is(BuiltinType::Optional)
+          && (given.is(BuiltinType::None) || given.getKind() == wanted.getValueType().getKind())) {
+         return true;
+      }
+      if (wanted.is(BuiltinType::Float) && given.is(BuiltinType::Int)) {
+         return true;
+      }
+      return wanted.getKind() == given.getKind();
+   }
+
+   /**
+    * The expression an argument stands for, looking through the wrapper the grammar
+    * built.
+    *
+    * An argument is a PositionalArgument or a KeywordArgument around the expression,
+    * and both forward every question to it - so anything asked OF the expression has
+    * to be reached through them. A cast straight to what is wanted matches nothing
+    * and says so by answering null, which reads as 'not that shape'.
+    */
+   const ExpressionNode* expressionInside(const ExpressionNode& argument) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(&argument);
+      if (positional != nullptr) {
+         return positional->getArgument();
+      }
+      const auto* const keyword = dynamic_cast<const KeywordArgument*>(&argument);
+      if (keyword != nullptr) {
+         return keyword->getExpression();
+      }
+      return &argument;
+   }
+
+   /**
+    * @brief Tells a container literal what a declaration said it holds.
+    *
+    * `values: list[float] = [1, 2]` is a list of float to python and to mypy, where the
+    * literal on its own says int - and a `std::vector<int>` is not a
+    * `std::vector<double>`, so the generated declaration would not take the value. A
+    * literal cannot see where it stands and lowering has no declaration to ask, so the
+    * pass that compares the two is what records it.
+    *
+    * Recursive, because a declaration reaches as far down as the literals nested inside
+    * it, and a dict is taken apart by hand: `elementTypeOf` answers a dict's KEY, which
+    * is what walking one hands back and not what an entry's value was declared to be.
+    */
+   void noteDeclaredContainer(const ExpressionNode& argument, const Type& declared) {
+      const ExpressionNode* const held = expressionInside(argument);
+      if (declared.is(BuiltinType::Unknown) || held == nullptr) {
+         return;
+      }
+      const ExpressionNode& value = *held;
+      if (const auto* const list = dynamic_cast<const ListExpr*>(&value); list != nullptr) {
+         list->noteDeclaredType(declared);
+         for (const auto& element : *list->getElements()) {
+            noteDeclaredContainer(*element, elementTypeOf(declared));
+         }
+         return;
+      }
+      if (const auto* const set = dynamic_cast<const SetExpr*>(&value); set != nullptr) {
+         set->noteDeclaredType(declared);
+         for (const auto& element : *set->getElements()) {
+            noteDeclaredContainer(*element, elementTypeOf(declared));
+         }
+         return;
+      }
+      const auto* const dict = dynamic_cast<const DictExpr*>(&value);
+      if (dict == nullptr) {
+         return;
+      }
+      dict->noteDeclaredType(declared);
+      const std::vector<Type>& sides = declared.getParameters();
+      if (sides.size() != 2 || dict->getElements() == nullptr) {
+         return;
+      }
+      for (const auto& entry : *dict->getElements()) {
+         if (entry->getKey() != nullptr) {
+            noteDeclaredContainer(*entry->getKey(), sides.front());
+         }
+         if (entry->getValue() != nullptr) {
+            noteDeclaredContainer(*entry->getValue(), sides.back());
+         }
+      }
+   }
+
+   /**
+    * The optional this condition proves holds a value, in the branch asked about.
+    *
+    * `a is not None` and a bare `a` prove it where the condition holds; `a is None`
+    * and `not a` prove it where it does not. There is no other shape to weigh:
+    * neither `and` nor `or` parses, so a condition is a single test.
+    */
+   std::string optionalProvenPresent(const ExpressionNode& condition, bool whereTheConditionHolds) {
+      const auto* const comparison = dynamic_cast<const BinaryExpr*>(&condition);
+      const ExpressionNode* const asked = comparison == nullptr ? nullptr : comparison->optionalComparedWithNone();
+      if (asked != nullptr) {
+         const bool provenWhenTrue = comparison->getOperation() == BinaryOperation::IsNot;
+         const auto* const tested = dynamic_cast<const NameExpr*>(asked);
+         return tested != nullptr && provenWhenTrue == whereTheConditionHolds ? tested->getName() : std::string();
+      }
+      const auto* const negation = dynamic_cast<const UnaryExpr*>(&condition);
+      if (negation != nullptr && negation->getOperation() == UnaryOperation::Not) {
+         const auto* const negated = dynamic_cast<const NameExpr*>(negation->getExpression());
+         const bool isOptional = negated != nullptr && negated->getType().is(BuiltinType::Optional);
+         return isOptional && !whereTheConditionHolds ? negated->getName() : std::string();
+      }
+      const auto* const bare = dynamic_cast<const NameExpr*>(&condition);
+      const bool isOptional = bare != nullptr && bare->getType().is(BuiltinType::Optional);
+      return isOptional && whereTheConditionHolds ? bare->getName() : std::string();
+   }
+
+   /**
+    * The name an argument stands for, looking through the wrapper the grammar built.
+    */
+   const NameExpr* nameInside(const ExpressionNode& argument) {
+      const ExpressionNode* const held = expressionInside(argument);
+      return held == nullptr ? nullptr : dynamic_cast<const NameExpr*>(held);
+   }
+
+   /**
+    * @brief Writes onto a function's symbol which of its parameters its body changes.
+    *
+    * The parameters are counted as the declaration writes them, 'self' included, which is
+    * the same numbering a call is checked against.
+    */
+   void recordChangedParameters(const FunctionDefNode& function) {
+      const SymbolTable* const own = function.getCurrentSymbolTable();
+      const ParameterList* const parameters = function.getParameters();
+      if (own == nullptr || own->getParent() == nullptr || parameters == nullptr) {
+         return;
+      }
+      Symbol* const declared = own->getParent()->lookupInThisScope(function.getName());
+      if (declared == nullptr) {
+         return;
+      }
+      std::set<std::size_t> changed;
+      std::set<std::size_t> read;
+      std::size_t position = 0;
+      for (const auto& parameter : parameters->getParameters()) {
+         const Symbol* const symbol = own->lookupInThisScope(parameter->getName());
+         if (symbol != nullptr && symbol->isChangedInPlace()) {
+            changed.insert(position);
+            if (symbol->isReadBesidesChanging()) {
+               read.insert(position);
+            }
+         }
+         ++position;
+      }
+      declared->setParametersChangedInPlace(std::move(changed));
+      declared->setParametersRead(std::move(read));
+   }
+
+   /**
+    * Whether this is one of the instance's own attributes.
+    *
+    * 'self.items' is a member and so is somewhere a function can write; 'sys.argv' is
+    * built on the spot and reads the same way, so the question has to be about which
+    * object is reached through rather than about the shape.
+    */
+   bool isAnAttributeOfSelf(const ExpressionNode* expression) {
+      const auto* const access = dynamic_cast<const MemberAccessExpr*>(expression);
+      if (access == nullptr) {
+         return false;
+      }
+      const auto* const receiver = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      return receiver != nullptr && receiver->getName() == "self";
+   }
+
+   /**
+    * The attribute whose container a subscripted member access changes, or nothing.
+    *
+    * 'self.scores[key] = v' changes what the attribute holds, where 'self.scores = d'
+    * replaces the attribute itself - and the subscript is the only thing telling the
+    * two apart. A rule about one of them has to say which it means.
+    */
+   const MemberAccessExpr* subscriptedAttribute(const ExpressionNode* expression) {
+      const auto* const access = dynamic_cast<const MemberAccessExpr*>(expression);
+      const auto* const field
+         = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getRightExpression());
+      return field != nullptr && field->getSubscript() != nullptr ? access : nullptr;
+   }
+
+   /** The container a 'del' names, for a message: a plain name, or the attribute. */
+   std::string deletedName(const DelStatement& statement) {
+      const MemberAccessExpr* const access = subscriptedAttribute(statement.getTarget());
+      const auto* const field
+         = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getRightExpression());
+      if (field != nullptr) {
+         return field->getName();
+      }
+      const auto* const named = dynamic_cast<const NameExpr*>(statement.getTarget());
+      return named == nullptr ? std::string() : named->getName();
+   }
+
+   /**
+    * The class body a member access reaches into, or nothing where it reaches none.
+    *
+    * Both spellings answer the same body: python reads a shared attribute through an
+    * instance as readily as through the class, so a rule about one has to ask about the
+    * other in the same breath.
+    */
+   const SymbolTable* classBodyReachedBy(const ExpressionNode* receiver, const SymbolTable* const scope) {
+      const auto* const named = dynamic_cast<const NameExpr*>(receiver);
+      if (named == nullptr || scope == nullptr) {
+         return nullptr;
+      }
+      const Type held = named->getType();
+      if (held.is(BuiltinType::Instance)) {
+         return scope->findClass(held.getClassName());
+      }
+      //a method reaches its own class through 'self', which carries the instance type
+      //above - this is the class written out by name, from anywhere
+      return scope->findClass(named->getName());
+   }
+
+   /** The expression an argument carries, the wrapper the grammar builds removed. */
+   const ExpressionNode* argumentInside(const ExpressionNode& argument) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(&argument);
+      if (positional != nullptr) {
+         return positional->getArgument();
+      }
+      const auto* const keyword = dynamic_cast<const KeywordArgument*>(&argument);
+      if (keyword != nullptr) {
+         return keyword->getExpression();
+      }
+      return &argument;
+   }
+
+   /** Whether this type letter formats its argument as a float, as python's 'f' does. */
+   bool isAFloatLetter(char letter) {
+      return letter == 'a' || letter == 'A' || letter == 'e' || letter == 'E' || letter == 'f' || letter == 'F'
+          || letter == 'g' || letter == 'G';
+   }
+
+   /** The optional a container holds, at any depth, or an Unknown Type for none. */
+   Type optionalHeldBy(const Type& type) {
+      for (const Type& parameter : type.getParameters()) {
+         if (parameter.is(BuiltinType::Optional)) {
+            return parameter;
+         }
+         const Type deeper = optionalHeldBy(parameter);
+         if (deeper.is(BuiltinType::Optional)) {
+            return deeper;
+         }
+      }
+      return {};
+   }
+
+   /**
+    * Whether this branch cannot fall through to what follows the if.
+    *
+    * Only a plain return counts. sys.exit does not, fastidious not knowing it never
+    * comes back - the same gap the no-return rule has.
+    */
+   bool certainlyLeaves(const StatementList* branch) {
+      if (branch == nullptr || branch->getStatements().empty()) {
+         return false;
+      }
+      return dynamic_cast<const ReturnStatement*>(branch->getStatements().back().get()) != nullptr;
+   }
+
+}
+
+/**
+ * @brief Checks 'scores["b"] = value' against what the container holds.
+ *
+ * The container's parameters are what the value and the index have to fit, rather than
+ * the container itself. **mypy rejects every shape refused here**, so none of it is
+ * fastidious being stricter than its linters - and python runs three of them, quietly
+ * putting a str into a dict of int.
+ */
+namespace {
+
+   /**
+    * @brief Whether this value is an object built here, rather than one that exists already.
+    *
+    * A class that ends is moved rather than copied, and only something built on the
+    * spot can be moved from: a call answers one, and a literal is one. A name, an
+    * attribute or an element is an object something else still holds.
+    */
+   bool builtHere(const ExpressionNode& value) {
+      return dynamic_cast<const CallExpr*>(&value) != nullptr || dynamic_cast<const DictExpr*>(&value) != nullptr
+          || dynamic_cast<const ListExpr*>(&value) != nullptr || dynamic_cast<const SetExpr*>(&value) != nullptr;
+   }
+
+   /** The list literal this assignment gives a name to, where it gives one a name. */
+   const ListExpr* listBeingDeclared(const AssignStatementNode& assignment) {
+      if (!assignment.declaresTarget()) {
+         return nullptr;
+      }
+      return dynamic_cast<const ListExpr*>(assignment.getRightExpression());
+   }
+
+}
+
+/**
+ * @brief Refuses a second name for an object of a class that ends.
+ *
+ * python would let both names mean the one object and run __del__ once; c++ copies,
+ * and a class that ends has no copies to give. So the two disagree about what the
+ * program means as well as the generated c++ failing to compile.
+ *
+ * A const reference is the translation that would agree, and it agrees for a name and
+ * for a container alike - but not for an element, which a list moves when it grows.
+ * Hence two messages: one that says not yet, and one that says no.
+ */
+void TypeInferenceVisitor::refuseSecondNameForWhatEnds(const AssignStatementNode& assignment, const NameExpr& target) {
+   const ExpressionNode* const value = assignment.getRightExpression();
+   if (builtHere(*value)) {
+      return;
+   }
+   const std::string ends = current_symbol_table->classThatEndsIn(value->getType());
+   if (ends.empty()) {
+      return;
+   }
+   const auto* const subscripted = dynamic_cast<const NameExpr*>(value);
+   if (subscripted != nullptr && subscripted->getSubscript() != nullptr) {
+      //a list keeps its elements in one block and moves them where it grows, so a
+      //name for one would stop meaning that object - where a name for the list, or
+      //for an object of its own, would go on meaning it
+      report_error(assignment.getLocation(), "'" + target.getName()
+                                                + "' would be a second name for an element of a list, and a list "
+                                                  "moves what it holds when it grows. Read it where it is");
+      return;
+   }
+   const Type assigned = value->getType();
+   const std::string what
+      = assigned.is(BuiltinType::Instance) ? "a '" + ends + "'" : describeWithArticle(assigned) + " of '" + ends + "'";
+   report_error(assignment.getLocation(), "'" + target.getName() + "' would be a second name for " + what
+                                             + ", which is not supported yet. Read it where it is");
+}
+
+/** The append whose argument a list did not build. @see refuseGivingAwayWhatEnds */
+void TypeInferenceVisitor::refuseAppendingWhatEnds(const MemberAccessExpr& method, const ArgumentListNode* arguments) {
+   const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
+   if (name == nullptr || name->getName() != "append" || arguments == nullptr) {
+      return;
+   }
+   for (const auto& argument : arguments->getArguments()) {
+      refuseGivingAwayWhatEnds(*expressionInside(*argument), method.getLocation());
+   }
+}
+
+/**
+ * @brief Refuses a value of a class that ends being handed to a list that did not build it.
+ *
+ * python puts the very object into the list, so the name and the list mean one object
+ * and __del__ runs once. c++ would copy, which such a class has no way to do.
+ */
+void TypeInferenceVisitor::refuseGivingAwayWhatEnds(const ExpressionNode& given, const yy::location& loc) {
+   if (builtHere(given)) {
+      return;
+   }
+   const std::string ends = current_symbol_table->classThatEndsIn(given.getType());
+   if (ends.empty()) {
+      return;
+   }
+   report_error(loc, "a list cannot be given a '" + ends
+                        + "' that already has a name: the class ends with a destructor, so the generated c++ has no "
+                          "copy to put in. Build the object where the list is");
+}
+
+/**
+ * @brief Refuses the two ways a list of a class that ends cannot be written out.
+ *
+ * Such a list is built one object at a time, which only the statement declaring it has
+ * room for: a braced literal copies its elements out of an initializer_list. And every
+ * object in it has to be built there, python putting an object that already has a name
+ * into the list itself where c++ would need a copy the class does not have.
+ */
+void TypeInferenceVisitor::validateListOfWhatEnds(const ListExpr& literal) {
+   if (current_symbol_table->classThatEndsIn(literal.getType()).empty()) {
+      return;
+   }
+   if (&literal != literalBeingDeclared) {
+      report_error(literal.getLocation(),
+                   "a list of '" + current_symbol_table->classThatEndsIn(literal.getType())
+                      + "' can only be written out where the list is declared: the class ends with a destructor, so "
+                        "the list is built one object at a time. Give the list a name of its own first");
+      return;
+   }
+   for (const auto& element : *literal.getElements()) {
+      refuseGivingAwayWhatEnds(*element, literal.getLocation());
+   }
+}
+
+void TypeInferenceVisitor::validateElementAssignment(const NameExpr& target, const Type& assigned,
+                                                     const yy::location& loc) {
+   const Symbol* const symbol = current_symbol_table->lookup(target.getName());
+   if (symbol == nullptr) {
+      return;
+   }
+   const Type container = symbol->getType();
+   const std::string& name = target.getName();
+   //python raises TypeError for all three of these, so there is no element to check:
+   //what is wrong is the assignment itself
+   if (container.is(BuiltinType::Str)) {
+      report_error(loc, "'" + name + "' is a str, which cannot be changed in place - build a new one instead");
+      return;
+   }
+   if (container.is(BuiltinType::Tuple)) {
+      report_error(
+         loc, "'" + name + "' is a tuple, whose contents are fixed when it is built - use a list if it has to change");
+      return;
+   }
+   if (container.is(BuiltinType::Set)) {
+      report_error(loc, "'" + name + "' is a set, which has no positions - use add() to put a value in");
+      return;
+   }
+   //a list is indexed by position, which is an int; a dict by whatever its keys are
+   const std::vector<Type>& holds = container.getParameters();
+   const bool isDict = container.is(BuiltinType::Dict);
+   if (!isDict && !container.is(BuiltinType::List)) {
+      return;
+   }
+   const Type index = isDict && !holds.empty() ? holds.front() : Type(BuiltinType::Int);
+   const Type element = isDict ? (holds.size() > 1 ? holds.back() : Type()) : (holds.empty() ? Type() : holds.front());
+   const Type given = target.getSubscript()->getType();
+   if (!fitsDeclaredType(index, given)) {
+      report_error(loc, "'" + name + "' is indexed by " + describeWithArticle(index) + ", so "
+                           + describeWithArticle(given) + " cannot be used");
+      return;
+   }
+   const std::string ends = current_symbol_table->classThatEndsIn(element);
+   if (!ends.empty()) {
+      report_error(loc, "nothing can be assigned over an element of '" + name + "': it holds a '" + ends
+                           + "', which ends with a destructor, so there is nothing to assign over one with");
+      return;
+   }
+   if (!fitsDeclaredType(element, assigned)) {
+      report_error(loc, std::string("incompatible types in assignment: '") + describe(assigned)
+                           + "' cannot be stored in '" + name + "', which holds " + describeWithArticle(element));
+   }
+}
+
+namespace {
+
+/** @brief Names the call that answered nothing, for the message. */
+   std::string whatAnswered(const ExpressionNode& receiver) {
+      const auto* const call = dynamic_cast<const CallExpr*>(&receiver);
+      if (call != nullptr) {
+         const auto* const named = dynamic_cast<const NameExpr*>(call->getExpression());
+         if (named != nullptr) {
+            return "'" + named->getName() + "()'";
+         }
+         const auto* const method = dynamic_cast<const MemberAccessExpr*>(call->getExpression());
+         const auto* const field
+            = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+         if (field != nullptr) {
+            return "'" + field->getName() + "()'";
+         }
+      }
+      return "this";
+   }
+
+}   // namespace
+
+/**
+ * @brief Whether this assignment is a None the name cannot hold, reported when it is.
+ *
+ * **What a None may be assigned to is a question about the name, not about this line**,
+ * which is why the rule is here rather than in SemanticValidator: 'maybe = None' is
+ * right when 'maybe' was declared 'int | None' and wrong when it was not, and that
+ * declaration is an earlier statement. Asked before anything else, so the message is
+ * the one that names None rather than a bare kind mismatch.
+ */
+bool TypeInferenceVisitor::refuseNoneAssignment(const AssignStatementNode& asn, const Type& annotation) {
+   if (dynamic_cast<const NoneExpr*>(asn.getRightExpression()) == nullptr) {
+      return false;
+   }
+   const auto* const assignee = dynamic_cast<const NameExpr*>(asn.getLeftExpression());
+   const Symbol* const declared = assignee == nullptr ? nullptr : current_symbol_table->lookup(assignee->getName());
+   const Type allowed = annotation.is(BuiltinType::Unknown) && declared != nullptr ? declared->getType() : annotation;
+   if (allowed.is(BuiltinType::Optional)) {
+      return false;
+   }
+   report_error(asn.getLocation(),
+                "None cannot be assigned to a variable unless the variable is declared "
+                "to allow it, as in 'value: str | None = None'");
+   return true;
+}
+
+/**
+ * @brief Compares a tuple against the tuple type it is being assigned to, position by
+ * position.
+ *
+ * A tuple is the one container whose parameters can be compared outright: it has a
+ * fixed width and a type per position, and every element of a literal is known. A list
+ * is deliberately not checked this way - mypy reads 'x: list[float] = [1]' from the
+ * annotation rather than from the literal, which is more than a parameter comparison.
+ * Matched against mypy shape by shape.
+ */
+namespace {
+
+   /**
+    * @brief The first position at which one tuple does not match another, or nothing.
+    *
+    * A tuple's width is part of its type and so is the type at each position, which is
+    * what makes it worth comparing where a list is not: every element is known. An int
+    * standing where a float is declared promotes, exactly as a scalar does.
+    *
+    * Answered without wording so that the two places asking - an assignment and an
+    * argument - can each say it their own way and cannot drift apart on the question.
+    */
+   std::optional<std::size_t> firstTupleMismatch(const Type& wanted, const Type& given) {
+      const std::vector<Type>& declared = wanted.getParameters();
+      const std::vector<Type>& carried = given.getParameters();
+      for (std::size_t at = 0; at < declared.size() && at < carried.size(); ++at) {
+         const bool promotes = declared[at].is(BuiltinType::Float) && carried[at].is(BuiltinType::Int);
+         if (!declared[at].is(BuiltinType::Unknown) && !carried[at].is(BuiltinType::Unknown) && !promotes
+             && declared[at].getKind() != carried[at].getKind()) {
+            return at;
+         }
+      }
+      return std::nullopt;
+   }
+
+}
+
+void TypeInferenceVisitor::validateTupleAssignment(const yy::location& loc, const Type& annotation,
+                                                   const Type& assigned) {
+   const std::vector<Type>& wanted = annotation.getParameters();
+   const std::vector<Type>& given = assigned.getParameters();
+   if (wanted.size() != given.size()) {
+      report_error(loc, std::string("incompatible types in assignment: a tuple of ") + std::to_string(given.size())
+                           + " cannot be assigned to a tuple of " + std::to_string(wanted.size())
+                           + ". A tuple has a fixed width, so '" + describe(assigned) + "' is not "
+                           + describeWithArticle(annotation));
+      return;
+   }
+   if (const std::optional<std::size_t> at = firstTupleMismatch(annotation, assigned); at.has_value()) {
+      report_error(loc, std::string("incompatible types in assignment: element ") + std::to_string(*at)
+                           + " of the tuple is " + describeWithArticle(given[*at]) + " where "
+                           + describeWithArticle(wanted[*at]) + " was declared");
+   }
+}
+
+/**
+ * @brief Gives the assigned name its type, or checks the value against the type it has.
+ *
+ * A name that already has one was declared by an earlier statement, so the annotation on
+ * this line cannot be what the value has to fit - the declaration is. c++ gives a
+ * variable one type for its whole life, and without this the mismatch is left for the
+ * c++ compiler to report.
+ */
+void TypeInferenceVisitor::declareOrCheckTarget(const AssignStatementNode& asn, const NameExpr& target,
+                                                const Type& assigned, bool fitsTheAnnotation) {
+   Symbol* const symbol = current_symbol_table->lookup(target.getName());
+   if (symbol == nullptr) {
+      return;
+   }
+   if (symbol->getType().is(BuiltinType::Unknown)) {
+      const Type declared = asn.getDeclaredType();
+      const Type held = declared.getKind() == BuiltinType::Unknown ? assigned : declared;
+      //a constant written out is held as a constexpr string_view, and a read of it has
+      //to know that or it will be handed to something wanting a std::string. A local
+      //keeps its std::string, which can be given a new value and added to
+      symbol->setType(isWrittenOutAsAConstant() ? constantType(held, asn.getRightExpression()) : held);
+      return;
+   }
+   if (symbol->isParameter() && !parameterPassedByValue(symbol->getType())) {
+      report_error(asn.getLocation(), describeWithArticle(symbol->getType())
+                                         + " parameter cannot be given a new value: copy it into a local and "
+                                           "change that instead");
+      return;
+   }
+   if (fitsTheAnnotation && !fitsDeclaredType(symbol->getType(), assigned)) {
+      report_error(asn.getLocation(), std::string("incompatible types in assignment: '") + describe(assigned)
+                                         + "' cannot be assigned to '" + target.getName() + "', which is "
+                                         + describeWithArticle(symbol->getType()));
+   }
+}
+
+/**
+ * Whether a name declared in this scope is written out as a constant rather than as a
+ * variable - a class attribute, or a module constant of a module that gets a header.
+ * A root module's constants are plain variables in its own source, so they are not.
+ */
+bool TypeInferenceVisitor::isWrittenOutAsAConstant() const {
+   if (current_symbol_table == nullptr) {
+      return false;
+   }
+   return current_symbol_table->isClassScope() || current_symbol_table->getParent() == nullptr;
+}
+
+/** 'self.x = <expression>' is what gives an instance attribute its type. */
+void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn) {
+   const auto* const access = dynamic_cast<const MemberAccessExpr*>(asn.getLeftExpression());
+   if (access == nullptr) {
+      return;
+   }
+   const auto* const base = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+   const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+   if (base == nullptr || field == nullptr || base->getName() != "self") {
+      return;
+   }
+   SymbolTable* const class_table = current_symbol_table->getClosestClass();
+   if (class_table == nullptr) {
+      return;
+   }
+   Symbol* const attribute = class_table->lookup(field->getName());
+   if (attribute != nullptr && attribute->getType().is(BuiltinType::Unknown)) {
+      attribute->setType(asn.getRightExpression()->getType());
+   }
+}
+
+void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
+   //the right hand side is walked first, and it has to be: nothing else visits the
+   //expression a value comes from, so a tuple subscript there would reach codegen
+   //unchecked. The left side is deliberately left alone - it may be a name this very
+   //statement declares, which has no type until the lines below give it one
+   //
+   //An empty container is allowed here and nowhere else, because this is the one place
+   //something else says what it holds. getDeclaredType() is what the generated
+   //declaration will use, so asking it is asking exactly the right question.
+   const bool enclosing = declarationSuppliesTheType;
+   const ListExpr* const enclosingDeclared = literalBeingDeclared;
+   declarationSuppliesTheType = !asn->getDeclaredType().is(BuiltinType::Unknown);
+   literalBeingDeclared = listBeingDeclared(*asn);
+   asn->getRightExpression()->accept(this);
+   literalBeingDeclared = enclosingDeclared;
+   declarationSuppliesTheType = enclosing;
+   noteDeclaredContainer(*asn->getRightExpression(), asn->getDeclaredType());
+   //Whether the value fits the annotation belongs to this pass rather than to
+   //SemanticValidator, which runs first. A right hand side that is a *name* has no type
+   //until the lines below give it one, so a check asking there would answer for a
+   //literal and silently skip every variable: 'value = 1.5' then 'name: str = value'
+   //is the shape that catches it out. mypy reports that one, and without the check it
+   //reaches the c++ compiler instead, which complains about a language the author did
+   //not write.
+   const Type& annotation = asn->getAnnotation();
+   const Type assigned = asn->getRightExpression()->getType();
+   if (refuseNoneAssignment(*asn, annotation)) {
+      return;
+   }
+   //a call that answers nothing has nothing to bind. SemanticValidator asks this of a
+   //declared function; a container's method is only typed once its receiver is
+   const auto* const answering = dynamic_cast<const CallExpr*>(asn->getRightExpression());
+   if (answering != nullptr && assigned.is(BuiltinType::None) && !annotation.is(BuiltinType::Optional)) {
+      report_error(asn->getLocation(),
+                   whatAnswered(*asn->getRightExpression()) + " answers nothing, so there is nothing to assign");
+      return;
+   }
+   if (tooWideForTheDeclaration(annotation, assigned)) {
+      report_error(asn->getLocation(),
+                   "this number needs more room than an 'int' has. Write '# fastidious_type: long long' "
+                   "after it, which is how a wider c++ type is asked for");
+      return;
+   }
+   //a '# fastidious_type:' names the c++ type outright, and the value still has to fit
+   //it: a float asked for as an integer loses its fraction where the generated program
+   //runs, silently, while the same mismatch written as an annotation is refused. The
+   //other direction stays - a whole number asked for as a double is an int to python too
+   const Type directive = asn->getDirectiveType();
+   if (!fitsDeclaredType(directive, assigned)) {
+      report_error(asn->getLocation(), "incompatible types in assignment: " + describeWithArticle(assigned)
+                                          + " cannot be stored as '" + directive.getCppName() + "'");
+      return;
+   }
+   const bool fitsTheAnnotation = fitsDeclaredType(annotation, assigned);
+   if (!fitsTheAnnotation) {
+      report_error(asn->getLocation(), std::string("incompatible types in assignment: '") + describe(assigned)
+                                          + "' cannot be assigned to " + describeWithArticle(annotation));
+   } else if (annotation.is(BuiltinType::Tuple) && assigned.is(BuiltinType::Tuple)) {
+      validateTupleAssignment(asn->getLocation(), annotation, assigned);
+   } else {
+      refuseElementsTheAnnotationCannotHold(asn->getLocation(), annotation, assigned);
+   }
+   //a subscripted target is an element rather than the name itself - 'scores["a"] = 4'
+   //says nothing about what 'scores' is, and everything about what it holds
+   const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
+   if (target == nullptr) {
+      noteTheInstanceChanges(asn->getLeftExpression());
+      if (const MemberAccessExpr* const changed = subscriptedAttribute(asn->getLeftExpression()); changed != nullptr) {
+         //the left of an assignment is never walked, so the two questions every other
+         //position asks on the way past have to be asked of it here
+         refuseUnknownMember(*changed);
+         noteChangeInPlace(changed);
+      }
+      typeInstanceAttribute(*asn);
+      return;
+   }
+   if (target->getSubscript() != nullptr) {
+      //writing into a container is changing it, which a const reference cannot do
+      noteChangeInPlace(target);
+      validateElementAssignment(*target, assigned, asn->getLocation());
+      return;
+   }
+
+   refuseSecondNameForWhatEnds(*asn, *target);
+   declareOrCheckTarget(*asn, *target, assigned, fitsTheAnnotation);
+}
+
+namespace {
+
+/**
+ * @brief Whether an expression is a call to .keys() on a dict.
+ *
+ * Iterating that, or asking whether it holds something, is the long way round - the
+ * dict answers both itself. pylint says so as C0201 consider-iterating-dictionary.
+ */
+   bool isDictKeys(const ExpressionNode* expression) {
+      const auto* const call = dynamic_cast<const CallExpr*>(expression);
+      if (call == nullptr) {
+         return false;
+      }
+      const auto* const method = dynamic_cast<const MemberAccessExpr*>(call->getExpression());
+      if (method == nullptr || !method->getLeftExpression()->getType().is(BuiltinType::Dict)) {
+         return false;
+      }
+      const auto* const name = dynamic_cast<const NameExpr*>(method->getRightExpression());
+      return name != nullptr && name->getName() == "keys";
+   }
+
+}
+
+namespace {
+
+/**
+ * @brief Whether an expression names storage, so that its address can be taken.
+ *
+ * python's 'is' asks whether two names denote the same object, which fastidious
+ * translates to comparing addresses. A literal or a call result has no address to
+ * compare, so those are refused rather than emitted as c++ that will not compile.
+ */
+   bool hasAnAddress(const ExpressionNode* expression) {
+      return dynamic_cast<const NameExpr*>(expression) != nullptr
+          || dynamic_cast<const MemberAccessExpr*>(expression) != nullptr;
+   }
+
+}
+
+/**
+ * @brief Refuses an operand of arithmetic that may be holding nothing.
+ *
+ * Arithmetic and concatenation read the value. A comparison does not and is left
+ * alone: c++ and python agree that an absent optional is simply not equal.
+ */
+void TypeInferenceVisitor::refuseUnprovenOperands(const BinaryExpr& be) {
+   if (be.getOperation() != BinaryOperation::Plus && be.getOperation() != BinaryOperation::Minus
+       && be.getOperation() != BinaryOperation::Star) {
+      return;
+   }
+   refuseUnprovenOptional(*be.getLeftExpression());
+   refuseUnprovenOptional(*be.getRightExpression());
+}
+
+/**
+ * @brief Refuses a repetition by something that is not a whole number.
+ *
+ * `text * 3` repeats, and only a whole number of times means anything - python raises
+ * TypeError for the rest, and c++ has no operator* for a string at all.
+ */
+void TypeInferenceVisitor::refuseWrongRepetitionCount(const BinaryExpr& be) {
+   if (be.getOperation() != BinaryOperation::Star) {
+      return;
+   }
+   const Type left = be.getLeftExpression()->getType();
+   const Type right = be.getRightExpression()->getType();
+   const bool leftRepeats = left.is(BuiltinType::Str) || left.is(BuiltinType::List);
+   const bool rightRepeats = right.is(BuiltinType::Str) || right.is(BuiltinType::List);
+   const Type counted = leftRepeats ? right : left;
+   if ((!leftRepeats && !rightRepeats) || counted.is(BuiltinType::Int) || counted.is(BuiltinType::Unknown)) {
+      return;
+   }
+   report_error(be.getLocation(), describeWithArticle(leftRepeats ? left : right)
+                                     + " is repeated a whole number of times, and " + describeWithArticle(counted)
+                                     + " is not one");
+}
+
+/**
+ * @brief Refuses arithmetic whose two operands mean nothing together.
+ *
+ * `'alpha' + 1` is the sharp one: python raises TypeError and mypy reports it, where
+ * the generated c++ compiles as pointer arithmetic and prints `lpha`. A silent wrong
+ * answer outranks c++ that will not compile, and without this rule nothing asks.
+ *
+ * The two messages are a real distinction rather than politeness. Where python refuses
+ * the pair itself the refusal is permanent and says so in python's own words; where
+ * python joins or subtracts them it is fastidious that has nothing to write, and a
+ * backlog entry names what it waits for.
+ */
+void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
+   const Type left = be.getLeftExpression()->getType();
+   const Type right = be.getRightExpression()->getType();
+   const OperandFit fit = operandsFit(be.getOperation(), left, right);
+   if (fit == OperandFit::Works) {
+      return;
+   }
+   //a repetition has a message of its own, which names which side is not a count, so
+   //one mistake keeps to one message
+   if (be.getOperation() == BinaryOperation::Star
+       && (left.is(BuiltinType::Str) || left.is(BuiltinType::List) || right.is(BuiltinType::Str)
+           || right.is(BuiltinType::List))) {
+      return;
+   }
+   const std::string spelled = be.getOperation() == BinaryOperation::Plus  ? "+"
+                             : be.getOperation() == BinaryOperation::Minus ? "-"
+                                                                           : "*";
+   if (fit == OperandFit::RefusedByPython) {
+      //python's own sentence, which is the one an author has already seen it raise
+      report_error(be.getLocation(), "unsupported operand type(s) for " + spelled + ": '" + describe(left) + "' and '"
+                                        + describe(right) + "'");
+      return;
+   }
+   report_error(be.getLocation(), "fastidious has no c++ meaning for '" + describe(left) + "' " + spelled + " '"
+                                     + describe(right) + "' yet");
+}
+
+/**
+ * @brief Refuses a container declared to hold one kind and given another.
+ *
+ * `letters: set[int] = {"a", "b"}` is a `std::unordered_set<int>` built from a
+ * `std::unordered_set<std::string>`, which does not convert. mypy refuses it too.
+ *
+ * Only kinds that cannot overlap: `values: list[float] = [1, 2]` is clean to mypy and
+ * has to stay so, an int literal standing for a float being ordinary python. A tuple
+ * is checked more closely by a rule of its own, position by position.
+ */
+void TypeInferenceVisitor::refuseElementsTheAnnotationCannotHold(const yy::location& where, const Type& annotation,
+                                                                 const Type& assigned) {
+   const std::vector<Type>& declared = annotation.getParameters();
+   const std::vector<Type>& given = assigned.getParameters();
+   if (annotation.getKind() != assigned.getKind() || declared.size() != given.size()) {
+      return;
+   }
+   const auto isANumber = [](const Type& type) {
+      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
+   };
+   for (std::size_t at = 0; at < declared.size(); ++at) {
+      const bool unknown = declared[at].is(BuiltinType::Unknown) || given[at].is(BuiltinType::Unknown);
+      const bool overlaps
+         = declared[at].getKind() == given[at].getKind() || (isANumber(declared[at]) && isANumber(given[at]));
+      if (!unknown && !overlaps) {
+         //an optional holds one value rather than a run of them, so what is wrong is
+         //the whole assignment - which is the sentence every other mismatch takes, and
+         //what mypy reports for it too
+         if (annotation.is(BuiltinType::Optional)) {
+            report_error(where, "incompatible types in assignment: '" + describe(assigned) + "' cannot be assigned to "
+                                   + describeWithArticle(annotation));
+         } else {
+            report_error(where, incompatibleInside(annotation, at, given[at], declared[at]));
+         }
+         return;
+      }
+   }
+}
+
+/**
+ * @brief Refuses '==' between kinds that can never be equal.
+ *
+ * python compares anything with anything and answers False. c++ needs an operator== for
+ * the pair, and between a str and a number there is none: the literal decays to a
+ * pointer and what gets compared is an address. mypy refuses the same shapes.
+ *
+ * **About kinds rather than values, on purpose.** mypy refuses `"a" == "b"` too, having
+ * narrowed each literal to a type of its own - but two str are a comparison fastidious
+ * answers perfectly well, so that is cleverness about constants rather than about what
+ * can be compared.
+ */
+namespace {
+
+   /**
+    * @brief Whether two types could ever describe the same value.
+    *
+    * mypy asks this of '==', 'is' and 'in' alike and calls all three answers
+    * comparison-overlap, so fastidious asks it once: the three are the same question
+    * about two kinds, and a second copy of it is a second thing to keep in step.
+    *
+    * Asked of KINDS rather than values. mypy narrows each literal to a type of its
+    * own and so refuses '"a" == "b"', which fastidious answers perfectly well; what is
+    * worth refusing is only a pair that could never meet - the numbers all can.
+    */
+   bool kindsCanOverlap(const Type& leftHeld, const Type& rightHeld) {
+      //an optional is compared through what it holds, which is what c++ does with one
+      const Type left = leftHeld.is(BuiltinType::Optional) ? leftHeld.getValueType() : leftHeld;
+      const Type right = rightHeld.is(BuiltinType::Optional) ? rightHeld.getValueType() : rightHeld;
+      //None is the business of the rules about optionals, and a kind nothing is known
+      //about cannot be said to disagree with anything
+      if (left.is(BuiltinType::Unknown) || right.is(BuiltinType::Unknown) || left.is(BuiltinType::None)
+          || right.is(BuiltinType::None)) {
+         return true;
+      }
+      const auto isANumber = [](const Type& type) {
+         return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
+      };
+      return left.getKind() == right.getKind() || (isANumber(left) && isANumber(right));
+   }
+
+   /** What a container holds, for the one question 'in' asks of it. */
+   Type heldBy(const Type& container) {
+      //a str holds str: 'in' over one asks about a substring rather than a character,
+      //python having no character type
+      if (container.is(BuiltinType::Str)) {
+         return Type(BuiltinType::Str);
+      }
+      //a dict is asked about its keys, which are its first parameter
+      return container.getParameters().empty() ? Type() : container.getParameters().front();
+   }
+
+}
+
+void TypeInferenceVisitor::refuseComparisonOfDisjointKinds(const BinaryExpr& comparison) {
+   if (comparison.getOperation() != BinaryOperation::EqEqual
+       && comparison.getOperation() != BinaryOperation::NotEqual) {
+      return;
+   }
+   const Type left = comparison.getLeftExpression()->getType();
+   const Type right = comparison.getRightExpression()->getType();
+   if (kindsCanOverlap(left, right)) {
+      return;
+   }
+   report_error(comparison.getLocation(), describeWithArticle(left) + " and " + describeWithArticle(right)
+                                             + " can never be equal, so comparing them asks nothing");
+}
+
+/**
+ * @brief What `is` and `is not` may be asked of.
+ *
+ * `is` asks whether two names denote the same object, which fastidious answers by
+ * comparing their addresses - so both sides need one. `x is None` on an optional is
+ * the exception: that asks whether it holds anything, a question about the value
+ * rather than about where it lives.
+ *
+ * **It has to be asked in this pass**: an annotated local has no type until
+ * visit(AssignStatementNode) here gives it one, so to SemanticValidator an optional is
+ * indistinguishable from a literal comparison.
+ */
+void TypeInferenceVisitor::validateIdentityComparison(const BinaryExpr& comparison) {
+   if (comparison.optionalComparedWithNone() != nullptr) {
+      return;
+   }
+   //python names the operator the author wrote and offers the comparison that matches
+   //it - "is not" with 'int' literal. Did you mean "!="?
+   const std::string spelled = comparison.getOperation() == BinaryOperation::IsNot ? "is not" : "is";
+   if (comparison.comparedAgainstNone() != nullptr) {
+      //None is not a value with storage to point at, so the address sentence below says
+      //nothing an author can act on here. The way out is the declaration, which is what
+      //the sibling message about assigning None already asks for, in these words
+      report_error(comparison.getLocation(), "only a variable declared to hold None can be compared with '" + spelled
+                                                + " None', as in 'value: str | None = None'");
+      return;
+   }
+   if (!hasAnAddress(comparison.getLeftExpression()) || !hasAnAddress(comparison.getRightExpression())) {
+      const std::string compared = comparison.getOperation() == BinaryOperation::IsNot ? "!=" : "==";
+      report_error(comparison.getLocation(),
+                   "both sides of '" + spelled + "' must be a variable: use '" + compared + "' to compare values");
+      return;
+   }
+   if (!kindsCanOverlap(comparison.getLeftExpression()->getType(), comparison.getRightExpression()->getType())) {
+      //two names of kinds that can never meet are never the same object either, and
+      //their addresses are of unrelated types, which c++ will not compare at all
+      report_error(comparison.getLocation(), describeWithArticle(comparison.getLeftExpression()->getType()) + " and "
+                                                + describeWithArticle(comparison.getRightExpression()->getType())
+                                                + " can never be the same object, so comparing them asks nothing");
+   }
+}
+
+void TypeInferenceVisitor::visit(const BinaryExpr* be) {
+   const bool enclosingOrder = orderIsUnspecified;
+   orderIsUnspecified = true;
+   be->getLeftExpression()->accept(this);
+   be->getRightExpression()->accept(this);
+   orderIsUnspecified = enclosingOrder;
+   if (be->getOperation() == BinaryOperation::Is || be->getOperation() == BinaryOperation::IsNot) {
+      validateIdentityComparison(*be);
+      return;
+   }
+   if (be->getOperation() != BinaryOperation::In && be->getOperation() != BinaryOperation::NotIn) {
+      refuseUnprovenOperands(*be);
+      refuseWrongRepetitionCount(*be);
+      refuseOperandsThatDoNotFit(*be);
+      refuseComparisonOfDisjointKinds(*be);
+      return;
+   }
+   //python asks 'is this in that' of anything iterable. fastidious answers it for the
+   //four containers c++ can answer it about in one expression, and refuses the rest
+   //rather than generating something that will not compile. The type is only known by
+   //this pass, which is why the check is not in SemanticValidator
+   //'k in d.keys()' asks what 'k in d' asks, the long way round. pylint calls it
+   //C0201 consider-iterating-dictionary, so fastidious refuses it rather than quietly
+   //accepting the roundabout form - and the direct one is answered in O(1)
+   if (isDictKeys(be->getRightExpression())) {
+      //the line this advises is the author's own, so it carries the operator they wrote
+      const std::string spelled = be->getOperation() == BinaryOperation::NotIn ? "not in" : "in";
+      report_error(be->getLocation(), "ask the dict itself: 'key " + spelled + " d' rather than 'key " + spelled
+                                         + " d.keys()'. They mean the same, and the first does not build the "
+                                           "list of keys to walk it");
+      return;
+   }
+   const Type container = be->getRightExpression()->getType();
+   if (container.is(BuiltinType::Dict) || container.is(BuiltinType::Set) || container.is(BuiltinType::List)
+       || container.is(BuiltinType::Str)) {
+      const Type sought = be->getLeftExpression()->getType();
+      const Type held = heldBy(container);
+      if (held.is(BuiltinType::Instance)) {
+         refuseMembershipOfAClass(held.getClassName(), be->getLocation());
+         return;
+      }
+      if (!kindsCanOverlap(held, sought)) {
+         //python says it of a str in those words - "'in <string>' requires string as
+         //left operand" - and a str holding str makes the container wording read oddly
+         report_error(be->getLocation(),
+                      container.is(BuiltinType::Str)
+                         ? "'in' over a str asks whether it holds a substring, so it requires a 'str' "
+                           "on the left, and this is "
+                              + describeWithArticle(sought)
+                         : "this " + describe(container) + " holds " + describeWithArticle(held)
+                              + ", so it can never hold " + describeWithArticle(sought)
+                              + " - asking whether it does asks nothing");
+      }
+      return;
+   }
+   if (container.is(BuiltinType::Unknown)) {
+      return; //nothing is known about it, so there is nothing to object to yet
+   }
+   report_error(be->getLocation(),
+                "'in' asks whether a container holds something, and fastidious understands it for "
+                "a dict, a set, a list and a str. This is "
+                   + describeWithArticle(container) + ", which is none of those");
+}
+/**
+ * @brief Refuses 'in' asked of a container holding instances of a class.
+ *
+ * python's 'in' compares with '==', which falls back to identity until a class says
+ * otherwise. A container here holds values and copies what it is given, so the object
+ * a name holds is not the object in the container and no identity survives to compare
+ * - which is why comparing addresses would answer 'no' where python answers 'yes'.
+ * A class that declares __eq__ is asking a question about values instead, and that one
+ * is answerable: it waits for __eq__ to become operator==.
+ */
+void TypeInferenceVisitor::refuseMembershipOfAClass(const std::string& className, const yy::location& loc) {
+   if (current_symbol_table->classDeclares(className, "__eq__")) {
+      report_error(loc, "'in' over a '" + className + "' is not supported yet: its '__eq__' would have to become "
+                           + "c++'s 'operator=='");
+      return;
+   }
+   report_error(loc, "'in' asks whether a container holds this very '" + className
+                        + "', and a container here holds copies, so there is no identity left to compare");
+}
+
+void TypeInferenceVisitor::visit([[maybe_unused]] const BoolExpr* node) {
+   //True and False already know what they are; nothing to resolve
+}
+
+/**
+ * @brief What may stand where c++ wants a bool.
+ *
+ * python calls an empty container false, which lowering turns into a call to empty()
+ * - see cloneAsIrCondition. The two types it cannot do that for are refused here
+ * rather than left to the c++ compiler, which would complain about a conversion the
+ * author never wrote.
+ */
+void TypeInferenceVisitor::validateCondition(const ExpressionNode& condition, const std::string& keyword) {
+   const Type type = condition.getType();
+   if (type.is(BuiltinType::Tuple)) {
+      //a tuple has a fixed width, so python already knows the answer while compiling -
+      //and std::tuple has no empty() to ask in any case
+      report_error(condition.getLocation(),
+         "a tuple cannot stand on its own as an " + keyword + " condition. Its width is "
+         "fixed, so the answer is the same every time the program runs - ask about what "
+         "it holds instead");
+   } else if (type.is(BuiltinType::Instance)) {
+      report_error(condition.getLocation(),
+         "an object of class '" + describe(type) + "' cannot stand on its own as an "
+         + keyword + " condition. python calls one true unless it says otherwise with "
+         "__bool__ or __len__, and neither is understood yet - compare it with "
+         "something instead");
+   }
+}
+
+/**
+ * @brief Refuses an empty container that nothing gives an element type.
+ *
+ * python can leave it open because the value carries its own type as it runs; c++ has
+ * to spell the container out, and 'std::vector of what' has no answer here.
+ *
+ * **Without this the program is accepted and silently wrong.** Codegen writes an empty
+ * container as a bare `{}`, which is right where a declaration supplies the element
+ * type and meaningless anywhere else: that `{}` reaches `fastidious::to_string({})`,
+ * where a braced-init-list converts to bool, so `print(set())` prints `0` where python
+ * prints `set()`. The same goes for `[]`, for `{}`, and for an f-string placeholder.
+ */
+void TypeInferenceVisitor::refuseUntypedEmptyContainer(const yy::location& loc, const std::string& what,
+                                                       const std::string& written, const std::string& example) {
+   report_error(loc, "an empty " + what + " has no element type, and c++ has to know what it would hold. '" + written
+                        + "' is therefore only meaningful as the value of a declaration that supplies one, as in '"
+                        + example + "'");
+}
+
+/**
+ * @brief Refuses an attribute or a method the class does not have.
+ *
+ * Every name a class owns is in its own symbol table by the time this pass runs: a
+ * method is inserted where it is declared, and `self.x = ...` inserts the attribute
+ * while the assignment is parsed. So the question is a lookup - and it is asked here
+ * rather than in SemanticValidator because the receiver's type, which is what names
+ * the class, is not resolved until this pass.
+ */
+void TypeInferenceVisitor::refuseUnknownMember(const MemberAccessExpr& access) {
+   const Type receiver = access.getLeftExpression()->getType();
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   if (!receiver.is(BuiltinType::Instance) || field == nullptr) {
+      return;
+   }
+   const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+   if (body == nullptr || body->lookupInThisScope(field->getName()) != nullptr) {
+      return;
+   }
+   report_error(access.getLocation(), "a '" + receiver.getClassName() + "' has no '" + field->getName()
+                                         + "': an attribute is set in __init__, and a method is declared in the "
+                                           "class body");
+}
+
+/**
+ * @brief Refuses a call of an attribute that is not a method.
+ *
+ * `self.total()` where `total` holds an int asks c++ to call an int, which has no
+ * `operator()`. python raises TypeError and mypy refuses it while reading, so this is
+ * at the floor. The rule about a plain name that is not a function cannot answer it:
+ * only a name or a member access may stand before the brackets, and this is one - what
+ * it names is the question, and the class's table is what holds the answer.
+ */
+void TypeInferenceVisitor::refuseCallOfANonMethod(const MemberAccessExpr& access) {
+   const Type receiver = access.getLeftExpression()->getType();
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   if (!receiver.is(BuiltinType::Instance) || field == nullptr || &access != methodBeingCalled) {
+      return;
+   }
+   const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+   const Symbol* const member = body == nullptr ? nullptr : body->lookupInThisScope(field->getName());
+   if (member == nullptr || member->isFunction()) {
+      return;
+   }
+   report_error(access.getLocation(), "'" + field->getName() + "' is " + describeWithArticle(member->getType())
+                                         + " rather than a method, so it cannot be called");
+}
+
+/**
+ * @brief Refuses a method's name standing anywhere but in front of its arguments.
+ *
+ * `self.doubled` without the brackets is the method itself, which python treats as an
+ * ordinary value and c++ has no plain spelling for: it reaches the generated source as
+ * a pointer to member, *cannot convert from int (Counter::)() to int*. The rule for a
+ * plain function's name is the same one; a method takes a different road to codegen,
+ * through a member access whose attribute nothing else checks.
+ */
+void TypeInferenceVisitor::refuseMethodAsAValue(const MemberAccessExpr& access) {
+   const Type receiver = access.getLeftExpression()->getType();
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   if (!receiver.is(BuiltinType::Instance) || field == nullptr || &access == methodBeingCalled) {
+      return;
+   }
+   const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+   const Symbol* const member = body == nullptr ? nullptr : body->lookupInThisScope(field->getName());
+   if (member == nullptr || !member->isFunction()) {
+      return;
+   }
+   report_error(access.getLocation(), "'" + field->getName()
+                                         + "' is a method, which fastidious cannot use as a value. Call it: '"
+                                         + field->getName() + "(...)'");
+}
+
+/**
+ * @brief Refuses an optional read as the value it may not be holding.
+ *
+ * std::optional has no arithmetic and none of a str's methods, so codegen reaches the
+ * value through `value()` - which throws when there is nothing there. Asked here
+ * rather than left to that throw, a program that cannot be shown to have checked
+ * being one fastidious should not accept; and asked in this pass because an
+ * unannotated name has no type until this one gives it one.
+ */
+void TypeInferenceVisitor::refuseUnprovenOptional(const ExpressionNode& used) {
+   if (!used.getType().is(BuiltinType::Optional)) {
+      return;
+   }
+   //a print or a call wraps its argument, so the name has to be reached through that
+   const NameExpr* const name = nameInside(used);
+   if (name != nullptr && optionalsProvenPresent.contains(name->getName())) {
+      return;
+   }
+   const std::string held = describeWithArticle(used.getType().getValueType());
+   if (name == nullptr) {
+      report_error(used.getLocation(), "this may be None, so it cannot be used as " + held
+                                          + ": put it in a name and check that with 'is not None' first");
+      return;
+   }
+   report_error(used.getLocation(), "'" + name->getName() + "' may be None, so it cannot be used as " + held
+                                       + ": check it first, as in 'if " + name->getName() + " is not None:'");
+}
+
+/**
+ * @brief Refuses an attribute read off a str, list, set or dict.
+ *
+ * Those four have methods and no data attributes. A call is refuseUnknownMethod's,
+ * which says the better thing about a method that is merely unmapped.
+ */
+void TypeInferenceVisitor::refuseAttributeOfABuiltin(const MemberAccessExpr& access) {
+   const Type held = access.getLeftExpression()->getType();
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   const Type receiver = held.is(BuiltinType::Optional) ? held.getValueType() : held;
+   const bool isContainer = receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
+                         || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict);
+   if (field == nullptr || !isContainer || &access == methodBeingCalled) {
+      return;
+   }
+   report_error(access.getLocation(), "'" + describe(receiver) + "' has no attribute '" + field->getName() + "'");
+}
+
+/**
+ * @brief Whether a call changes something that outlives it.
+ *
+ * Three ways one can: a container method that changes its receiver, a method that
+ * writes the instance it was called on, and a function that changes a parameter. Each
+ * is already answered for another reason - by the table beside the method lowerings,
+ * and by the two marks a body leaves on its symbol for the const and the plain
+ * reference its signature wants.
+ */
+bool TypeInferenceVisitor::callChangesSomething(const CallExpr& call) const {
+   const Symbol* called = nullptr;
+   if (const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression()); through != nullptr) {
+      const auto* const method = dynamic_cast<const NameExpr*>(through->getRightExpression());
+      if (method == nullptr) {
+         return false;
+      }
+      const Type receiver = through->getLeftExpression()->getType();
+      if (changesItsReceiver(receiver, method->getName())) {
+         return true;
+      }
+      if (!receiver.is(BuiltinType::Instance)) {
+         return false;
+      }
+      const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+      called = body == nullptr ? nullptr : body->lookupInThisScope(method->getName());
+      if (called != nullptr && called->changesItsInstance()) {
+         return true;
+      }
+   } else {
+      const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
+      called = name == nullptr ? nullptr : current_symbol_table->lookup(name->getName());
+   }
+   if (called == nullptr || !called->isFunction()) {
+      return false;
+   }
+   for (std::size_t position = 0; position < called->getParameterNames().size(); ++position) {
+      if (called->changesParameter(position)) {
+         return true;
+      }
+   }
+   return false;
+}
+
+/**
+ * @brief Refuses the calls held back above, now that every body has been walked.
+ *
+ * python works an expression out left to right, where c++ fixes the order only for a
+ * stream of '<<' and for a braced list - so a call whose effect another part of the
+ * expression could see answers differently depending on which compiler built it.
+ *
+ * It asks only whether the call changes anything, not whether the rest of the
+ * expression touches what it changed: saying otherwise needs knowing what every part
+ * reaches.
+ */
+void TypeInferenceVisitor::reportChangesOutOfOrder() {
+   for (const CallExpr* const call : callsInAnUnsequencedRegion) {
+      if (callChangesSomething(*call)) {
+         report_error(call->getLocation(),
+                      "which part of an expression is worked out first is c++'s to choose and python's "
+                      "to fix, so a call that changes something cannot stand in one beside anything "
+                      "else: work the parts out in statements of their own, in the order they are "
+                      "written");
+      }
+   }
+   callsInAnUnsequencedRegion.clear();
+}
+
+/**
+ * @brief Refuses the pops the runtime header cannot be handed.
+ *
+ * A pop on a line of its own has nothing reading what it answered, so a list built on
+ * the spot leaves neither a shorter list nor an element behind and the line does
+ * nothing at all. Where the answer IS read that same list is fine - it lives to the end
+ * of the statement and the element is moved out of it - so the question is asked of the
+ * one position where it means something.
+ *
+ * A position is a second question python answers and this does not, so it is refused
+ * rather than quietly taken off the end instead.
+ */
+void TypeInferenceVisitor::validatePop(const CallExpr& call) {
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const named = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   if (named == nullptr || named->getName() != "pop" || !method->getLeftExpression()->getType().is(BuiltinType::List)) {
+      return;
+   }
+   if (poppedEnd(call.getArguments()) == PoppedEnd::Unsupported) {
+      report_error(call.getLocation(),
+                   "pop() understands the two ends and no position between them: write 'pop(0)' for "
+                   "the first element, or 'pop()' for the last");
+      return;
+   }
+   const ExpressionNode* const popped = method->getLeftExpression();
+   if (&call == callAsAStatement && dynamic_cast<const NameExpr*>(popped) == nullptr && !isAnAttributeOfSelf(popped)) {
+      report_error(call.getLocation(),
+                   "this pop() changes a list nothing holds and answers an element nothing reads, so nothing "
+                   "of it survives the line: give the list a name, or read what it answers");
+   }
+}
+
+/**
+ * @brief Refuses a member reached through something that answers nothing.
+ *
+ * `values.append(8).items()` asks a member of what append gave back, which is nothing.
+ */
+void TypeInferenceVisitor::refuseMemberOfNothing(const MemberAccessExpr& access) {
+   const ExpressionNode* const receiver = access.getLeftExpression();
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   if (receiver == nullptr || field == nullptr || !receiver->getType().is(BuiltinType::None)) {
+      return;
+   }
+   report_error(access.getLocation(), whatAnswered(*receiver) + " answers nothing, so '" + field->getName()
+                                         + "' cannot be reached through it");
+}
+
+/**
+ * @brief Refuses a method fastidious has no c++ meaning for.
+ *
+ * An unrecognised name is written out as it stands and reaches the c++ compiler as a
+ * member that does not exist - `text.split(",")` is *'std::string' has no member named
+ * split*, about a type the author never wrote. Asked of the four containers only: a
+ * class's members are checked against the class itself, and a module's by spelling.
+ *
+ * **A name python has and a name it does not are different mistakes.** One is a method
+ * waiting to be lowered, which the author may expect one day; the other is a slip, and
+ * saying 'yet' about it would promise something that is never coming. Which is which is
+ * python's own answer, read off the interpreter the build found.
+ */
+void TypeInferenceVisitor::refuseUnknownMethod(const MemberAccessExpr& access) {
+   const Type held = access.getLeftExpression()->getType();
+   const auto* const named = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   const Type receiver = held.is(BuiltinType::Optional) ? held.getValueType() : held;
+   const bool isContainer = receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
+                         || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict);
+   if (named == nullptr || !isContainer || isLoweredMethod(receiver, named->getName())) {
+      return;
+   }
+   if (!python::builtins::is_method_of(describe(receiver), named->getName())) {
+      report_error(access.getLocation(), "a '" + describe(receiver) + "' has no attribute '" + named->getName() + "'");
+      return;
+   }
+   report_error(access.getLocation(),
+                "fastidious has no c++ meaning for '" + describe(receiver) + "." + named->getName() + "()' yet");
+}
+
+/**
+ * @brief Refuses printing an optional, or a container holding one.
+ *
+ * A single one is refused until something has proved it holds a value; a container of
+ * them is refused outright, there being no check that could speak for every element at
+ * once. Walking it and printing each element once it has been checked is what python
+ * writing `[1, None]` means, said in c++.
+ */
+void TypeInferenceVisitor::refuseUnprintableOptional(const ExpressionNode& printed) {
+   refuseUnprovenOptional(printed);
+   const Type type = printed.getType();
+   if (type.is(BuiltinType::Optional)) {
+      return;   //reported above as the thing itself, rather than as what it holds
+   }
+   const Type held = optionalHeldBy(type);
+   if (!held.is(BuiltinType::Optional)) {
+      return;
+   }
+   const NameExpr* const name = nameInside(printed);
+   const std::string called = name == nullptr ? std::string("this") : "'" + name->getName() + "'";
+   report_error(printed.getLocation(), called + " holds " + describeWithArticle(held)
+                                          + ", so it cannot be printed: walk it and print each element once it "
+                                            "has been checked");
+}
+
+/**
+ * @brief Refuses an argument the parameter standing in that position cannot hold.
+ *
+ * Asked only once the count fits, so every argument has a parameter to be compared
+ * against, and through the same `fitsDeclaredType` as an assignment and a return - a
+ * call is the third place a value has to stand where a type was declared.
+ */
+/** Reports a tuple argument whose width or elements do not match what was declared. */
+void TypeInferenceVisitor::refuseTupleArgumentThatDoesNotFit(const ExpressionNode& argument, const Type& wanted,
+                                                             const Type& given, const std::string& named,
+                                                             const std::string& parameter) {
+   if (!wanted.is(BuiltinType::Tuple) || !given.is(BuiltinType::Tuple)) {
+      return;
+   }
+   if (wanted.getParameters().size() != given.getParameters().size()) {
+      report_error(argument.getLocation(), "'" + named + "' takes " + describeWithArticle(wanted) + " as '" + parameter
+                                              + "', and a tuple of " + std::to_string(given.getParameters().size())
+                                              + " was given. A tuple has a fixed width");
+      return;
+   }
+   if (const std::optional<std::size_t> at = firstTupleMismatch(wanted, given); at.has_value()) {
+      report_error(argument.getLocation(), "'" + named + "' takes " + describeWithArticle(wanted) + " as '" + parameter
+                                              + "', and element " + std::to_string(*at) + " is "
+                                              + describeWithArticle(given.getParameters()[*at]) + " where "
+                                              + describeWithArticle(wanted.getParameters()[*at]) + " was declared");
+   }
+}
+
+/**
+ * @brief Refuses a change to a container the module declares.
+ *
+ * Module level holds constants - fastidious has no global variables - and `inline const`
+ * is what says so in the generated c++, where a changing member is then refused by the
+ * compiler, about qualifiers, in a language the author did not write. The rule is the
+ * python one and belongs here.
+ *
+ * The symbol is compared rather than the name: a local of the same name is a different
+ * thing and may be changed freely.
+ */
+void TypeInferenceVisitor::refuseChangingAModuleConstant(const NameExpr& named, const Symbol* const symbol) {
+   const SymbolTable* scope = current_symbol_table;
+   while (scope->getParent() != nullptr) {
+      scope = scope->getParent();
+   }
+   if (scope->lookupInThisScope(named.getName()) != symbol) {
+      return;
+   }
+   report_error(named.getLocation(), "'" + named.getName()
+                                        + "' is declared at module level, where fastidious has constants and no "
+                                          "variables - so nothing can change it. Declare it inside the function "
+                                          "that changes it");
+}
+
+/**
+ * @brief Records that the method being walked writes something of its instance.
+ *
+ * A method that writes nothing is generated `const`, which is what lets a const
+ * reference call it - and a class instance is passed by const reference. Every way of
+ * writing to the instance reaches here, so the answer is decided once.
+ */
+void TypeInferenceVisitor::noteTheInstanceChanges(const ExpressionNode* const changed) {
+   if (methodBeingWalked != nullptr && isAnAttributeOfSelf(changed)) {
+      methodBeingWalked->markChangesItsInstance();
+   }
+}
+
+/**
+ * @brief Refuses a change to a container a class body declares.
+ *
+ * A class attribute is shared by every instance, which the generated c++ says with
+ * `static` and a const - so a changing member is refused by the compiler, about
+ * qualifiers, in a language the author did not write. The rule beside this one makes
+ * the same argument one scope out.
+ *
+ * What the constructor sets is the instance's own and is deliberately untouched: the
+ * two live in one table, and the marker the class body leaves is what tells them apart.
+ */
+void TypeInferenceVisitor::refuseChangingAClassAttribute(const MemberAccessExpr& access) {
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   const SymbolTable* const declaring
+      = field == nullptr ? nullptr : classBodyReachedBy(access.getLeftExpression(), current_symbol_table);
+   if (declaring == nullptr) {
+      return;
+   }
+   const Symbol* const attribute = declaring->lookupInThisScope(field->getName());
+   if (attribute == nullptr || !attribute->isClassAttribute()) {
+      return;
+   }
+   report_error(field->getLocation(), "'" + field->getName() + "' is declared in the body of '" + declaring->getName()
+                                         + "', so every instance shares it and nothing can change it. Set it in "
+                                           "__init__ instead, where each instance gets its own");
+}
+
+/**
+ * @brief Records that a statement changes the container a name holds, and asks the rule.
+ *
+ * Only a parameter is worth remembering: a local is an object of its own, and what is
+ * done to it is already written where it is declared. A parameter is told apart from a
+ * local by the symbol alone, the two living in one table.
+ *
+ * Every way of changing a container reaches this one function, which is what lets the
+ * rule above be written once rather than at each of them.
+ */
+void TypeInferenceVisitor::noteChangeInPlace(const ExpressionNode* const container) {
+   if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(container); access != nullptr) {
+      refuseChangingAClassAttribute(*access);
+      noteTheInstanceChanges(access);
+      return;
+   }
+   const auto* const named = dynamic_cast<const NameExpr*>(container);
+   if (named == nullptr || current_symbol_table == nullptr) {
+      return;
+   }
+   Symbol* const symbol = current_symbol_table->lookup(named->getName());
+   if (symbol == nullptr) {
+      return;
+   }
+   refuseChangingAModuleConstant(*named, symbol);
+   if (symbol->isParameter()) {
+      symbol->markChangedInPlace();
+   }
+}
+
+/**
+ * @brief Records that a statement reads the container a name holds.
+ *
+ * A mention that changes the container is not a read of it, and there are three: the
+ * receiver of a changing method, a subscripted target, which is never walked, and the
+ * target of a 'del', which is. What is left answers whether the function has anything
+ * to show for a call besides the container it was handed.
+ */
+void TypeInferenceVisitor::noteRead(const NameExpr& name) {
+   if (current_symbol_table == nullptr || changeTargetBeingWalked == &name) {
+      return;
+   }
+   if (methodBeingCalled != nullptr && methodBeingCalled->getLeftExpression() == &name) {
+      const auto* const method = dynamic_cast<const NameExpr*>(methodBeingCalled->getRightExpression());
+      if (method != nullptr && changesItsReceiver(name.getType(), method->getName())) {
+         return;
+      }
+   }
+   Symbol* const symbol = current_symbol_table->lookup(name.getName());
+   if (symbol != nullptr && symbol->isParameter()) {
+      symbol->markReadBesidesChanging();
+   }
+}
+
+/**
+ * @brief Refuses an argument there is nothing to change, where the function changes it.
+ *
+ * Such a parameter is a plain reference, and nothing computed on the spot can be bound
+ * to one. The two refusals ask the author for different things. Where the function
+ * never reads the parameter again, the call can achieve nothing whatever is done about
+ * the binding, and borrowing the compilers' own words for it says so. Where the
+ * function does read it, the program means something and only the binding is in the
+ * way, so the message asks for a name and claims nothing else.
+ *
+ * An argument that is a name carries the change back to its own caller, so passing one
+ * on changes it as surely as a statement of its own does.
+ */
+void TypeInferenceVisitor::refuseArgumentThatCannotBeChanged(const ExpressionNode& argument, const bool alsoRead,
+                                                             const std::string& called, const std::string& parameter) {
+   const ExpressionNode* const passed = argumentInside(argument);
+   if (dynamic_cast<const NameExpr*>(passed) != nullptr || isAnAttributeOfSelf(passed)) {
+      noteChangeInPlace(passed);
+      return;
+   }
+   if (alsoRead) {
+      report_error(argument.getLocation(), "'" + called + "' changes '" + parameter
+                                              + "', so there has to be something to change: give this a name of its "
+                                                "own and pass that");
+      return;
+   }
+   report_error(argument.getLocation(),
+                "'" + called + "' changes '" + parameter + "' and never reads it, so this argument is set but "
+                                                           "not used");
+}
+
+void TypeInferenceVisitor::refuseWrongArgumentTypes(const CallExpr& call, const Symbol& declared, std::size_t carried,
+
+                                                    const std::string& named) {
+   const std::vector<Type>& wanted = declared.getParameterTypes();
+   const std::vector<std::string>& names = declared.getParameterNames();
+   if (call.getArguments() == nullptr || wanted.size() != names.size()) {
+      return;
+   }
+   const auto& given = call.getArguments()->getArguments();
+   for (std::size_t position = 0; position < given.size(); ++position) {
+      const std::size_t parameter = position + carried;
+      Type carriedByTheArgument = given[position]->getType();
+      //a proven optional is passed as what it holds, lowering reaching through value()
+      const NameExpr* const argumentName = nameInside(*given[position]);
+      if (carriedByTheArgument.is(BuiltinType::Optional) && argumentName != nullptr
+          && optionalsProvenPresent.contains(argumentName->getName())) {
+         carriedByTheArgument = carriedByTheArgument.getValueType();
+      }
+      if (parameter >= wanted.size()) {
+         continue;
+      }
+      noteDeclaredContainer(*given[position], wanted[parameter]);
+      if (declared.changesParameter(parameter)) {
+         refuseArgumentThatCannotBeChanged(*given[position], declared.readsParameter(parameter), named,
+                                           names[parameter]);
+      }
+
+      //a whole number wider than the parameter fits its kind and not its room, so the
+      //value is narrowed on the way in and the program answers something else. A
+      //declaration and a return ask the same question; the argument list is the third
+      if (tooWideForTheDeclaration(wanted[parameter], carriedByTheArgument)) {
+         report_error(given[position]->getLocation(), "'" + named + "' takes " + describeWithArticle(wanted[parameter])
+                                                         + " as '" + names[parameter]
+                                                         + "', and this number needs more room than that holds");
+         continue;
+      }
+      if (fitsDeclaredType(wanted[parameter], carriedByTheArgument)) {
+         //a tuple fits by kind and may still not fit by what it holds: its width and
+         //the type at each position are part of the type, and a list's are not. Without
+         //this a float standing where an int is declared is narrowed on the way in and
+         //the program answers something else
+         refuseTupleArgumentThatDoesNotFit(*given[position], wanted[parameter], carriedByTheArgument, named,
+                                           names[parameter]);
+         continue;
+      }
+      report_error(given[position]->getLocation(), "'" + named + "' takes " + describeWithArticle(wanted[parameter])
+                                                      + " as '" + names[parameter] + "', and "
+                                                      + describeWithArticle(carriedByTheArgument) + " was given");
+   }
+}
+
+/**
+ * @brief Refuses a call the declaration cannot take, by count and then by type.
+ *
+ * `carried` is the parameter the call does not write - the `self` of a method, which
+ * the receiver supplies - so that the counts compared are both what appears between
+ * the brackets.
+ */
+void TypeInferenceVisitor::refuseWrongArguments(const CallExpr& call, const Symbol& declared, std::size_t carried,
+                                                const std::string& named) {
+   if (declared.getParameterNames().size() < carried || declared.getRequiredParameterCount() < carried) {
+      return;   //a method with no 'self' is refused where it is declared, not here
+   }
+   const std::size_t most = declared.getParameterNames().size() - carried;
+   const std::size_t fewest = declared.getRequiredParameterCount() - carried;
+   const std::size_t given = call.getArguments() == nullptr ? 0 : call.getArguments()->getArguments().size();
+   if (given >= fewest && given <= most) {
+      refuseWrongArgumentTypes(call, declared, carried, named);
+      return;
+   }
+   const std::string takes = fewest == most ? std::to_string(most) + (most == 1 ? " argument" : " arguments")
+                                            : std::to_string(fewest) + " to " + std::to_string(most) + " arguments";
+   report_error(call.getLocation(), "'" + named + "' takes " + takes + ", and " + std::to_string(given)
+                                       + (given == 1 ? " was given" : " were given"));
+}
+
+/**
+ * @brief Counts a call's arguments against what it is calling.
+ *
+ * Three shapes reach here and all three generated c++ that would not compile: building
+ * a class, calling one of its methods, and calling a plain function. A builtin has no
+ * symbol of its own and is left alone - what fastidious does with those is decided in
+ * `known_names`.
+ */
+void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
+   const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   if (through != nullptr) {
+      const Type receiver = through->getLeftExpression()->getType();
+      const auto* const method = dynamic_cast<const NameExpr*>(through->getRightExpression());
+      if (!receiver.is(BuiltinType::Instance) || method == nullptr) {
+         return;
+      }
+      const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+      const Symbol* const declared = body == nullptr ? nullptr : body->lookupInThisScope(method->getName());
+      if (declared != nullptr && declared->isFunction()) {
+         refuseWrongArguments(call, *declared, 1, method->getName());
+      }
+      return;
+   }
+   const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (name == nullptr || !call.getMethodName().empty()) {
+      return;
+   }
+   //a class is not a function that answers one: 'Dog(...)' runs __init__, and a class
+   //with none of its own takes nothing at all
+   const SymbolTable* const built = current_symbol_table->findClass(name->getName());
+   if (built != nullptr) {
+      const Symbol* const constructor = built->lookupInThisScope("__init__");
+      if (constructor != nullptr && constructor->isFunction()) {
+         refuseWrongArguments(call, *constructor, 1, name->getName());
+      } else if (call.getArguments() != nullptr && !call.getArguments()->getArguments().empty()) {
+         report_error(call.getLocation(), "'" + name->getName() + "' has no __init__, so it is built with no "
+                                             "arguments at all");
+      }
+      return;
+   }
+   const Symbol* const function = current_symbol_table->lookup(name->getName());
+   if (function != nullptr && function->isFunction()) {
+      refuseWrongArguments(call, *function, 0, name->getName());
+   }
+}
+
+void TypeInferenceVisitor::visit(const CallExpr* ce) {
+   //the member access this call is about, while it is walked: a method's name means
+   //the call everywhere else, and the two have to be told apart at the one node - the
+   //shape the rule for a plain function's name already uses
+   const MemberAccessExpr* const enclosingCalled = methodBeingCalled;
+   methodBeingCalled = dynamic_cast<const MemberAccessExpr*>(ce->getExpression());
+   ce->getExpression()->accept(this);
+   methodBeingCalled = enclosingCalled;
+   if (ce->getArguments() != nullptr) {
+   //print streams its arguments one after another, which c++ does fix the order of,
+   //so it is the one call whose arguments are worked out as python works them out
+      const auto* const byName = dynamic_cast<const NameExpr*>(ce->getExpression());
+      const bool streamed = byName != nullptr && byName->getName() == "print";
+      const bool enclosingOrder = orderIsUnspecified;
+      orderIsUnspecified = orderIsUnspecified || (!streamed && ce->getArguments()->getArguments().size() > 1);
+      ce->getArguments()->accept(this);
+      orderIsUnspecified = enclosingOrder;
+   }
+   refuseWrongArity(*ce);
+   //printing reads the value too. python writes None for an absent one and the runtime
+   //header can spell that, but a c++ program that prints the word "None" is pretending
+   //to have something - so what may be absent has to be told apart first
+   const auto* const printed = dynamic_cast<const NameExpr*>(ce->getExpression());
+   if (printed != nullptr && printed->getName() == "print" && ce->getArguments() != nullptr) {
+      for (const auto& argument : ce->getArguments()->getArguments()) {
+         refuseUnprintableOptional(*argument);
+      }
+   }
+   //a method belongs to what the optional holds, so calling one reads the value
+   const auto* const receiver = dynamic_cast<const MemberAccessExpr*>(ce->getExpression());
+   if (receiver != nullptr) {
+      refuseUnprovenOptional(*receiver->getLeftExpression());
+      refuseUnknownMethod(*receiver);
+      //a method that changes its receiver cannot be called through a const reference,
+      //so a parameter one is called on has to remember that the body does it
+      const auto* const named = dynamic_cast<const NameExpr*>(receiver->getRightExpression());
+      if (named != nullptr && changesItsReceiver(receiver->getLeftExpression()->getType(), named->getName())) {
+         noteChangeInPlace(receiver->getLeftExpression());
+      }
+      refuseAppendingWhatEnds(*receiver, ce->getArguments());
+   }
+
+   validatePop(*ce);
+   //what a function changes is written onto its symbol as its body is walked, and the
+   //body may sit below this call, so the question waits until the module is done
+   if (orderIsUnspecified) {
+      callsInAnUnsequencedRegion.push_back(ce);
+   }
+   validateFileMethod(*ce);
+   validateStringMethod(*ce);
+   //'set()' is a call rather than a literal - python has no empty set literal, {} being
+   //a dict - so it needs catching here as well as in visit(SetExpr). This mirrors the
+   //recognition in CallExpr::cloneAsIr(), which turns the same shape into an empty
+   //ir::SetExpr
+   const auto* const callee = dynamic_cast<const NameExpr*>(ce->getExpression());
+   const bool isEmptySetCall = callee != nullptr && callee->getName() == "set"
+                            && (ce->getArguments() == nullptr || ce->getArguments()->getArguments().empty());
+   if (isEmptySetCall && !declarationSuppliesTheType) {
+      refuseUntypedEmptyContainer(ce->getLocation(), "set", "set()", "seen: set[int] = set()");
+   }
+   refuseUnwalkableArgument(*ce);
+}
+
+/**
+ * @brief Refuses sorted() or set() asked for a list of class instances.
+ *
+ * sorted() copies and runs std::ranges::sort, which orders its elements, and a class
+ * has no operator<; set() hashes them, and there is nothing in a c++ value to hash.
+ * mypy refuses the first whatever the list holds, where python only raises once there
+ * are two elements to compare - a one-element list is sorted without comparing
+ * anything at all.
+ */
+void TypeInferenceVisitor::refuseWalkingClassInstances(const NameExpr& callee, const std::string& className,
+                                                       const yy::location& loc) {
+   if (callee.getName() == "sorted") {
+      report_error(loc, "'sorted()' cannot order a '" + className + "': '<' is not supported between two of them");
+      return;
+   }
+   report_error(loc, cannotStoreAClass(BuiltinType::Set, className));
+}
+
+/**
+ * @brief Refuses sorted() or set() over something there is no walking.
+ *
+ * Both are given a container and hand back its elements, so what may stand there is
+ * what `elementTypeOf` can name. python raises TypeError for a number, which is the
+ * floor; a tuple it walks happily, so that one waits for a translation rather than
+ * being refused for good.
+ */
+void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || (callee->getName() != "sorted" && callee->getName() != "set")) {
+      return;
+   }
+   const ArgumentListNode* const arguments = call.getArguments();
+   if (arguments == nullptr || arguments->getArguments().size() != 1) {
+      return;
+   }
+   const ExpressionNode* const given = arguments->getArguments().front().get();
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(given);
+   const ExpressionNode* const walked = positional == nullptr ? given : positional->getArgument();
+   if (walked == nullptr) {
+      return;
+   }
+   const Type held = walked->getType();
+   if (held.is(BuiltinType::Unknown)) {
+      return;
+   }
+   const Type element = elementTypeOf(held);
+   if (!element.is(BuiltinType::Unknown)) {
+      if (element.is(BuiltinType::Instance)) {
+         refuseWalkingClassInstances(*callee, element.getClassName(), walked->getLocation());
+      }
+      return;
+   }
+   if (held.is(BuiltinType::Tuple)) {
+      report_error(walked->getLocation(),
+                   "'" + callee->getName() + "()' cannot walk a tuple yet: put the values in a list instead");
+      return;
+   }
+   report_error(walked->getLocation(), "'" + callee->getName() + "()' walks what it is given, and "
+                                          + describeWithArticle(held) + " is not iterable");
+}
+
+/**
+ * @brief What may be asked of an open file.
+ *
+ * write() and nothing else, and only of a file opened to write to. python raises
+ * here as well - io.UnsupportedOperation - but not until the line runs, and c++
+ * would complain about a member of a stream the author never named.
+ */
+void TypeInferenceVisitor::validateFileMethod(const CallExpr& call) {
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   if (method == nullptr || !method->getLeftExpression()->getType().is(BuiltinType::File)) {
+      return;
+   }
+   const auto* const name = dynamic_cast<const NameExpr*>(method->getRightExpression());
+   if (name == nullptr) {
+      return;
+   }
+   if (name->getName() != "write") {
+      report_error(call.getLocation(),
+         "'" + name->getName() + "()' is not understood on an open file. Writing is "
+         "f.write(text), and reading is 'for line in f' - read(), readline(), "
+         "readlines(), close() and flush() are not implemented yet");
+      return;
+   }
+   if (!method->getLeftExpression()->getType().isWritableFile()) {
+      report_error(call.getLocation(),
+                   "this file was opened to read from, so it cannot be written to. Open it with "
+                   "the mode 'w' to replace it or 'a' to add to it");
+   } else if (call.getArguments() == nullptr || call.getArguments()->getArguments().size() != 1) {
+      report_error(call.getLocation(), "write() takes the one piece of text to write");
+   }
+}
+
+/**
+ * @brief The shapes of a str method that c++ has a member for.
+ *
+ * `s.startswith(prefix)` is `s.starts_with(prefix)` exactly. python's other two
+ * forms are not: a tuple of prefixes is an || chain of separate tests, and a start
+ * and an end look inside a slice of the string. Both are buildable during lowering
+ * and neither is built yet, so they are refused rather than quietly mapped to the
+ * one-prefix member, which would answer a different question. A prefix that is not
+ * a str is refused for good - python raises TypeError for that too.
+ *
+ * It lives in this pass because it asks the receiver and the argument for their
+ * types, which SemanticValidator runs too early to know.
+ */
+void TypeInferenceVisitor::validateStringMethod(const CallExpr& call) {
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   if (method == nullptr || !method->getLeftExpression()->getType().is(BuiltinType::Str)) {
+      return;
+   }
+   const auto* const name = dynamic_cast<const NameExpr*>(method->getRightExpression());
+   if (name == nullptr) {
+      return;
+   }
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (name->getName() == "strip" || name->getName() == "lstrip" || name->getName() == "rstrip") {
+      //fastidious::strip takes the string and nothing else, so an argument here would
+      //be dropped on the floor rather than honoured - the silent kind of wrong
+      if (!arguments.empty()) {
+         report_error(call.getLocation(),
+            name->getName() + "() strips whitespace here, and takes nothing to say "
+            "otherwise. Stripping a given set of characters is not implemented yet");
+      }
+      return;
+   }
+   if (name->getName() != "startswith" && name->getName() != "endswith") {
+      return;
+   }
+   if (arguments.size() != 1) {
+      report_error(call.getLocation(),
+         name->getName() + "() takes one prefix here. Looking between a start and an "
+         "end is not implemented yet - c++ has no member for it, so it wants a substr "
+         "or a compare() built during lowering");
+      return;
+   }
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments.front().get());
+   const Type prefix = positional == nullptr ? Type() : positional->getArgument()->getType();
+   if (prefix.is(BuiltinType::Tuple)) {
+      report_error(call.getLocation(),
+         name->getName() + "() takes one prefix here, not a tuple of them. That is not "
+         "implemented yet - it would be an || chain of the separate tests. Write it "
+         "that way for now");
+   } else if (!prefix.is(BuiltinType::Str) && !prefix.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(),
+                   name->getName() + "() needs a str to look for, and this one is " + describeWithArticle(prefix));
+   }
+}
+
+namespace {
+
+   /**
+    * @brief Carries 'this method writes' along the calls between methods, until it stops.
+    *
+    * c++ binds no order on which method may call which, so a method that reaches one
+    * declared below it is only answerable once the whole class has been walked.
+    * Repeating until nothing moves is what settles a chain of any length.
+    */
+   void settleWhichMethodsOnlyRead(const ClassDef& definition) {
+      const FunctionDefList* const methods = definition.getMemberFunctions();
+      const SymbolTable* const body = definition.getSymbolTable();
+      if (methods == nullptr || body == nullptr) {
+         return;
+      }
+      for (bool moved = true; moved;) {
+         moved = false;
+         for (const auto& i : *methods) {
+            Symbol* const method = body->lookupInThisScope(i->getName());
+            if (method == nullptr || method->changesItsInstance()) {
+               continue;
+            }
+            for (const std::string& reached : method->getCalledSiblings()) {
+               const Symbol* const sibling = body->lookupInThisScope(reached);
+               if (sibling != nullptr && sibling->changesItsInstance()) {
+                  method->markChangesItsInstance();
+                  moved = true;
+                  break;
+               }
+            }
+         }
+      }
+   }
+
+}
+
+void TypeInferenceVisitor::visit(const ClassDef* cd) {
+   current_symbol_table = cd->getSymbolTable();
+   //The attributes are walked as well as the methods, and before them, as python writes
+   //them. Walking only getMemberFunctions() would leave a class attribute's
+   //AssignStatementNode undispatched, and **every rule living in
+   //visit(AssignStatementNode) would pass it by** - the type compatibility check, the
+   //'# type:' refusal, the None assignment. 'species: str = 42' would be accepted and
+   //left for the c++ compiler to complain about.
+   const ClassAttributeList* const attributes = cd->getClassAttributes();
+   if (attributes != nullptr) {
+      for (const auto& i : *attributes) {
+         i.assignment->accept(this);
+      }
+   }
+   const FunctionDefList* fdl = cd->getMemberFunctions();
+   if (fdl != nullptr) {
+      for (const auto& i : *fdl) {
+         i->accept(this);
+      }
+   }
+   settleWhichMethodsOnlyRead(*cd);
+   current_symbol_table = cd->getSymbolTable()->getParent();
+}
+
+void TypeInferenceVisitor::visit(
+   [[maybe_unused]] const CommentNode* node) { /* a comment carries nothing to infer a type from */
+}
+void TypeInferenceVisitor::visit(const DictExpr* de) {
+   if (de->getElements() == nullptr) {
+      return;
+   }
+   if (de->getElements()->empty() && !declarationSuppliesTheType) {
+      refuseUntypedEmptyContainer(de->getLocation(), "dict", "{}", "scores: dict[str, int] = {}");
+   }
+   for (const auto& entry : *de->getElements()) {
+      entry->getKey()->accept(this);
+      entry->getValue()->accept(this);
+   }
+}
+void TypeInferenceVisitor::visit(const ExpressionList* el) {
+   for (const auto& expression : *el) {
+      expression->accept(this);
+   }
+}
+
+void TypeInferenceVisitor::visit(const ExpressionStatement* es) {
+   //records the call standing on a line of its own, so a rule can tell that position
+   //from every other one
+   const CallExpr* const enclosing = callAsAStatement;
+   callAsAStatement = dynamic_cast<const CallExpr*>(es->getExpression());
+   es->getExpression()->accept(this);
+   callAsAStatement = enclosing;
+}
+
+void TypeInferenceVisitor::visit(const FastModuleNode* fmn) {
+   const StatementList* statements = fmn->getStatements();
+   for (const auto& i : statements->getStatements()) {
+      i->accept(this);
+   }
+   reportChangesOutOfOrder();
+}
+
+void TypeInferenceVisitor::visit(const DelStatement* ds) {
+   //removing an entry changes the container rather than reading it, and the name is
+   //reached through the ordinary walk, so it has to be told apart there
+   const NameExpr* const enclosingTarget = changeTargetBeingWalked;
+   changeTargetBeingWalked = dynamic_cast<const NameExpr*>(ds->getTarget());
+   ds->getTarget()->accept(this);
+   changeTargetBeingWalked = enclosingTarget;
+   //only a dict entry can be deleted. A list would need erase-by-index and a shift,
+   //which python does too but which is a different generated shape; a bare 'del x'
+   //has no c++ meaning at all, a name being a scope's business rather than a value's
+   const auto* const target = dynamic_cast<const NameExpr*>(ds->getTarget());
+   const MemberAccessExpr* const entryOfAnAttribute = subscriptedAttribute(ds->getTarget());
+   if (entryOfAnAttribute == nullptr && dynamic_cast<const MemberAccessExpr*>(ds->getTarget()) != nullptr) {
+      report_error(ds->getLocation(),
+                   "an attribute cannot be deleted. In c++ it is part of what the class is, not "
+                   "something an instance happens to be carrying, so there is nothing to remove - "
+                   "set it to another value, or keep a dict if the members really vary");
+      return;
+   }
+   if (entryOfAnAttribute == nullptr && (target == nullptr || target->getSubscript() == nullptr)) {
+      report_error(ds->getLocation(),
+                   "del removes an entry from a dict, as in 'del d[key]'. c++ has nothing to do "
+                   "for a name on its own - a variable lives until its block ends");
+      return;
+   }
+   //the question is about the container rather than about the entry: a subscripted name
+   //answers what the subscript reads, where the symbol and the attribute both answer
+   //what holds it
+   const Symbol* const holder = target == nullptr ? nullptr : target->getSymbol();
+   const Type container = entryOfAnAttribute != nullptr ? entryOfAnAttribute->getType()
+                        : holder == nullptr             ? Type(BuiltinType::Unknown)
+                                                        : holder->getType();
+   noteChangeInPlace(entryOfAnAttribute != nullptr ? static_cast<const ExpressionNode*>(entryOfAnAttribute) : target);
+   if (!container.is(BuiltinType::Dict)) {
+      report_error(ds->getLocation(), "del is only understood for a dict entry, and '" + deletedName(*ds) + "' is "
+                                         + describeWithArticle(container));
+   }
+}
+
+/**
+ * @brief Refuses a range() argument no signed counter can hold.
+ *
+ * The counter widens to a 'long long' where a bound needs it, so what is left to refuse
+ * is what no signed counter holds at all. python counts with a signed number and a step
+ * may go backwards, so an unsigned counter is not the way out.
+ *
+ * It has to be this pass: a bound may be a name, and a name carries the width the author
+ * asked for only once its symbol has been given a type, which SemanticValidator runs too
+ * early to see.
+ */
+void TypeInferenceVisitor::refuseWideRangeArgument(const ExpressionNode& iterable) {
+   const auto* const call = dynamic_cast<const CallExpr*>(&iterable);
+   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+   if (callee == nullptr || callee->getName() != "range" || call->getArguments() == nullptr) {
+      return;
+   }
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call->getArguments()->getArguments();
+   for (std::size_t position = 0; position < arguments.size(); ++position) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments[position].get());
+      const ExpressionNode* const value = positional == nullptr ? nullptr : positional->getArgument();
+      if (value == nullptr) {
+         continue;
+      }
+      const Type held = value->getType();
+      if (!held.is(BuiltinType::Int) || fitsASignedCounter(held)) {
+         continue;
+      }
+      report_error(value->getLocation(), "a range counts with a signed number, so '" + held.getCppName()
+                                            + "' cannot say how far: declare it signed instead");
+   }
+}
+
+void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
+   fsn->getExpression()->accept(this);
+   refuseWideRangeArgument(*fsn->getExpression());
+   //saved and put back, or everything AFTER the loop would be typed inside the loop's
+   //scope. SemanticValidator has the same save; block scope is the reason for both
+   SymbolTable* const enclosingScope = current_symbol_table;
+   current_symbol_table = fsn->getStatements()->getSymbolTable();
+   Symbol* const loopVariable = current_symbol_table->lookup(fsn->getLoopVariableName());
+   if (loopVariable != nullptr && loopVariable->getType().is(BuiltinType::Unknown)) {
+      loopVariable->setType(fsn->getLoopVariableType());
+   }
+   if (!fsn->getValueVariableName().empty()) {
+      Symbol* const valueVariable = current_symbol_table->lookup(fsn->getValueVariableName());
+      if (valueVariable != nullptr && valueVariable->getType().is(BuiltinType::Unknown)) {
+         valueVariable->setType(fsn->getValueVariableType());
+      }
+      //the only pair fastidious can unpack is a dict entry: c++ needs to know how wide
+      //the thing being bound is and what each part means, and .items() is the one place
+      //that is known. A list of tuples would need the same care and is not done yet
+      if (!fsn->isIteratingDictItems()) {
+         report_error(fsn->getLocation(),
+            "'for " + fsn->getLoopVariableName() + ", " + fsn->getValueVariableName()
+            + " in ...' can only unpack the entries of a dict, as in 'for key, value in "
+            "d.items():'. Nothing else is understood as a pair yet");
+      }
+   }
+   if (fsn->getExpression()->getType().isWritableFile()) {
+      report_error(fsn->getLocation(),
+                   "this file was opened to write to, so there are no lines to walk. Open it "
+                   "with the mode 'r' to read it");
+   }
+   if (isDictKeys(fsn->getExpression())) {
+      report_error(fsn->getLocation(),
+         "walk the dict itself: 'for " + fsn->getLoopVariableName() + " in d' rather "
+         "than 'for " + fsn->getLoopVariableName() + " in d.keys()'. They walk the same "
+         "keys in the same order, and the first does not build a list to do it");
+   }
+   //'for key in d:' with 'd[key]' inside it is what .items() is for - pylint calls it
+   //C0206 consider-using-dict-items. Remembering the pair here lets visit(NameExpr),
+   //which already walks every name in the body, do the recognising. It has to be this
+   //pass rather than SemanticValidator: an unannotated 'd = {...}' has no type until
+   //visit(AssignStatementNode) here gives it one, so the validator would see Unknown
+   const std::string outerDict = dictBeingIterated;
+   const std::string outerVariable = dictLoopVariable;
+   const auto* const iterable = dynamic_cast<const NameExpr*>(fsn->getExpression());
+   if (iterable != nullptr && iterable->getType().is(BuiltinType::Dict)) {
+      dictBeingIterated = iterable->getName();
+      dictLoopVariable = fsn->getLoopVariableName();
+   } else {
+      dictBeingIterated.clear();
+      dictLoopVariable.clear();
+   }
+   for (const auto& i : fsn->getStatements()->getStatements()) {
+      i->accept(this);
+   }
+   dictBeingIterated = outerDict;
+   dictLoopVariable = outerVariable;
+   current_symbol_table = enclosingScope;
+}
+
+void TypeInferenceVisitor::visit(const FstringMiddleList* fml) {
+   const std::vector<std::unique_ptr<FstringMiddleNode>>& nodes = fml->getMiddleNodes();
+   for (const auto& i : nodes) {
+      i->accept(this);
+   }
+}
+
+/**
+ * @brief Refuses a format spec c++ cannot read, or one that does not suit its value.
+ *
+ * The spec reaches std::format as a literal, which it checks while compiling - so one
+ * c++ cannot read is an error in the generated project rather than here, about a line
+ * the author never wrote. python is the more generous of the two: it groups with `,`,
+ * aligns with `=`, has `n` and `%`, and will format an int with `.2f`.
+ *
+ * **That last one is not refused**: python prints `3.00` for it, and so does c++ once
+ * the value is a double, which is what codegen writes.
+ */
+void TypeInferenceVisitor::refuseUnusableFormatSpec(const FstringMiddleNode& placeholder) {
+   const std::string& spec = placeholder.getFormatSpec();
+   const ExpressionNode* const en = placeholder.getExpression();
+   if (spec.empty() || en == nullptr) {
+      return;
+   }
+   const format_spec::Parts parts = format_spec::partsOf(spec);
+   if (!parts.understood) {
+      report_error(placeholder.getLocation(), "fastidious has no c++ meaning for the format spec '" + spec + "' yet");
+      return;
+   }
+   const Type held = en->getType();
+   const bool isWholeNumber = held.is(BuiltinType::Int) || held.is(BuiltinType::Bool);
+   //a sign and the alternate form are about how a number is written, and python refuses
+   //both for anything else - 'Sign not allowed in string format specifier'
+   const bool flagsSuit = isWholeNumber || held.is(BuiltinType::Float) || (parts.sign == '\0' && !parts.alternateForm);
+   //a precision truncates a str in both languages, and says how many decimals a float
+   //wants; python refuses it for a whole number, which c++ does as well
+   const bool suits
+      = flagsSuit
+     && (parts.letter == '\0' ? (parts.precision.empty() || held.is(BuiltinType::Float) || held.is(BuiltinType::Str))
+                              : (isAFloatLetter(parts.letter) ? (held.is(BuiltinType::Float) || isWholeNumber)
+                                 : parts.letter == 's'        ? held.is(BuiltinType::Str)
+                                                              : isWholeNumber));
+   if (!suits && !held.is(BuiltinType::Unknown)) {
+      report_error(placeholder.getLocation(), "the format spec '" + spec + "' does not suit "
+                                                 + describeWithArticle(held) + ", which is what it is given");
+   }
+}
+
+void TypeInferenceVisitor::visit(const FstringMiddleNode* fmn) {
+   const ExpressionNode* en = fmn->getExpression();
+   if (en != nullptr) {
+      en->accept(this);
+      //a placeholder is printing by another road, and asks the same of what it holds
+      refuseUnprintableOptional(*en);
+      refuseUnusableFormatSpec(*fmn);
+   }
+}
+
+void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
+   if (fdn->isMain()) {
+      hasProperMainFunction = true;
+      isInsideMain = true;
+   }
+   current_symbol_table = fdn->getCurrentSymbolTable();
+   //the method whose body this is, so that what it writes can be recorded against it.
+   //A function outside a class has no instance to write to and marks nothing
+   Symbol* const enclosingMethod = methodBeingWalked;
+   const SymbolTable* const declaring
+      = fdn->getCurrentSymbolTable() == nullptr ? nullptr : fdn->getCurrentSymbolTable()->getParent();
+   methodBeingWalked
+      = declaring != nullptr && declaring->isClassScope() ? declaring->lookupInThisScope(fdn->getName()) : nullptr;
+   const StatementList* statements = fdn->getStatements();
+   const Type enclosingReturnType = currentReturnType;
+   currentReturnType = fdn->getReturnType();
+   for (const auto& i : statements->getStatements()) {
+      i->accept(this);
+   }
+   currentReturnType = enclosingReturnType;
+   methodBeingWalked = enclosingMethod;
+   recordChangedParameters(*fdn);
+   isInsideMain = false;
+}
+
+void TypeInferenceVisitor::visit(const IfStatement* is) {
+   if (!hasProperMainFunction && is->isMain()) {
+      isInsideMain = true;
+   }
+   if (is->isMain()) {
+   } else {
+      is->getExpression()->accept(this);
+      validateCondition(*is->getExpression(), "if");
+   }
+   const StatementList* thenStatements = is->getThenStatements();
+   current_symbol_table = thenStatements->getSymbolTable();
+   //what the condition proves holds for the branch it proves it in and no further -
+   //the save-and-restore shape the rest of this pass's state already uses
+   const std::set<std::string> enclosingProven = optionalsProvenPresent;
+   const std::string provenWhenTrue = optionalProvenPresent(*is->getExpression(), true);
+   if (!provenWhenTrue.empty()) {
+      optionalsProvenPresent.insert(provenWhenTrue);
+   }
+   for (const auto& i : thenStatements->getStatements()) {
+      i->accept(this);
+   }
+   optionalsProvenPresent = enclosingProven;
+   //an elif hangs off the if as another if, and has to be walked like one
+   if (is->getElseIf() != nullptr) {
+      is->getElseIf()->accept(this);
+   }
+   const StatementList* elseStatements = is->getElseStatements();
+   const std::string provenWhenFalse = optionalProvenPresent(*is->getExpression(), false);
+   if (elseStatements != nullptr) {
+      current_symbol_table = elseStatements->getSymbolTable();
+      if (!provenWhenFalse.empty()) {
+         optionalsProvenPresent.insert(provenWhenFalse);
+      }
+      for (const auto& i : elseStatements->getStatements()) {
+         i->accept(this);
+      }
+      optionalsProvenPresent = enclosingProven;
+   }
+   //'if a is None: return' leaves what follows reachable only where 'a' holds a value,
+   //so that branch's proof outlives it - the guard most python is written with
+   if (!provenWhenFalse.empty() && certainlyLeaves(thenStatements)) {
+      optionalsProvenPresent.insert(provenWhenFalse);
+   }
+   isInsideMain = false;
+   current_symbol_table = thenStatements->getSymbolTable()->getParent();
+}
+
+void TypeInferenceVisitor::visit([[maybe_unused]] const ImportStatement* node) {
+   //nothing here to infer
+}
+
+void TypeInferenceVisitor::visit(const JoinedStringExpr* jse) {
+   const FstringMiddleList* ml = jse->getMiddleList();
+   if (ml != nullptr) {
+   //an f-string that is stored rather than printed is joined with '+', and which piece
+   //is worked out first is then the compiler's to decide
+      const bool enclosingOrder = orderIsUnspecified;
+      orderIsUnspecified = true;
+      ml->accept(this);
+      orderIsUnspecified = enclosingOrder;
+   }
+}
+void TypeInferenceVisitor::visit(const KeywordArgument* ka) {
+   ka->getExpression()->accept(this);
+}
+void TypeInferenceVisitor::visit(const ListExpr* le) {
+   if (le->getElements()->begin() == le->getElements()->end() && !declarationSuppliesTheType) {
+      refuseUntypedEmptyContainer(le->getLocation(), "list", "[]", "values: list[int] = []");
+   }
+   validateListOfWhatEnds(*le);
+   le->getElements()->accept(this);
+}
+
+/**
+ * @brief Records that this method reaches another of the same class.
+ *
+ * c++ refuses a const method that calls a non-const one, so a method is only as
+ * read-only as everything it reaches. The edge is kept rather than answered here: a
+ * method may call one declared below it, so nothing is known until the class is walked.
+ */
+void TypeInferenceVisitor::noteSiblingReached(const MemberAccessExpr& access) {
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   if (methodBeingWalked == nullptr || field == nullptr || !isAnAttributeOfSelf(&access)) {
+      return;
+   }
+   const SymbolTable* const body = current_symbol_table == nullptr ? nullptr : current_symbol_table->getClosestClass();
+   const Symbol* const reached = body == nullptr ? nullptr : body->lookupInThisScope(field->getName());
+   if (reached != nullptr && reached->isFunction()) {
+      methodBeingWalked->noteCallsSibling(field->getName());
+   }
+}
+
+void TypeInferenceVisitor::visit(const MemberAccessExpr* mae) {
+   noteSiblingReached(*mae);
+   mae->getLeftExpression()->accept(this);
+   mae->getRightExpression()->accept(this);
+   refuseUnknownMember(*mae);
+   refuseCallOfANonMethod(*mae);
+   refuseMethodAsAValue(*mae);
+   refuseAttributeOfABuiltin(*mae);
+   refuseMemberOfNothing(*mae);
+}
+
+void TypeInferenceVisitor::visit(const NameExpr* ne) {
+   noteRead(*ne);
+   //nothing to infer for a name - it has whatever type its symbol has - but a tuple
+   //subscript has to be checked here rather than in SemanticValidator, because the
+   //symbol is not given its type until this pass, one statement at a time. Anything
+   //the validator asked would still be Unknown.
+   if (!dictBeingIterated.empty() && ne->getName() == dictBeingIterated) {
+      const auto* const subscript = dynamic_cast<const NameExpr*>(ne->getSubscript());
+      if (subscript != nullptr && subscript->getName() == dictLoopVariable) {
+         report_error(ne->getLocation(),
+            "'" + dictBeingIterated + "[" + dictLoopVariable + "]' inside 'for "
+            + dictLoopVariable + " in " + dictBeingIterated + "' looks the value up again "
+            "for every key. Write 'for " + dictLoopVariable + ", value in "
+            + dictBeingIterated + ".items():' instead");
+      }
+   }
+   if (ne->getSubscript() != nullptr) {
+      //an index is read as a number, which an absent optional has none of
+      refuseUnprovenOptional(*ne->getSubscript());
+   }
+   //the question is about what is being read FROM, which the symbol holds: a
+   //subscripted name answers what the subscript reads, which is one element
+   const Symbol* const holder = ne->getSymbol();
+   const Type container = holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType();
+   if (ne->getSubscript() == nullptr || !container.is(BuiltinType::Tuple)) {
+      return;
+   }
+   //a tuple is heterogeneous, so t[i] becomes std::get<i>(t) and the index has to be
+   //known while compiling: the type of the result depends on which element it is
+   const auto* const number = dynamic_cast<const NumberExpr*>(ne->getSubscript());
+   const std::optional<long long> literal = number != nullptr ? number->wholeNumber() : std::nullopt;
+   const std::size_t width = container.getParameters().size();
+   //'t[-1]' is a unary minus applied to 1, not a literal -1, so it needs recognising
+   //separately to be told apart from 't[i]' - two different mistakes, two messages
+   const auto* const negated = dynamic_cast<const UnaryExpr*>(ne->getSubscript());
+   if (negated != nullptr && negated->getOperation() == UnaryOperation::Minus) {
+      report_error(ne->getLocation(),
+                   "a tuple cannot be indexed from the end. python counts backwards from -1, which "
+                   "c++ has no equivalent of for a tuple. Count from the front instead");
+      return;
+   }
+   if (!literal.has_value()) {
+      report_error(ne->getLocation(),
+                   "a tuple can only be indexed by a whole number written out in full. Use a "
+                   "list where the index varies");
+      return;
+   }
+   //a number literal carries no sign, and a leading minus is the unary operator refused
+   //further up, so the index is never negative and the cast below is safe
+   const long long index = *literal;
+   if (static_cast<std::size_t>(index) >= width) {
+      report_error(ne->getLocation(),
+         "index " + std::to_string(index) + " is past the end of a tuple of "
+         + std::to_string(width) + ". A tuple has a fixed width, so this is an error here "
+         "rather than the IndexError python would raise while running");
+   }
+}
+
+void TypeInferenceVisitor::visit([[maybe_unused]] const NoneExpr* node) {
+      //None is None; there is nothing to resolve
+}
+
+void TypeInferenceVisitor::visit(const NumberExpr*) {
+   //nothing to do?
+}
+
+void TypeInferenceVisitor::visit([[maybe_unused]] const BreakStatement* node) { /* a break has nothing to infer */
+}
+void TypeInferenceVisitor::visit([[maybe_unused]] const ContinueStatement* node) { /* nor has a continue */
+}
+void TypeInferenceVisitor::visit(
+   [[maybe_unused]] const PassStatement* node) { /* a pass does nothing, so there is nothing to infer */
+}
+
+void TypeInferenceVisitor::visit(const PositionalArgument* parg) {
+   parg->getArgument()->accept(this);
+}
+
+/**
+ * @brief Checks what is returned against what the function said it returns.
+ *
+ * **It lives here rather than in SemanticValidator** for the same reason the annotated
+ * assignment's check does: `return value` has no type until this pass gives the name
+ * one, so a check asking earlier would answer for a literal and skip every variable.
+ *
+ * Both directions are checked - `-> int` answering None, and `-> None` answering a
+ * value. mypy reports either as `return-value`.
+ *
+ * A third shape is refused that mypy allows: `return None` from a `-> None` function.
+ * It generates the same `return;` a bare return does, so the extra word tells a reader
+ * nothing and suggests a value could come back. pylint refuses it in both the positions
+ * it usually takes, as `useless-return` and `inconsistent-return-statements`.
+ */
+void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
+   const ExpressionNode* en = rs->getExpression();
+   if (en != nullptr) {
+      en->accept(this);
+      noteDeclaredContainer(*en, currentReturnType);
+   }
+   //a bare 'return' answers None, which is what python means by it
+   const Type returned = en == nullptr ? Type(BuiltinType::None) : en->getType();
+   if (currentReturnType.is(BuiltinType::None) && dynamic_cast<const NoneExpr*>(en) != nullptr) {
+      report_error(rs->getLocation(),
+                   "'return None' in a function declared '-> None' says no more than a bare 'return', "
+                   "and reads as though a value could come back. Write 'return', or nothing at all");
+      return;
+   }
+   if (tooWideForTheDeclaration(currentReturnType, returned)) {
+      report_error(rs->getLocation(),
+                   "this number needs more room than the 'int' the function is declared to return. "
+                   "A return type cannot be given a c++ width, so answer a number an 'int' holds");
+      return;
+   }
+   if (fitsDeclaredType(currentReturnType, returned)) {
+      return;
+   }
+   if (currentReturnType.is(BuiltinType::None)) {
+      report_error(rs->getLocation(),
+                   "a function declared '-> None' has nothing to answer with, so there is nothing to "
+                   "return. Drop the value, or declare what the function answers; returning "
+                      + describeWithArticle(returned) + " is not possible");
+      return;
+   }
+   report_error(rs->getLocation(), "incompatible return type: " + describeWithArticle(returned)
+                                      + " cannot be returned from a function declared to return "
+                                      + describeWithArticle(currentReturnType));
+}
+
+void TypeInferenceVisitor::visit(const SetExpr* se) {
+   if (se->getElements() == nullptr) {
+      return;
+   }
+   if (se->getElements()->begin() == se->getElements()->end() && !declarationSuppliesTheType) {
+      refuseUntypedEmptyContainer(se->getLocation(), "set", "set()", "seen: set[int] = set()");
+   }
+   se->getElements()->accept(this);
+}
+   /**
+    * @brief Never dispatched to, and that is a choice rather than a gap.
+    *
+    * SemanticValidator and CodeGeneratingVisitor reach a body through
+    * `getStatements()->accept(this)`; this pass iterates `getStatements()` at every
+    * site instead. It can, because **type inference is per-statement** - it has no
+    * rule that belongs to a whole scope, the way the validator's `pass` placement
+    * does, and that rule is exactly why the validator was changed to dispatch.
+    *
+    * **If this pass ever grows a whole-scope rule, putting it here is not enough:**
+    * every site that iterates has to be changed to accept() first, or the rule will
+    * silently never run.
+    */
+void TypeInferenceVisitor::visit(const StatementList*) {
+   throw std::logic_error(
+      "a StatementList is never visited by TypeInferenceVisitor: it walks the statements directly, having no "
+      "whole-scope rule to apply");
+}
+
+void TypeInferenceVisitor::visit([[maybe_unused]] const StringExpr* node) {
+   //nothing to do
+}
+
+void TypeInferenceVisitor::visit(const TupleExpr* te) {
+   te->getElements()->accept(this);
+}
+void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
+      //nothing to resolve for the operator itself - UnaryExpr::getType() already
+      //answers (minus keeps its operand's type, not is a bool) - but the operand
+      //may be a name that still needs looking up
+   ue->getExpression()->accept(this);
+   //'-a' needs the value where 'not a' asks only whether there is one
+   if (ue->getOperation() == UnaryOperation::Minus) {
+      refuseUnprovenOptional(*ue->getExpression());
+      //python raises TypeError for a minus in front of anything but a number, and c++
+      //has no operator- for a container either - so without this it reaches the c++
+      //compiler as a complaint about std::vector
+      const Type held = ue->getExpression()->getType();
+      const bool isNumber = held.is(BuiltinType::Int) || held.is(BuiltinType::Float) || held.is(BuiltinType::Bool)
+                         || held.is(BuiltinType::Unknown) || held.is(BuiltinType::Optional);
+      if (!isNumber) {
+         report_error(ue->getLocation(),
+                      "a minus sign asks for a number, and " + describeWithArticle(held) + " is not one");
+      }
+   }
+}
+void TypeInferenceVisitor::visit(const WhileStatement* ws) {
+   ws->getExpression()->accept(this);
+   validateCondition(*ws->getExpression(), "while");
+   SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
+   current_symbol_table = ws->getStatements()->getSymbolTable();
+   for (const auto& i : ws->getStatements()->getStatements()) {
+      i->accept(this);
+   }
+   current_symbol_table = enclosingScope;
+}
+void TypeInferenceVisitor::visit(const WithStatement* ws) {
+   ws->getExpression()->accept(this);
+   SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
+   current_symbol_table = ws->getStatements()->getSymbolTable();
+   if (!ws->getManagerClassName().empty()) {
+         //a context manager of the author's own: the variable IS the object, so it has
+         //the object's type and nothing about files applies
+      Symbol* const managed = current_symbol_table->lookup(ws->getVariableName());
+      if (managed != nullptr && managed->getType().is(BuiltinType::Unknown)) {
+         managed->setType(ws->getExpression()->getType());
+      }
+      for (const auto& i : ws->getStatements()->getStatements()) {
+         i->accept(this);
+      }
+      current_symbol_table = enclosingScope;
+      return;
+   }
+      //the name of the file has to be one, which is only knowable here: an
+      //unannotated local has no type until this pass gives it one
+   const ExpressionNode* const fileName = ws->getFileNameArgument();
+   if (fileName != nullptr && !fileName->getType().is(BuiltinType::Str)
+       && !fileName->getType().is(BuiltinType::Unknown)) {
+      report_error(fileName->getLocation(),
+                   "open() needs the name of a file, and this one is " + describeWithArticle(fileName->getType()));
+   }
+      //'with open(...) as f' binds a file, which is the one thing a with opens so far;
+      //SemanticValidator has already refused anything else
+   //the mode is read into the stream's type and written nowhere, so a name that
+   //carried it is read by nothing in the generated c++. Saying so on the symbol is
+   //what keeps its declaration from drawing -Wunused-but-set-variable, a complaint
+   //the author could do nothing about
+   if (const auto* const named = dynamic_cast<const NameExpr*>(ws->getModeArgument()); named != nullptr) {
+      if (Symbol* const mode = current_symbol_table->lookup(named->getName()); mode != nullptr) {
+         mode->markTextConsumed();
+      }
+   }
+   Symbol* const variable = current_symbol_table->lookup(ws->getVariableName());
+   if (variable != nullptr && variable->getType().is(BuiltinType::Unknown)) {
+      variable->setType(Type::fileOpenedFor(ws->getMode()));
+   }
+   for (const auto& i : ws->getStatements()->getStatements()) {
+      i->accept(this);
+   }
+   current_symbol_table = enclosingScope;
+}

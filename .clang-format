@@ -1,0 +1,39 @@
+Language: Cpp
+BasedOnStyle: Chromium
+
+ColumnLimit: 120
+
+IndentWidth: 3
+ContinuationIndentWidth: 3
+ConstructorInitializerIndentWidth: 3
+# public:/private: sit flush with the class keyword, so back out a whole indent.
+AccessModifierOffset: -3
+
+# Bodies of namespaces are indented here, and closing braces carry no
+# "// namespace foo" comment.
+NamespaceIndentation: All
+FixNamespaceComments: false
+CompactNamespaces: true
+
+# Includes are grouped by hand, not alphabetically sorted.
+SortIncludes: Never
+
+# Leave comments as written rather than reflowing them to the column limit.
+ReflowComments: Never
+AlignTrailingComments: Leave
+
+# Where a line has to be broken, indent the continuation rather than aligning it
+# under the open bracket, and break before the operator.
+AlignOperands: AlignAfterOperator
+BreakBeforeBinaryOperators: All
+BreakTemplateDeclarations: No
+LambdaBodyIndentation: OuterScope
+
+# Function bodies always get their own lines, even when short.
+AllowShortFunctionsOnASingleLine: None
+AllowShortEnumsOnASingleLine: false
+
+BinPackParameters: BinPack
+PackConstructorInitializers: BinPack
+SpaceBeforeCpp11BracedList: true
+SpacesInAngles: Leave

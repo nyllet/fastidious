@@ -1,0 +1,2 @@
+tests/negative/keywords/class/attribute_not_set_in_the_constructor.py:45.13-26 [ERROR] 'sometimes' has to be set at the top level of '__init__', because every object of a class has the same attributes - one set only on some paths would be missing from the others
+tests/negative/keywords/class/attribute_not_set_in_the_constructor.py:49.9-18 [ERROR] 'later' has to be set at the top level of '__init__', because every object of a class has the same attributes - one set only on some paths would be missing from the others

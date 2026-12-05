@@ -1,0 +1,1 @@
+tests/negative/type_hints/directive_the_value_does_not_fit.py:29.5-9 [ERROR] incompatible types in assignment: a 'float' cannot be stored as 'unsigned long'

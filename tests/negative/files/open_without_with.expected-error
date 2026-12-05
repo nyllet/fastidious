@@ -1,0 +1,1 @@
+tests/negative/files/open_without_with.py:16.14-17 [ERROR] open() has to be opened by a with statement, as in 'with open(name, encoding="utf-8") as f:'. That is what closes the file again

@@ -1,0 +1,107 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(class_attribute_str_conversions LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(class_attribute_str_conversions ${SOURCES})
+
+==== include/Tin.hpp
+#pragma once
+
+#include <string>
+#include <string_view>
+
+/** @brief A tin that knows what it is called ... */
+class Tin {
+public:
+static constexpr std::string_view label = "capped";
+static constexpr std::string_view copy = label;
+/** @brief Answer the attribute, where the signature declares a str ... */
+std::string returned() const;
+
+/** @brief Answer the attribute that was built from the other one ... */
+std::string copied() const;
+
+/** @brief Keep it in a local, which may then be given another value ... */
+std::string held() const;
+
+/** @brief Add to it, where a view has no operator+ of its own ... */
+std::string joined() const;
+
+/** @brief Place it, which concatenates unless a spec sends it through std::format ... */
+std::string placed() const;
+
+/** @brief Hold it in a list, which owns what it holds ... */
+void listed() const;
+
+};
+
+==== src/class_attribute_str_conversions.cpp
+#include "Tin.hpp"
+#include <iostream>
+/** @brief A str class attribute used where c++ stores one ... */
+/** @brief Read the attribute every way a str may be read ... */
+int main() {
+Tin tin;
+std::cout << tin.returned() << '\n';
+std::cout << tin.copied() << '\n';
+std::cout << tin.held() << '\n';
+std::cout << tin.joined() << '\n';
+std::cout << tin.placed() << '\n';
+tin.listed();
+
+}
+
+==== src/classes/Tin.cpp
+#include "Tin.hpp"
+#include "fastidious/format.hpp"
+#include <format>
+#include <iostream>
+#include <string>
+#include <vector>
+
+std::string Tin::returned() const {
+return std::string(this->label);
+
+}
+
+std::string Tin::copied() const {
+return std::string(this->copy);
+
+}
+
+std::string Tin::held() const {
+std::string local = std::string(this->label);
+local = local + "!";
+return local;
+
+}
+
+std::string Tin::joined() const {
+return std::string(this->label) + "-" + std::string(this->copy);
+
+}
+
+std::string Tin::placed() const {
+return std::string(this->label) + "/" + std::format("{:>8}", this->label);
+
+}
+
+void Tin::listed() const {
+auto words = std::vector<std::string>{std::string(this->label), "other"};
+std::cout << fastidious::to_string(words) << '\n';
+
+}

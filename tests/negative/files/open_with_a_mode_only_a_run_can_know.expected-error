@@ -1,0 +1,1 @@
+tests/negative/files/open_with_a_mode_only_a_run_can_know.py:28.21-24 [ERROR] the mode has to be known here: write 'r', 'w' or 'a', or a name bound once to one of them

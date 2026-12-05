@@ -1,0 +1,1 @@
+tests/negative/naming/module_level_name_declared_twice.py:22.1-5 [ERROR] 'LIMIT' is declared twice at module level. Keep one of them

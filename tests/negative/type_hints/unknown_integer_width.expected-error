@@ -1,0 +1,1 @@
+tests/negative/type_hints/unknown_integer_width.py:22.5-9 [ERROR] 'banana' is not a type fastidious knows. Use one of: char, double, float, int, long, long double, long long, short, signed char, unsigned char, unsigned int, unsigned long, unsigned long long, unsigned short

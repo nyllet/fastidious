@@ -1,0 +1,4 @@
+tests/negative/datatypes/repeating_by_something_that_is_not_a_count.py:27.11-22 [ERROR] a 'str' is repeated a whole number of times, and a 'float' is not one
+tests/negative/datatypes/repeating_by_something_that_is_not_a_count.py:28.11-22 [ERROR] a 'str' is repeated a whole number of times, and a 'float' is not one
+tests/negative/datatypes/repeating_by_something_that_is_not_a_count.py:29.11-21 [ERROR] a 'str' is repeated a whole number of times, and a 'str' is not one
+tests/negative/datatypes/repeating_by_something_that_is_not_a_count.py:30.11-24 [ERROR] a 'list' is repeated a whole number of times, and a 'float' is not one

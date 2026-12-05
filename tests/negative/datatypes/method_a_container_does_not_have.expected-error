@@ -1,0 +1,4 @@
+tests/negative/datatypes/method_a_container_does_not_have.py:28.11-14 [ERROR] a 'str' has no attribute 'nosuch'
+tests/negative/datatypes/method_a_container_does_not_have.py:29.11-16 [ERROR] a 'list' has no attribute 'nosuch'
+tests/negative/datatypes/method_a_container_does_not_have.py:30.11-14 [ERROR] a 'set' has no attribute 'nosuch'
+tests/negative/datatypes/method_a_container_does_not_have.py:31.11-16 [ERROR] a 'dict' has no attribute 'nosuch'

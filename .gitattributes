@@ -1,0 +1,17 @@
+# A test whose whole point is its line endings. Without this, a checkout with
+# core.autocrlf set would rewrite it to LF and it would pass for the wrong reason.
+tests/negative/syntax/windows_line_endings.py -text
+
+# A lone carriage return in the middle of a line, which python reads as a line ending
+# and fastidious refuses. Normalising it on checkout would remove the whole subject.
+tests/negative/syntax/carriage_return_in_a_comment.py -text
+
+# The same return, inside a string literal rather than a comment. python ends the line
+# at it and the string is never closed; normalising it on checkout would remove that.
+tests/negative/syntax/carriage_return_in_a_string.py -text
+
+# These two hold a byte on purpose - a NUL and a latin-1 'e9' - and are what the source
+# encoding rule is tested against. Any normalisation on checkout would make them pass
+# for the wrong reason, or stop being readable at all.
+tests/negative/encoding/null_byte_in_the_source.py -text
+tests/negative/encoding/source_that_is_not_utf8.py -text

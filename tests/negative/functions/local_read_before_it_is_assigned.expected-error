@@ -1,0 +1,2 @@
+tests/negative/functions/local_read_before_it_is_assigned.py:25.20-23 [ERROR] 'user' is used before it is assigned: move the assignment above the line that reads it
+tests/negative/functions/local_read_before_it_is_assigned.py:32.13-17 [ERROR] 'count' is read by the statement that declares it, so it has no value yet

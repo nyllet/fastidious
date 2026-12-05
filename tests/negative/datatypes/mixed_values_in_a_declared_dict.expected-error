@@ -1,0 +1,4 @@
+tests/negative/datatypes/mixed_values_in_a_declared_dict.py:29.34-61 [ERROR] dict value has incompatible type 'int'; expected 'str'
+tests/negative/datatypes/mixed_values_in_a_declared_dict.py:30.34-61 [ERROR] dict value has incompatible type 'str'; expected 'int'
+tests/negative/datatypes/mixed_values_in_a_declared_dict.py:31.36-53 [ERROR] dict key has incompatible type 'int'; expected 'str'
+tests/negative/datatypes/mixed_values_in_a_declared_dict.py:32.47-64 [ERROR] the values of a dict must all have the same type: 'str' cannot join a dict of 'int'

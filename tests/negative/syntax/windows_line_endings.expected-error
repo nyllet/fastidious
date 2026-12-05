@@ -1,0 +1,1 @@
+tests/negative/syntax/windows_line_endings.py:28.1 [ERROR] this file has windows line endings. fastidious reads unix ones, so convert it first - 'dos2unix' does it, as does saving the file again from an editor set to unix endings

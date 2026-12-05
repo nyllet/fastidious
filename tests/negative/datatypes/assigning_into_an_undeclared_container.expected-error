@@ -1,0 +1,1 @@
+tests/negative/datatypes/assigning_into_an_undeclared_container.py:23.5-10 [ERROR] 'nosuch' has not been declared, so there is nothing to assign into

@@ -1,0 +1,1 @@
+tests/negative/misused_cpp_keywords/alignas.py:5.5-11 [ERROR] 'alignas' is a keyword in c++ and cannot be used as a name

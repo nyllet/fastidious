@@ -1,0 +1,2 @@
+tests/negative/datatypes/membership_of_a_class_with_no_equality.py:48.8-20 [ERROR] 'in' asks whether a container holds this very 'Dog', and a container here holds copies, so there is no identity left to compare
+tests/negative/datatypes/membership_of_a_class_with_no_equality.py:50.8-32 [ERROR] 'in' asks whether a container holds this very 'Dog', and a container here holds copies, so there is no identity left to compare

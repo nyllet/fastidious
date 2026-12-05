@@ -1,0 +1,1 @@
+tests/negative/type_hints/type_hint_that_is_not_a_class.py:22.10-14 [ERROR] unknown type hint: 'helper' is not a class

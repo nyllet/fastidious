@@ -1,0 +1,322 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <algorithm>
+#include "builtin_types.hpp"
+#include "builtins.hpp"
+#include "cpp_keywords.hpp"
+#include "diagnostic_colour.hpp"
+#include "location.hh"
+#include "symbol.hpp"
+#include "symbol_table.hpp"
+#include <cassert>
+#include <cctype> // for std::isalnum
+#include <cstddef> // for std::size_t
+#include <iostream>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility> // for std::move
+
+bool SymbolTable::has_errors_ = false;
+
+void SymbolTable::addChild(std::unique_ptr<SymbolTable> child) {
+   children_.push_back(std::move(child));
+}
+
+SymbolTable* SymbolTable::getClosestClass() {
+   if (isClass) {
+      return this;
+   }
+   if (parent_ == nullptr) {
+      return nullptr;
+   }
+   return parent_->getClosestClass();
+}
+
+const SymbolTable* SymbolTable::getClosestClass() const {
+   if (isClass) {
+      return this;
+   }
+   return parent_ == nullptr ? nullptr : parent_->getClosestClass();
+}
+
+const std::string& SymbolTable::getName() const {
+   return table_name_;
+}
+
+SymbolTable* SymbolTable::getParent() const {
+   return parent_;
+}
+
+bool SymbolTable::has_errors() {
+   return has_errors_;
+}
+
+void SymbolTable::clear_errors() {
+   has_errors_ = false;
+}
+
+namespace {
+
+   void report(const yy::location& loc, const std::string& message) {
+      std::cerr << loc << " [ERROR] " << diagnostic::red() << message << diagnostic::plain() << '\n';
+   }
+
+}
+
+Symbol* SymbolTable::insert(const yy::location& loc, const std::string& name) {
+   //'__pin' is only python's way of saying private, and c++ says that with an
+   //access specifier instead. So the underscores are dropped from the generated
+   //name - which is also what c++ demands, since it reserves every name with two
+   //leading underscores for the implementation.
+   //NOT a rule about what c++ reserves, although it reserves this too: 'my__name' and
+   //'_Version' are reserved just as surely and are accepted. What is refused is asking
+   //for privacy where there is nothing to be private from
+   if (isPrivateName(name) && !isClass) {
+      report(loc, "'" + name + "' asks to be private, which only means something inside a class. Write '"
+                     + generatedNameFor(name) + "'");
+      has_errors_ = true;
+   }
+   const std::string generated = isClass ? generatedNameFor(name) : name;
+   if (generated != name && (generated.empty() || std::isdigit(static_cast<unsigned char>(generated[0])) != 0)) {
+      report(loc, "'" + name + "' would become '" + generated + "' in c++, which is not a name");
+      has_errors_ = true;
+   } else if (isCppKeyword(generated)) {
+      //reported, but still inserted: the passes that follow should not have to
+      //cope with a name that is missing from the table
+      if (generated == name) {
+         report(loc, "'" + name + "' is a keyword in c++ and cannot be used as a name");
+      } else {
+         report(loc,
+                "'" + name + "' becomes '" + generated + "' in c++, which is a keyword and cannot be used as a name");
+      }
+      has_errors_ = true;
+   }
+   //python keeps a private member apart from a public one of the same name by mangling
+   //it; fastidious reads the underscores as 'private' instead, so the two would be one
+   //member. The message is written for an author who need not know what is generated
+   if (isClass) {
+      const auto collision = std::ranges::find_if(symbols_, [&name, &generated](const auto& entry) {
+         return entry.first != name && generatedNameFor(entry.first) == generated;
+      });
+      if (collision != symbols_.end()) {
+         report(loc, "a class cannot have both '" + name + "' and '" + collision->first
+                        + "': leading underscores mark an attribute as private rather than making it a "
+                          "different attribute. Rename one of them");
+         has_errors_ = true;
+      }
+   }
+   //only a redefinition in this very scope is an error. a name that merely
+   //shadows one from an enclosing scope is a new binding of its own, which is
+   //what makes 'self.owner = owner' in a constructor work
+   const auto iter = symbols_.find(name);
+   if (iter != symbols_.end()) {
+      std::cerr << "Failed to insert '" << name << "' into the symbol table: it already exists" << '\n';
+      has_errors_ = true;
+      return iter->second.get();
+   }
+   symbols_[name] = std::make_unique<Symbol>(loc, name);
+   return symbols_[name].get();
+}
+
+/**
+ * The table of the named class, searched for from the root downwards so that a
+ * class is visible wherever it was defined.
+ */
+[[nodiscard]] bool SymbolTable::classEndsWithADestructor(const std::string& name) const {
+   const SymbolTable* const body = findClass(name);
+   return body != nullptr
+       && (body->lookupInThisScope("__del__") != nullptr || body->lookupInThisScope("__exit__") != nullptr);
+}
+
+[[nodiscard]] bool SymbolTable::classDeclares(const std::string& name, const std::string& method) const {
+   const SymbolTable* const body = findClass(name);
+   return body != nullptr && body->lookupInThisScope(method) != nullptr;
+}
+
+[[nodiscard]] std::string SymbolTable::classThatEndsIn(const Type& type) const {
+   if (type.is(BuiltinType::Instance)) {
+      return classEndsWithADestructor(type.getClassName()) ? type.getClassName() : std::string();
+   }
+   for (const Type& held : type.getParameters()) {
+      const std::string found = classThatEndsIn(held);
+      if (!found.empty()) {
+         return found;
+      }
+   }
+   return {};
+}
+
+[[nodiscard]] const SymbolTable* SymbolTable::findClass(const std::string& name) const {
+   if (parent_ != nullptr) {
+      return parent_->findClass(name); //the search always starts at the root
+   }
+   return findClassBelow(name);
+}
+
+[[nodiscard]] const SymbolTable* SymbolTable::findClassBelow(const std::string& name) const {
+   if (isClass && table_name_ == name) {
+      return this;
+   }
+   for (const auto& i : children_) {
+      const SymbolTable* found = i->findClassBelow(name);
+      if (found != nullptr) {
+         return found;
+      }
+   }
+   return nullptr;
+}
+
+/**
+ * An attribute belongs to its class, so looking one up must not fall through to
+ * whatever happens to be in scope further out.
+ */
+[[nodiscard]] bool SymbolTable::declaresAtOrBelow(const std::string& name) const {
+   return lookupInThisScope(name) != nullptr
+       || std::ranges::any_of(children_, [&name](const auto& inner) { return inner->declaresAtOrBelow(name); });
+}
+
+std::string SymbolTable::nameNoScopeDeclares(std::string wanted) const {
+   const SymbolTable* module = this;
+   while (module->getParent() != nullptr) {
+      module = module->getParent();
+   }
+   while (module->declaresAtOrBelow(wanted)) {
+      wanted += "_";
+   }
+   return wanted;
+}
+
+Symbol* SymbolTable::lookupInThisScope(const std::string& name) const {
+   const auto iter = symbols_.find(name);
+   return iter == symbols_.end() ? nullptr : iter->second.get();
+}
+
+[[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {
+   auto iter = symbols_.find(name);
+   if (iter != symbols_.end()) {
+      return iter->second.get();
+   }
+   //python resolves a name local -> enclosing function scopes -> module, and never
+   //looks in a class body: a method reaches an attribute as 'self.x'. So a class scope
+   //answers for the statements written in it - which is the search above, where the
+   //lookup starts - and is skipped on the way out of anything nested inside it.
+   //
+   //Skipped rather than stopped at, because a method calling a function the module
+   //declares resolves method -> class -> module and has to keep working.
+   for (const SymbolTable* scope = parent_; scope != nullptr; scope = scope->parent_) {
+      if (scope->isClass) {
+         continue;
+      }
+      const auto found = scope->symbols_.find(name);
+      if (found != scope->symbols_.end()) {
+         return found->second.get();
+      }
+   }
+   return nullptr;
+}
+
+[[nodiscard]] Symbol* SymbolTable::lookup_or_insert(const yy::location& loc, std::string name) {
+   const std::string tmp_name(std::move(name));
+   Symbol* sym = lookup(tmp_name);
+   if (sym != nullptr) {
+      return sym;
+   }
+   return insert(loc, tmp_name);
+}
+
+/**
+ * Python's own name mangling rule: at least two leading underscores and at most
+ * one trailing one. That is what makes '__pin' private while leaving the dunders
+ * ('__init__', '__name__') alone.
+ */
+bool SymbolTable::isPrivateName(std::string_view name) {
+   return name.starts_with("__") && !name.ends_with("__");
+}
+
+/**
+ * The name this one is written as in the generated c++: a private member loses its
+ * leading underscores, since the privacy is carried by an access specifier there.
+ */
+std::string SymbolTable::generatedNameFor(std::string_view name) {
+   if (!isPrivateName(name)) {
+      return std::string(name);
+   }
+   return std::string(name.substr(name.find_first_not_of('_')));
+}
+
+bool SymbolTable::declaresGeneratedName(std::string_view generated) const {
+   return std::ranges::any_of(symbols_,
+                              [generated](const auto& entry) { return generatedNameFor(entry.first) == generated; });
+}
+
+std::string SymbolTable::generatedNameFor(std::string_view name, const SymbolTable* const scope) {
+   std::string generated = generatedNameFor(name);
+   //a class body's own statements are the members, so nothing there gives way; outside
+   //a class there is nothing to collide with
+   const SymbolTable* const body = scope == nullptr || scope->isClassScope() ? nullptr : scope->getClosestClass();
+   if (body == nullptr) {
+      return generated;
+   }
+   while (body->declaresGeneratedName(generated)) {
+      generated += '_';
+   }
+   return generated;
+}
+
+std::string SymbolTable::classNameProblem(std::string_view name) {
+   //the lexer will not hand over a nameless class, so this is a precondition rather
+   //than something an author can write
+   if (name.empty()) {
+      return "a class has to be given a name";
+   }
+   if (python::builtins::is_builtin_exception(name)) {
+      return "'" + std::string(name) + "' is a built-in exception, which a class cannot redefine";
+   }
+   //pylint calls the shape PascalCase and names it in C0103, which is the word an
+   //author can look up - so saying the same thing says more than spelling the two
+   //rules out would: a capital or an underscore first, and letters and digits after
+   const bool startsRight = std::isupper(name[0]) != 0 || name[0] == '_';
+   //NOT an algorithm, which cppcheck suggests here: this asks the whole name one
+   //question and the loop is the plainest way to say so
+   bool restIsAlnum = true;
+   for (std::size_t i = 1; i < name.size(); ++i) {
+      //cppcheck-suppress useStlAlgorithm
+      if (std::isalnum(name[i]) == 0) {
+         restIsAlnum = false;
+      }
+   }
+   if (!startsRight || !restIsAlnum) {
+      return "class name '" + std::string(name) + "' does not conform to PascalCase naming style";
+   }
+   return {};
+}
+
+bool SymbolTable::isClassScope() const {
+   return isClass;
+}
+
+void SymbolTable::setClass(bool isc) {
+   isClass = isc;
+}
+
+void SymbolTable::setName(std::string new_table_name) {
+   assert(table_name_.empty());
+   table_name_ = std::move(new_table_name);
+}

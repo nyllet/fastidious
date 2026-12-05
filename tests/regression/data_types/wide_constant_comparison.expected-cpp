@@ -1,0 +1,36 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(wide_constant_comparison LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(wide_constant_comparison ${SOURCES})
+
+==== src/wide_constant_comparison.cpp
+#include <iostream>
+/** @brief A comparison between a wide constant and one that fits an int. ... */
+
+inline constexpr auto XI = false;
+/** @brief Compare the constant against something only a run can answer. ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto asked = argc == 99;
+if (XI == asked) {
+std::cout << "the constant is false, as python says" << '\n';
+} else {
+std::cout << "the constant is true" << '\n';
+}
+
+
+}

@@ -1,0 +1,1 @@
+tests/negative/private_names/private_name_in_a_function.py:9.5-11 [ERROR] '__count' asks to be private, which only means something inside a class. Write 'count'

@@ -1,0 +1,1 @@
+tests/negative/main_function/sysargv_outside_main.py:7.12-14 [ERROR] sys.argv is only accessible from within the main function

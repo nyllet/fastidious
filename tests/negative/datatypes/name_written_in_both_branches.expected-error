@@ -1,0 +1,1 @@
+tests/negative/datatypes/name_written_in_both_branches.py:22.9-13 [ERROR] 'label' is assigned and never read

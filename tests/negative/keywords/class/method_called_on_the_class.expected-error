@@ -1,0 +1,1 @@
+tests/negative/keywords/class/method_called_on_the_class.py:27.11-24 [ERROR] 'Counter' is a class, and a method is called on an instance of one rather than on the class itself. Build one first, as in 'thing = Counter(...)', and call the method on that

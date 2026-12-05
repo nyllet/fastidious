@@ -1,0 +1,31 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(comment_ending_in_a_backslash LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(comment_ending_in_a_backslash ${SOURCES})
+
+==== src/comment_ending_in_a_backslash.cpp
+#include <iostream>
+/** @brief A comment ending in a backslash does not run on into the code below it. ... */
+/** @brief Print two lines, each one under or beside a comment ending in a backslash. ... */
+int main() {
+/* a leading comment ending the way a windows path does: C:\ */
+std::cout << "the line under a leading comment" << '\n';
+std::cout << "the line under a trailing one" << '\n'; /* and a trailing one: C:\ */
+std::cout << "the line after both" << '\n';
+
+}

@@ -1,0 +1,1 @@
+tests/negative/main_function/missing_main.py:17.1-20 [ERROR] a module holds declarations, so this statement has to be inside a function - put it in main()

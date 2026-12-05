@@ -1,0 +1,2 @@
+tests/negative/type_hints/class_attribute_rules_from_the_validator.py:25.5-8 [ERROR] '# type: int' is a deprecated python type comment. Write 'legs: int = <value>' instead
+tests/negative/type_hints/class_attribute_rules_from_the_validator.py:26.5-9 [ERROR] 'banana' is not a type fastidious knows. Use one of: char, double, float, int, long, long double, long long, short, signed char, unsigned char, unsigned int, unsigned long, unsigned long long, unsigned short

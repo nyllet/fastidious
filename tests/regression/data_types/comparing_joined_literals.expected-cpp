@@ -1,0 +1,43 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(comparing_joined_literals LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(comparing_joined_literals ${SOURCES})
+
+==== src/comparing_joined_literals.cpp
+#include <iostream>
+/** @brief A comparison both of whose sides become str literals while transpiling. ... */
+
+/** @brief Compare joined literals, and let the run decide which line is printed. ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+constexpr auto joined = true;
+constexpr auto apart = false;
+auto unknown = argc == 99;
+if (joined == unknown) {
+std::cout << "joined is false" << '\n';
+} else {
+std::cout << "joined is true" << '\n';
+}
+
+if (apart == unknown) {
+std::cout << "apart is false" << '\n';
+} else {
+std::cout << "apart is true" << '\n';
+}
+
+
+}

@@ -1,0 +1,2 @@
+tests/negative/functions/no_return_on_every_path.py:20.1-3 [ERROR] 'never' is declared '-> int', so every path through it has to return a value
+tests/negative/functions/no_return_on_every_path.py:25.1-3 [ERROR] 'sometimes' is declared '-> int', so every path through it has to return a value

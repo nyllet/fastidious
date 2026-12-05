@@ -1,0 +1,4 @@
+tests/negative/datatypes/printing_a_container_of_optionals.py:36.11-16 [ERROR] 'values' holds an 'int | None', so it cannot be printed: walk it and print each element once it has been checked
+tests/negative/datatypes/printing_a_container_of_optionals.py:37.11-16 [ERROR] 'nested' holds an 'int | None', so it cannot be printed: walk it and print each element once it has been checked
+tests/negative/datatypes/printing_a_container_of_optionals.py:38.11-16 [ERROR] 'scores' holds an 'int | None', so it cannot be printed: walk it and print each element once it has been checked
+tests/negative/datatypes/printing_a_container_of_optionals.py:39.14-19 [ERROR] 'values' holds an 'int | None', so it cannot be printed: walk it and print each element once it has been checked

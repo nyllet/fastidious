@@ -1,0 +1,57 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(main LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(main ${SOURCES})
+
+==== include/thresholds.hpp
+#pragma once
+
+#include <string_view>
+
+/** @brief The threshold another module reads, and a function that applies it ... */
+inline constexpr auto LIMIT = 10;
+inline constexpr std::string_view LABEL = "capped";
+int capped(int value);
+
+==== src/main.cpp
+#include "thresholds.hpp"
+#include <iostream>
+/** @brief Read a constant that another module declares ... */
+
+
+
+int main() {
+std::cout << LIMIT << '\n';
+std::cout << LABEL << '\n';
+std::cout << capped(10) << '\n';
+std::cout << capped(3) << '\n';
+return 0;
+}
+
+==== src/thresholds.cpp
+#include "thresholds.hpp"
+/** @brief The threshold another module reads, and a function that applies it ... */
+/** @brief Answer the limit when the value has reached it, otherwise the value ... */
+int capped(int value) {
+if (value == LIMIT) {
+return LIMIT;
+}
+
+return value;
+
+}

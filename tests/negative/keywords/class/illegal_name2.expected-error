@@ -1,0 +1,1 @@
+tests/negative/keywords/class/illegal_name2.py:10.1-12.0 [ERROR] class name 'myClass' does not conform to PascalCase naming style

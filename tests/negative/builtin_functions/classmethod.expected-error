@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/classmethod.py:21.24-34 [ERROR] Built-in function 'classmethod' not supported. Please use the '@classmethod' decorator instead of calling it

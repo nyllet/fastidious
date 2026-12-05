@@ -1,0 +1,1 @@
+tests/negative/syntax/module_that_starts_indented.py:1.5 [ERROR] unexpected indent: a module is not inside anything, so its first statement begins at the left margin

@@ -1,0 +1,6 @@
+tests/negative/functions/calling_something_that_is_not_a_function.py:33.11 [ERROR] a number is not a function, so it cannot be called
+tests/negative/functions/calling_something_that_is_not_a_function.py:34.11-16 [ERROR] a str is not a function, so it cannot be called
+tests/negative/functions/calling_something_that_is_not_a_function.py:35.11-14 [ERROR] a bool is not a function, so it cannot be called
+tests/negative/functions/calling_something_that_is_not_a_function.py:36.11-16 [ERROR] a container is not a function, so it cannot be called
+tests/negative/functions/calling_something_that_is_not_a_function.py:37.11-23 [ERROR] what a call answered is not a function, so it cannot be called
+tests/negative/functions/calling_something_that_is_not_a_function.py:38.11-21 [ERROR] a value worked out here is not a function, so it cannot be called

@@ -1,0 +1,1 @@
+tests/negative/syntax/carriage_return_in_a_string.py:23.23-26 [ERROR] unterminated string literal: a string is closed on the line it was opened on

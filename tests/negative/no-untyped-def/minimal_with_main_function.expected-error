@@ -1,0 +1,1 @@
+tests/negative/no-untyped-def/minimal_with_main_function.py:3.15-17 [ERROR] Missing type hint for parameter 'msg' of 'print_msg'

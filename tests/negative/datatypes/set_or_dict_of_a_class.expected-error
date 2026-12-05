@@ -1,0 +1,6 @@
+tests/negative/datatypes/set_or_dict_of_a_class.py:47.16-21 [ERROR] a set cannot hold a 'Dog': nothing can hash one
+tests/negative/datatypes/set_or_dict_of_a_class.py:54.5-12 [ERROR] a set cannot hold a 'Dog': nothing can hash one
+tests/negative/datatypes/set_or_dict_of_a_class.py:55.16-25 [ERROR] a set cannot hold a 'Dog': nothing can hash one
+tests/negative/datatypes/set_or_dict_of_a_class.py:56.5-10 [ERROR] a dict cannot hold a 'Dog': its keys are hashed and its values are built empty first
+tests/negative/datatypes/set_or_dict_of_a_class.py:57.13-27 [ERROR] a dict cannot hold a 'Dog': its keys are hashed and its values are built empty first
+tests/negative/datatypes/set_or_dict_of_a_class.py:58.5-10 [ERROR] a set cannot hold a 'Noisy': nothing can hash one

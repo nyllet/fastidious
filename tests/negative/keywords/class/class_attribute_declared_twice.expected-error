@@ -1,0 +1,1 @@
+tests/negative/keywords/class/class_attribute_declared_twice.py:22.5-9 [ERROR] 'label' is declared twice in the body of 'Circle'. Keep one of them

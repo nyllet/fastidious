@@ -1,0 +1,2 @@
+tests/negative/keywords/class/method_used_as_a_value.py:38.16-19 [ERROR] 'doubled' is a method, which fastidious cannot use as a value. Call it: 'doubled(...)'
+tests/negative/keywords/class/method_used_as_a_value.py:45.11-17 [ERROR] 'doubled' is a method, which fastidious cannot use as a value. Call it: 'doubled(...)'

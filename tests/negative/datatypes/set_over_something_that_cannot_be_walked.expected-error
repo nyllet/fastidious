@@ -1,0 +1,2 @@
+tests/negative/datatypes/set_over_something_that_cannot_be_walked.py:11.19 [ERROR] 'set()' walks what it is given, and an 'int' is not iterable
+tests/negative/datatypes/set_over_something_that_cannot_be_walked.py:12.18 [ERROR] 'sorted()' walks what it is given, and an 'int' is not iterable

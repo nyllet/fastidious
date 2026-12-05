@@ -1,0 +1,3 @@
+tests/negative/functions/print_used_as_a_value.py:19.12-16 [ERROR] print() writes to the output and answers nothing, so it cannot stand where a value is wanted. Put it on a line of its own
+tests/negative/functions/print_used_as_a_value.py:24.14-18 [ERROR] print() writes to the output and answers nothing, so it cannot stand where a value is wanted. Put it on a line of its own
+tests/negative/functions/print_used_as_a_value.py:26.11-15 [ERROR] print() writes to the output and answers nothing, so it cannot stand where a value is wanted. Put it on a line of its own

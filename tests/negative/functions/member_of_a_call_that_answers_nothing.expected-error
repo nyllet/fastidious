@@ -1,0 +1,3 @@
+tests/negative/functions/member_of_a_call_that_answers_nothing.py:32.11-26 [ERROR] 'append()' answers nothing, so 'count' cannot be reached through it
+tests/negative/functions/member_of_a_call_that_answers_nothing.py:33.11-21 [ERROR] 'add()' answers nothing, so 'count' cannot be reached through it
+tests/negative/functions/member_of_a_call_that_answers_nothing.py:34.11-25 [ERROR] 'discard()' answers nothing, so 'count' cannot be reached through it

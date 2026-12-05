@@ -1,0 +1,1 @@
+tests/negative/keywords/underscore_loop_variable_that_is_read.py:21.5-7 [ERROR] '_item' says it is there to be ignored, and then the loop reads it: drop the underscore

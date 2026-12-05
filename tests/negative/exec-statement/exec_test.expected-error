@@ -1,0 +1,1 @@
+tests/negative/exec-statement/exec_test.py:6.5-8 [ERROR] dynamic code execution is not permitted

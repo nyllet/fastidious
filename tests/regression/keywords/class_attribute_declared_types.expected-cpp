@@ -1,0 +1,61 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(class_attribute_declared_types LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(class_attribute_declared_types ${SOURCES})
+
+==== include/Circle.hpp
+#pragma once
+
+#include <string>
+#include <string_view>
+
+/** @brief A circle with some declared constants ... */
+class Circle {
+public:
+static constexpr double ratio = 2;
+static constexpr std::string_view label = "round";
+static constexpr unsigned long limit = 0;
+/** @brief Name this circle ... */
+explicit Circle(const std::string& name_);
+
+std::string name;
+};
+
+==== src/class_attribute_declared_types.cpp
+#include "Circle.hpp"
+#include <format>
+#include <iostream>
+/** @brief A class attribute is declared as the author wrote it, not as its literal happens to be ... */
+/** @brief Read each declared attribute back through an instance ... */
+int main() {
+Circle circle("the only one");
+std::cout << circle.name << '\n';
+std::cout << std::format("{:.2f}", Circle::ratio) << '\n';
+std::cout << Circle::label << '\n';
+std::cout << Circle::limit << '\n';
+
+}
+
+==== src/classes/Circle.cpp
+#include "Circle.hpp"
+#include <string>
+
+Circle::Circle(const std::string& name_) {
+this->name = name_;
+
+}

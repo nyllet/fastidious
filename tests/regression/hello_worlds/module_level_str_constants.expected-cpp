@@ -1,0 +1,39 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(module_level_str_constants LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(module_level_str_constants ${SOURCES})
+
+==== src/module_level_str_constants.cpp
+#include <iostream>
+#include <string>
+#include <string_view>
+/** @brief A root module's str constants, and the headers they ask for ... */
+inline constexpr std::string_view MESSAGE = "hello world!";
+inline constexpr std::string_view LABEL = "capped";
+inline constexpr std::string_view JOINED = "head-tail";
+inline constexpr std::string_view COPY = LABEL;
+inline const std::string GREETING = std::string(LABEL) + "!";
+/** @brief Print each constant ... */
+int main() {
+std::cout << MESSAGE << '\n';
+std::cout << LABEL << '\n';
+std::cout << JOINED << '\n';
+std::cout << COPY << '\n';
+std::cout << GREETING << '\n';
+
+}

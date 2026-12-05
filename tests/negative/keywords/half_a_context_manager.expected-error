@@ -1,0 +1,2 @@
+tests/negative/keywords/half_a_context_manager.py:40.5-7 [ERROR] 'Opened' has an '__enter__' and no '__exit__'. It needs both or none
+tests/negative/keywords/half_a_context_manager.py:52.5-7 [ERROR] 'Closed' has an '__exit__' and no '__enter__'. It needs both or none

@@ -1,0 +1,1 @@
+tests/negative/files/reading_a_file_opened_for_writing.py:21.9-11 [ERROR] this file was opened to write to, so there are no lines to walk. Open it with the mode 'r' to read it

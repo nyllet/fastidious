@@ -1,0 +1,3 @@
+tests/negative/datatypes/container_given_elements_it_cannot_hold.py:20.5-11 [ERROR] set item has incompatible type 'str'; expected 'int'
+tests/negative/datatypes/container_given_elements_it_cannot_hold.py:21.5-11 [ERROR] list item has incompatible type 'str'; expected 'int'
+tests/negative/datatypes/container_given_elements_it_cannot_hold.py:22.5-8 [ERROR] dict value has incompatible type 'str'; expected 'int'

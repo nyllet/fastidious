@@ -1,0 +1,36 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <string_view>
+
+constexpr std::string_view fastidious_cmake_version("@CMAKE_VERSION@");
+
+/**
+ * What --version prints. The number comes from project(... VERSION ...) in
+ * CMakeLists.txt; the suffix is spelled out here.
+ *
+ * **-git means the build came from a working tree rather than a release.** Nothing has
+ * been released yet, so every build is one of those, and saying a bare "0.0.0" would
+ * claim otherwise. Drop the suffix here when a release is tagged.
+ */
+constexpr std::string_view fastidious_version("@PROJECT_VERSION@-git");
+
+//where the headers live that generated code includes as "fastidious/..."
+constexpr std::string_view fastidious_runtime_include_dir("@CMAKE_CURRENT_SOURCE_DIR@/usr/include");

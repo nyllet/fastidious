@@ -1,0 +1,2 @@
+tests/negative/syntax/dot_followed_by_a_literal.py:22.11-13 [ERROR] a '.' is followed by the name of an attribute, and this is a 'str'
+tests/negative/syntax/dot_followed_by_a_literal.py:23.18-22 [ERROR] a '.' is followed by the name of an attribute, and this is an 'int'

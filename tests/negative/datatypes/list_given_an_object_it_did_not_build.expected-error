@@ -1,0 +1,2 @@
+tests/negative/datatypes/list_given_an_object_it_did_not_build.py:33.15-20 [ERROR] a list cannot be given a 'Noisy' that already has a name: the class ends with a destructor, so the generated c++ has no copy to put in. Build the object where the list is
+tests/negative/datatypes/list_given_an_object_it_did_not_build.py:35.5-12 [ERROR] a list cannot be given a 'Noisy' that already has a name: the class ends with a destructor, so the generated c++ has no copy to put in. Build the object where the list is

@@ -1,0 +1,56 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(truthiness_of_a_number LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(truthiness_of_a_number ${SOURCES})
+
+==== src/truthiness_of_a_number.cpp
+#include <iostream>
+#include <iterator>
+#include <string>
+/** @brief A number is false when it is zero ... */
+int size_of(const std::string& text);
+
+/** @brief Answer how many bytes the text holds ... */
+int size_of(const std::string& text) {
+return static_cast<int>(std::ssize(text));
+
+}
+
+
+/** @brief Ask two numbers whether they are zero, both ways round ... */
+int main() {
+auto empty = size_of("");
+auto filled = size_of("abc");
+if (empty == 0) {
+std::cout << "empty is zero" << '\n';
+}
+
+if (filled == 0) {
+std::cout << "filled is zero" << '\n';
+}
+
+if (empty) {
+std::cout << "empty is not zero" << '\n';
+}
+
+if (filled) {
+std::cout << "filled is not zero" << '\n';
+}
+
+
+}

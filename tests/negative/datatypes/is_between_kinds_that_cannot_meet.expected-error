@@ -1,0 +1,2 @@
+tests/negative/datatypes/is_between_kinds_that_cannot_meet.py:21.11-21 [ERROR] a 'list' and an 'int' can never be the same object, so comparing them asks nothing
+tests/negative/datatypes/is_between_kinds_that_cannot_meet.py:22.11-25 [ERROR] a 'list' and an 'int' can never be the same object, so comparing them asks nothing

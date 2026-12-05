@@ -1,0 +1,2 @@
+tests/negative/datatypes/range_argument_a_signed_counter_cannot_hold.py:27.20-24 [ERROR] a range counts with a signed number, so 'unsigned long' cannot say how far: declare it signed instead
+tests/negative/datatypes/range_argument_a_signed_counter_cannot_hold.py:31.27-30 [ERROR] a range counts with a signed number, so 'unsigned long long' cannot say how far: declare it signed instead

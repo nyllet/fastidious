@@ -1,0 +1,2 @@
+tests/negative/syntax/class_attribute_assigned_to_a_dotted_name.py:25.5-14 [ERROR] illegal lvalue in assignment
+tests/negative/syntax/class_attribute_assigned_to_a_dotted_name.py:25.5-14 [ERROR] A class attribute must be assigned to a plain name

@@ -1,0 +1,1 @@
+tests/negative/files/remove_that_is_printed.py:23.11-23 [ERROR] 'remove()' does not return a value: it is declared '-> None', so there is nothing to print

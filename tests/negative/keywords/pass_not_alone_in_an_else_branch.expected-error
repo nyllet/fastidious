@@ -1,0 +1,1 @@
+tests/negative/keywords/pass_not_alone_in_an_else_branch.py:13.9-12 [ERROR] this pass is unnecessary: a pass stands in for an empty block, and this block has other statements

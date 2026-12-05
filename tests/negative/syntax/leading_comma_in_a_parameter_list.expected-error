@@ -1,0 +1,1 @@
+tests/negative/syntax/leading_comma_in_a_parameter_list.py:22.7 [ERROR] syntax error, unexpected COMMA, expecting RPAR

@@ -1,0 +1,45 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "ast/pass_statement.hpp"
+#include "code_generating_visitor.hpp"
+#include "location.hh"
+#include "semantic_validator.hpp"
+#include "type_inference_visitor.hpp"
+#include <memory>
+
+PassStatement::PassStatement(const yy::location& loc) : StatementNode(loc) {
+}
+
+namespace ir {
+   void PassStatement::accept(CodeGeneratingVisitor* cv) const {
+      cv->visit(this);
+   }
+}
+
+void PassStatement::accept(SemanticValidator* sv) const {
+   sv->visit(this);
+}
+
+void PassStatement::accept(TypeInferenceVisitor* tiv) const {
+   tiv->visit(this);
+}
+
+std::unique_ptr<ir::StatementNode> PassStatement::cloneAsIr() const {
+   return std::make_unique<ir::PassStatement>();
+}

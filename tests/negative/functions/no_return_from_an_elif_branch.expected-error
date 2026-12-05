@@ -1,0 +1,1 @@
+tests/negative/functions/no_return_from_an_elif_branch.py:20.1-3 [ERROR] 'ranked' is declared '-> str', so every path through it has to return a value

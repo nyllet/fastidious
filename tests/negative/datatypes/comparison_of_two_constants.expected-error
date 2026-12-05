@@ -1,0 +1,3 @@
+tests/negative/datatypes/comparison_of_two_constants.py:15.11-16 [ERROR] both sides of this comparison are written out, so it has the same answer every run
+tests/negative/datatypes/comparison_of_two_constants.py:16.11-20 [ERROR] both sides of this comparison are written out, so it has the same answer every run
+tests/negative/datatypes/comparison_of_two_constants.py:17.11-22 [ERROR] both sides of this comparison are written out, so it has the same answer every run

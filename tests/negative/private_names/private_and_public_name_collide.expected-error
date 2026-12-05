@@ -1,0 +1,1 @@
+tests/negative/private_names/private_and_public_name_collide.py:12.9-18 [ERROR] a class cannot have both '__pin' and 'pin': leading underscores mark an attribute as private rather than making it a different attribute. Rename one of them

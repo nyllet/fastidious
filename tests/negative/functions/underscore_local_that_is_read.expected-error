@@ -1,0 +1,1 @@
+tests/negative/functions/underscore_local_that_is_read.py:17.5-10 [ERROR] '_total' says it is there to be ignored, and then it is read: drop the underscore

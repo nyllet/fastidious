@@ -1,0 +1,4 @@
+tests/negative/type_hints/incompatible_return_type.py:34.5-10 [ERROR] incompatible return type: a 'None' cannot be returned from a function declared to return an 'int'
+tests/negative/type_hints/incompatible_return_type.py:38.5-10 [ERROR] a function declared '-> None' has nothing to answer with, so there is nothing to return. Drop the value, or declare what the function answers; returning an 'int' is not possible
+tests/negative/type_hints/incompatible_return_type.py:42.5-10 [ERROR] 'return None' in a function declared '-> None' says no more than a bare 'return', and reads as though a value could come back. Write 'return', or nothing at all
+tests/negative/type_hints/incompatible_return_type.py:47.5-10 [ERROR] a function declared '-> None' has nothing to answer with, so there is nothing to return. Drop the value, or declare what the function answers; returning a 'float' is not possible

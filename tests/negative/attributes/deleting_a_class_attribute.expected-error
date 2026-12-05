@@ -1,0 +1,1 @@
+tests/negative/attributes/deleting_a_class_attribute.py:35.5-7 [ERROR] an attribute cannot be deleted. In c++ it is part of what the class is, not something an instance happens to be carrying, so there is nothing to remove - set it to another value, or keep a dict if the members really vary

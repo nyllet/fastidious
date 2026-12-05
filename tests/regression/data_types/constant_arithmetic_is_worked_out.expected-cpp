@@ -1,0 +1,37 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(constant_arithmetic_is_worked_out LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(constant_arithmetic_is_worked_out ${SOURCES})
+
+==== src/constant_arithmetic_is_worked_out.cpp
+#include <iostream>
+/** @brief Arithmetic over whole-number literals, on both sides of what a c++ int holds ... */
+inline constexpr auto INSIDE = 100 * 200;
+inline constexpr auto WIDENED = 3220156625;
+inline constexpr auto CHAINED = 2846684016;
+inline constexpr auto RETURNED = 2000000000;
+inline constexpr auto NEGATED = -3220156625;
+/** @brief Print each sum, from either side of the boundary ... */
+int main() {
+std::cout << INSIDE << '\n';
+std::cout << WIDENED << '\n';
+std::cout << CHAINED << '\n';
+std::cout << RETURNED << '\n';
+std::cout << NEGATED << '\n';
+
+}

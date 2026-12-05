@@ -1,0 +1,1 @@
+tests/negative/keywords/while_body_local_escapes.py:18.11-16 [ERROR] 'inside' has not been declared

@@ -1,0 +1,3 @@
+tests/negative/datatypes/pop_given_a_position.py:29.11-20 [ERROR] pop() understands the two ends and no position between them: write 'pop(0)' for the first element, or 'pop()' for the last
+tests/negative/datatypes/pop_given_a_position.py:30.11-20 [ERROR] pop() understands the two ends and no position between them: write 'pop(0)' for the first element, or 'pop()' for the last
+tests/negative/datatypes/pop_given_a_position.py:31.11-20 [ERROR] pop() understands the two ends and no position between them: write 'pop(0)' for the first element, or 'pop()' for the last

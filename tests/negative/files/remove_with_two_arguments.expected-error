@@ -1,0 +1,1 @@
+tests/negative/files/remove_with_two_arguments.py:19.5-10 [ERROR] os.remove() deletes one file, so write 'remove(<the path>)'

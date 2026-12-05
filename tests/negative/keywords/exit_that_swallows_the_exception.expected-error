@@ -1,0 +1,1 @@
+tests/negative/keywords/exit_that_swallows_the_exception.py:30.5-7 [ERROR] __exit__ has to be '-> None'

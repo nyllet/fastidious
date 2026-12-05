@@ -1,0 +1,1 @@
+tests/negative/keywords/keyword_argument_to_a_builtin.py:23.23-25 [ERROR] 'sep=' is a keyword argument, and fastidious cannot tell which parameter it names here. c++ has no keyword arguments, so it can only be passed in the position the function declares it in

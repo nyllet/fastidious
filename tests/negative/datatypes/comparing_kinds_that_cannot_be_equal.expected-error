@@ -1,0 +1,2 @@
+tests/negative/datatypes/comparing_kinds_that_cannot_be_equal.py:27.11-19 [ERROR] a 'str' and an 'int' can never be equal, so comparing them asks nothing
+tests/negative/datatypes/comparing_kinds_that_cannot_be_equal.py:28.11-21 [ERROR] a 'list' and an 'int' can never be equal, so comparing them asks nothing

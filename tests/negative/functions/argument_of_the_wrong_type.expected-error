@@ -1,0 +1,4 @@
+tests/negative/functions/argument_of_the_wrong_type.py:53.11 [ERROR] 'greet' takes a 'str' as 'name', and an 'int' was given
+tests/negative/functions/argument_of_the_wrong_type.py:54.15 [ERROR] 'Dog' takes a 'str' as 'name', and an 'int' was given
+tests/negative/functions/argument_of_the_wrong_type.py:55.17 [ERROR] 'greeted' takes a 'str' as 'greeting', and an 'int' was given
+tests/negative/functions/argument_of_the_wrong_type.py:57.15-19 [ERROR] 'lookup' takes an 'int' as 'wanted', and an 'int | None' was given

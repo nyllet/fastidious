@@ -1,0 +1,1 @@
+tests/negative/attributes/dynamic_attributes.py:32.5-11 [ERROR] illegal lvalue in assignment

@@ -1,0 +1,194 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(main LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+# a python dict becomes fastidious::dict, which is built on
+# Boost.MultiIndex - header only, so nothing is linked
+find_package(Boost REQUIRED)
+include_directories(${Boost_INCLUDE_DIRS})
+
+add_executable(main ${SOURCES})
+
+==== include/labels.hpp
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <unordered_set>
+
+/** @brief A str constant used everywhere c++ stores one ... */
+inline constexpr std::string_view LABEL = "capped";
+inline constexpr std::string_view COPY = LABEL;
+std::string echoed(const std::string& what);
+std::string returned();
+std::string copied();
+std::string held();
+std::string joined();
+std::string placed();
+std::string passed_on();
+void stored();
+std::unordered_set<std::string> gathered();
+std::string looked_up();
+void keyed();
+std::string asked();
+void only_read();
+
+==== src/labels.cpp
+#include "fastidious/dict.hpp"
+#include "fastidious/format.hpp"
+#include "fastidious/str.hpp"
+#include "labels.hpp"
+#include <format>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <unordered_set>
+#include <vector>
+/** @brief A str constant used everywhere c++ stores one ... */
+/** @brief Answer what it was handed, through a parameter declared str ... */
+std::string echoed(const std::string& what) {
+return what;
+
+}
+
+
+/** @brief Answer the constant, where the signature declares a str ... */
+std::string returned() {
+return std::string(LABEL);
+
+}
+
+
+/** @brief Answer the constant that was built from the other one ... */
+std::string copied() {
+return std::string(COPY);
+
+}
+
+
+/** @brief Keep it in a local, which is a std::string and may be given another value ... */
+std::string held() {
+std::string local = std::string(LABEL);
+local = local + "!";
+return local;
+
+}
+
+
+/** @brief Add to it, where a view has no operator+ of its own ... */
+std::string joined() {
+return std::string(LABEL) + "-" + std::string(COPY);
+
+}
+
+
+/** @brief Place it twice: a bare placeholder is concatenated, one with a spec is not ... */
+std::string placed() {
+return std::string(LABEL) + "/" + std::format("{:>8}", LABEL);
+
+}
+
+
+/** @brief Hand it to a parameter declared str, which binds a const std::string& ... */
+std::string passed_on() {
+return echoed(std::string(LABEL));
+
+}
+
+
+/** @brief Hold it in each container, every one of which owns what it holds ... */
+void stored() {
+auto words = std::vector<std::string>{std::string(LABEL), "other"};
+auto table = fastidious::dict<std::string, std::string>{{std::string(LABEL), "value"}};
+auto seen = std::unordered_set<std::string>{std::string(LABEL)};
+std::cout << fastidious::to_string(words) << '\n';
+std::cout << fastidious::to_string(table) << '\n';
+std::cout << fastidious::to_string(fastidious::sorted(seen)) << '\n';
+
+}
+
+
+/** @brief Answer a set holding the constant, built where the caller cannot see it ... */
+std::unordered_set<std::string> gathered() {
+return std::unordered_set<std::string>{std::string(LABEL), "other"};
+
+}
+
+
+/** @brief Ask a set for it, which looks a key up by the type it stores and has no ... */
+std::string looked_up() {
+auto seen = gathered();
+if (seen.contains(std::string(LABEL))) {
+return "found";
+}
+
+return "missing";
+
+}
+
+
+/** @brief Read a dict entry by it, which asks a dict for a key of the type it stores ... */
+void keyed() {
+auto table = fastidious::dict<std::string, std::string>{{std::string(LABEL), "value"}};
+std::cout << table.at(std::string(LABEL)) << '\n';
+
+}
+
+
+/** @brief Ask a str method of it, which answers a new str rather than a view of one ... */
+std::string asked() {
+return fastidious::strip(std::string(LABEL));
+
+}
+
+
+/** @brief Read it without storing it, so it stays the view it was declared as ... */
+void only_read() {
+std::cout << LABEL << '\n';
+std::cout << static_cast<int>(std::ssize(LABEL)) << '\n';
+
+}
+
+==== src/main.cpp
+#include "labels.hpp"
+#include <iostream>
+/** @brief Read a str constant of another module in every position that stores one ... */
+
+
+
+
+
+
+
+
+
+
+
+int main() {
+std::cout << returned() << '\n';
+std::cout << copied() << '\n';
+std::cout << held() << '\n';
+std::cout << joined() << '\n';
+std::cout << placed() << '\n';
+std::cout << passed_on() << '\n';
+std::cout << looked_up() << '\n';
+keyed();
+std::cout << asked() << '\n';
+stored();
+only_read();
+return 0;
+}

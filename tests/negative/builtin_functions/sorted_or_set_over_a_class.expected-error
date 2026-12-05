@@ -1,0 +1,2 @@
+tests/negative/builtin_functions/sorted_or_set_over_a_class.py:39.22-27 [ERROR] 'sorted()' cannot order a 'Dog': '<' is not supported between two of them
+tests/negative/builtin_functions/sorted_or_set_over_a_class.py:40.16-21 [ERROR] a set cannot hold a 'Dog': nothing can hash one

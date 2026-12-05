@@ -1,0 +1,1 @@
+tests/negative/imports/attribute_of_a_module_function.py:19.5-12 [ERROR] 'sys.exit' is a function, so it has no 'exit' to read

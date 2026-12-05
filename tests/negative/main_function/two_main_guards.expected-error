@@ -1,0 +1,1 @@
+tests/negative/main_function/two_main_guards.py:22.1-2 [ERROR] a module has one entry point, so it has one main guard. Move these statements into the one above

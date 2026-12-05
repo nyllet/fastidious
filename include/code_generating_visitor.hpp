@@ -1,0 +1,195 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <set>
+#include <mutex>
+#include <stack>
+#include "ast/function_def_node.hpp"
+#include "cpp_node_visitor.hpp"
+#include "symbol_table.hpp"
+
+//an opaque declaration is enough: the operator only names which spelling to write,
+//and the enumerators are compared where the writing happens
+enum class BinaryOperation;
+
+namespace ir {
+   struct ClassAttribute;
+   class ExpressionNode;
+   class ArgumentListNode;
+   class AssignStatementNode;
+   class BinaryExpr;
+   class BoolExpr;
+   class CallExpr;
+   class ClassDef;
+   class ClassSource;
+   class CommentNode;
+   class ConstructStatement;
+   class PushedListStatement;
+   class DelStatement;
+   class CountedForStatement;
+   class DictExpr;
+   class ExpressionNode;
+   class ExpressionStatement;
+   class FastModuleNode;
+   class ForStatementNode;
+   class FstringMiddleList;
+   class FstringMiddleNode;
+   class FunctionDefNode;
+   class IfStatement;
+   class ImportStatement;
+   class JoinedStringExpr;
+   class LineForStatement;
+   class ListExpr;
+   class MemberAccessExpr;
+   class ModuleHeader;
+   class NameExpr;
+   class NoneExpr;
+   class NumberExpr;
+   class OutputFile;
+   class ParameterList;
+   class ParameterNode;
+   class BreakStatement;
+   class ContinueStatement;
+   class PassStatement;
+   class PrintStatement;
+   class ReturnStatement;
+   class SetExpr;
+   class StatementList;
+   class StatementNode;
+   class StringExpr;
+   class TupleExpr;
+   class UnaryExpr;
+   class WhileStatement;
+   class WithStatement;
+}
+
+class CodeGeneratingVisitor : public CppNodeVisitor {
+public:
+   CodeGeneratingVisitor(SymbolTable*, const std::string&, std::string, bool formatTheOutput = true);
+   bool has_errors() const;
+   void setSymbolTable(SymbolTable*);
+   /** Whether any module in the project uses a dict, which only the caller can see. */
+   void setProjectUsesADict(bool);
+   int safe_system(const char*);
+   void visit(const ir::ArgumentListNode*) override;
+   void visit(const ir::AssignStatementNode*) override;
+   void writeUnwrapped(const ir::ExpressionNode*);
+   void writeOperandOf(BinaryOperation, const ir::ExpressionNode*);
+   void visit(const ir::BinaryExpr*) override;
+   void visit(const ir::BoolExpr*) override;
+   void visit(const ir::CallExpr*) override;
+   void visit(const ir::ClassDef*) override;
+   void visit(const ir::ClassSource*) override;
+   void visit(const ir::CommentNode*) override;
+   void visit(const ir::ConstructStatement*) override;
+   void visit(const ir::PushedListStatement*) override;
+   void visit(const ir::DelStatement*) override;
+   void visit(const ir::CountedForStatement*) override;
+   void visit(const ir::DictExpr*) override;
+   void visit(const ir::ExpressionStatement*) override;
+   void visit(const ir::FastModuleNode*) override;
+   void visit(const ir::ForStatementNode*) override;
+   void visit(const ir::FstringMiddleList*) override;
+   void visit(const ir::FstringMiddleNode*) override;
+   void visit(const ir::FunctionDefNode*) override;
+   void visit(const ir::IfStatement*) override;
+   void visit(const ir::ImportStatement*) override;
+   void visit(const ir::JoinedStringExpr*) override;
+   void visit(const ir::LineForStatement*) override;
+   void visit(const ir::ListExpr*) override;
+   void visit(const ir::MemberAccessExpr*) override;
+   void visit(const ir::ModuleHeader*) override;
+   void visit(const ir::NameExpr*) override;
+   void visit(const ir::NoneExpr*) override;
+   void visit(const ir::NumberExpr*) override;
+   void visit(const ir::OutputFile*) override;
+   void visit(const ir::ParameterList*) override;
+   void visit(const ir::ParameterNode*) override;
+   void visit(const ir::BreakStatement*) override;
+   void visit(const ir::ContinueStatement*) override;
+   void visit(const ir::PassStatement*) override;
+   void visit(const ir::PrintStatement*) override;
+   void visit(const ir::ReturnStatement*) override;
+   void visit(const ir::SetExpr*) override;
+   void visit(const ir::StatementList*) override;
+   void visit(const ir::StringExpr*) override;
+   void visit(const ir::TupleExpr*) override;
+   void visit(const ir::UnaryExpr*) override;
+   void visit(const ir::WhileStatement*) override;
+   void visit(const ir::WithStatement*) override;
+
+private:
+   void copyRuntimeHeader(const std::string& include);
+   void create_directory(const std::filesystem::path& dir_to_create);
+   static std::string commentSafe(const std::string& text);
+   static std::string lineComment(const std::string& text);
+   //set while a module's constants are written, where a str is spelled as the view a
+   //constexpr one has to be
+   bool writingAConstantDeclaration {false};
+   bool writingModuleLevel {false};
+   void writeStringLiteral(const std::string& text);
+   void writeDocComment(const std::string& docstring);
+   void writeMemberFunctions(const ir::ClassDef*, bool wantPrivate);
+   void writeMoveConstructor(const ir::ClassDef*);
+   void writeClassAttribute(const ir::ClassAttribute&);
+   void writeLeadingComment(const std::string&);
+   void writeTrailingComment(const std::string&);
+   void writeExpression(const ir::ExpressionNode*, bool forConcatenation);
+   /** The declarations a file writes before it defines anything. */
+   void writeDeclarations(const ir::FunctionDefList*);
+   void writeFunctionDefinition(const ir::FunctionDefNode*);
+   void writeFunctionSignature(const ir::FunctionDefNode*);
+   std::string renderedMainBody(const ir::StatementList& body, const SymbolTable* scope);
+   void writeSourceIncludes(const std::set<std::string>& includes);
+   void streamExpression(const ir::ExpressionNode*, bool concatenated);
+   SymbolTable* current_symbol_table;
+   bool hasErrors;
+   std::stack<std::unique_ptr<std::ostream>> currentStream;
+   std::filesystem::path output_path;
+   //whether each written file is handed to clang-format. '--skip-clang-format' turns
+   //it off, which is what a machine with no clang-format installed wants: without it
+   //every output file reports a failure nobody can act on
+   bool formatsTheOutput {true};
+   bool projectUsesADict {false};
+   std::string main_file_name;
+   std::string currentClassName;
+   /** A method written outside its class names it, and drops 'explicit'. */
+   bool writingOutOfLine {false};
+   /** A default argument belongs to the declaration, and c++ allows it only once. */
+   bool writingADeclaration {false};
+   std::string currentIndent;
+   bool hasProperMainFunction;
+   bool isInsideMain;
+   //what main calls the vector it builds from argv. Picked before its body is
+   //written, so that a program binding a name of its own spelled the same is given
+   //way to, and read again wherever sys.argv stands
+   std::string argumentsName;
+   //whether the body turned out to read that vector. The count is handed to main as
+   //argc, so a program asking only how many arguments there were never names it
+   bool argumentsWereRead {false};
+   //What the function being written returns. 'return None' is python's way of writing
+   //a bare return in a '-> None' function, but the same words in a '-> int | None' one
+   //mean the empty optional - and the statement cannot tell which without this.
+   Type currentReturnType;
+   std::mutex system_mutex;
+};

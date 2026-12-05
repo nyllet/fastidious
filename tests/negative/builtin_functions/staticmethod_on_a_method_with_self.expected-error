@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/staticmethod_on_a_method_with_self.py:24.11-22 [ERROR] Built-in function 'staticmethod' not supported. Please use the '@staticmethod' decorator instead of calling it

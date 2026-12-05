@@ -1,0 +1,3 @@
+tests/negative/keywords/class/member_the_class_does_not_have.py:44.9-12 [ERROR] a 'Dog' has no 'nosuch': an attribute is set in __init__, and a method is declared in the class body
+tests/negative/keywords/class/member_the_class_does_not_have.py:53.5-7 [ERROR] a 'Dog' has no 'nosuch': an attribute is set in __init__, and a method is declared in the class body
+tests/negative/keywords/class/member_the_class_does_not_have.py:54.11-13 [ERROR] a 'Dog' has no 'missing': an attribute is set in __init__, and a method is declared in the class body

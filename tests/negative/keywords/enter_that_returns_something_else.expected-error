@@ -1,0 +1,1 @@
+tests/negative/keywords/enter_that_returns_something_else.py:31.9-14 [ERROR] __enter__ has to return self here, or return nothing. The with variable is the object itself, built where the block begins, so there is nowhere for a different object to go

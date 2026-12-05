@@ -1,0 +1,75 @@
+name: Linux build
+
+# One workflow per platform rather than one workflow with an OS matrix, and the reason
+# is the badge: a badge points at a workflow FILE and is red when anything in it failed,
+# so a matrix workflow can only ever say "something, somewhere, broke". Split, each
+# platform has a badge that names it. It also keeps one platform's failure from hiding
+# the other's result, which the matrix needed `fail-fast: false` to do.
+#
+# .github/workflows/macos.yml is this file's twin and differs only in the runner it asks
+# for and in how the build tools are installed. A change here almost certainly belongs
+# there too.
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+# A new push to the same pull request makes the previous run pointless, so that one is
+# cancelled. A push to main is NOT cancelled: every commit that lands there should end
+# up with a verdict of its own, or a bisect later has gaps exactly where the breakage
+# is. The two never cancel each other anyway - github.ref is refs/pull/N/merge for a
+# pull request and refs/heads/main for a push, so they are separate groups. The group
+# names the workflow as well, so the two platforms cannot cancel each other either.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build on ubuntu-26.04
+    # 'ubuntu-26.04' rather than 'ubuntu-latest', which still tracks the latest *LTS*
+    # and so is 24.04.
+    runs-on: ubuntu-26.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # bison and flex are not optional: the parser and lexer are generated at
+      # build time, and CMakeLists requires bison >= 3.8.2 and flex >= 2.6.4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex cmake g++
+
+      # the same floor CMakeLists asks for. A range rather than a pinned patch
+      # release, so the job does not break when GitHub retires one; setup-python
+      # takes semver ranges and installs the newest version that satisfies this.
+      - name: Install python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '>=3.14.4'
+
+      # generate_builtins.py introspects this package at configure time, and
+      # CMakeLists stops with a FATAL_ERROR when it is missing
+      - name: Install stdlib_list
+        run: python3 -m pip install stdlib_list
+
+      # printed before the build so that a version mismatch is obvious in the log
+      # rather than something to work out from a confusing cmake error
+      - name: Report the toolchain
+        run: |
+          cmake --version
+          bison --version | head -1
+          flex --version
+          python3 --version
+          c++ --version | head -1
+
+      # Debug on purpose: it adds -Wconversion and -Wshadow, and keeps the
+      # assertions that the code relies on to catch its own internal errors
+      - name: Configure
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build
+        run: cmake --build build --parallel

@@ -1,0 +1,4 @@
+tests/negative/datatypes/arithmetic_between_kinds_that_do_not_fit.py:23.11-23 [ERROR] unsupported operand type(s) for +: 'str' and 'int'
+tests/negative/datatypes/arithmetic_between_kinds_that_do_not_fit.py:24.11-23 [ERROR] unsupported operand type(s) for -: 'str' and 'str'
+tests/negative/datatypes/arithmetic_between_kinds_that_do_not_fit.py:25.11-23 [ERROR] unsupported operand type(s) for -: 'int' and 'str'
+tests/negative/datatypes/arithmetic_between_kinds_that_do_not_fit.py:26.11-25 [ERROR] unsupported operand type(s) for -: 'list' and 'list'

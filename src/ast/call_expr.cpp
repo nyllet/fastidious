@@ -1,0 +1,930 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "ast/call_expr.hpp"
+#include "ast/binary_expr.hpp"
+#include "ast/expression_list.hpp"
+#include "ast/expression_node.hpp"
+#include "ast/member_access_expr.hpp"
+#include "ast/name_expr.hpp"
+#include "ast/number_expr.hpp"
+#include "ast/set_expr.hpp"
+#include "ast/positional_argument.hpp"
+#include "ast/string_expr.hpp"
+#include "ast/unary_expr.hpp"
+#include "builtin_types.hpp"
+#include "code_generating_visitor.hpp"
+#include "location.hh"
+#include "semantic_validator.hpp"
+#include "symbol.hpp"
+#include "symbol_table.hpp"
+#include "type_inference_visitor.hpp"
+#include <cstddef>
+#include <optional>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ir {
+
+   CallExpr::CallExpr(std::string functionName, std::unique_ptr<ExpressionNode> expression,
+                      std::unique_ptr<ArgumentListNode> arguments)
+      : myArguments(std::move(arguments)), myExpression(std::move(expression)),
+        myFunctionName(std::move(functionName)) {
+   }
+}
+
+CallExpr::CallExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> en, std::unique_ptr<ArgumentListNode> args)
+   : ExpressionNode(loc), myArguments(std::move(args)), myExpression(std::move(en)), myFunctionName("") {
+}
+
+CallExpr::CallExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> en, std::string nm,
+                   std::unique_ptr<ArgumentListNode> args)
+   : ExpressionNode(loc), myArguments(std::move(args)), myExpression(std::move(en)), myFunctionName(std::move(nm)) {
+}
+
+namespace ir {
+   void CallExpr::accept(CodeGeneratingVisitor* cv) const {
+      cv->visit(this);
+   }
+}
+
+void CallExpr::accept(SemanticValidator* sv) const {
+   sv->visit(this);
+}
+
+void CallExpr::accept(TypeInferenceVisitor* tiv) const {
+   tiv->visit(this);
+}
+
+namespace {
+
+/**
+ * How many arguments a call was written with.
+ */
+   std::size_t argumentCountOf(const ArgumentListNode* arguments) {
+      return arguments == nullptr ? 0 : arguments->getArguments().size();
+   }
+
+   /**
+    * The single expression a call was given, or nullptr if it did not get exactly
+    * one plain positional argument.
+    */
+   const ExpressionNode* singleArgumentOf(const ArgumentListNode* arguments) {
+      if (arguments == nullptr) {
+         return nullptr;
+      }
+      const std::vector<std::unique_ptr<ExpressionNode>>& list = arguments->getArguments();
+      if (list.size() != 1) {
+         return nullptr;
+      }
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(list.front().get());
+      return positional == nullptr ? nullptr : positional->getArgument();
+   }
+
+   bool isCommandLineArguments(const ExpressionNode* expression) {
+      const auto* const access = dynamic_cast<const MemberAccessExpr*>(expression);
+      if (access == nullptr) {
+         return false;
+      }
+      const auto* const base = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+      return base != nullptr && field != nullptr && base->getName() == "sys" && field->getName() == "argv"
+          && field->getSubscript() == nullptr;
+   }
+
+}
+
+namespace {
+
+/**
+ * The std::vector member that does what the python list method does. Empty when
+ * there is no equivalent, in which case the name is left alone and the generated
+ * code will not compile - a loud failure rather than a silent wrong answer.
+ */
+   std::string vectorMemberFor(const std::string& listMethod) {
+      if (listMethod == "append") {
+         return "push_back";
+      }
+      return "";
+   }
+
+/**
+ * The std::set member that does what the python set method does, on the same terms
+ * as vectorMemberFor above.
+ */
+   std::string setMemberFor(const std::string& setMethod) {
+      if (setMethod == "add") {
+         return "insert";
+      }
+      if (setMethod == "discard") {
+      //discard() ignores a missing element, which is what erase(key) does too.
+      //python's remove() raises instead, so it is deliberately not mapped here
+         return "erase";
+      }
+      return "";
+   }
+
+/**
+ * The std::string member that does what the python str method does, on the same
+ * terms as vectorMemberFor above.
+ *
+ * Only the one-prefix form is this member. python also takes a tuple of prefixes,
+ * and a start and an end to look between; c++ has neither, so those are refused in
+ * TypeInferenceVisitor rather than mapped to something that means less.
+ */
+   std::string stringMemberFor(const std::string& stringMethod) {
+      if (stringMethod == "startswith") {
+         return "starts_with";   //the same question, spelled the c++ way
+      }
+      if (stringMethod == "endswith") {
+         return "ends_with";
+      }
+   //find() is deliberately NOT mapped although the name matches: python answers -1
+   //for absent and c++ answers npos, so passing it through would compile and be
+   //quietly wrong - the one outcome worse than not compiling
+      return "";
+   }
+
+/**
+ * The member of the c++ container that stands in for a python method on it.
+ */
+   std::string containerMemberFor(const Type& receiver, const std::string& method) {
+      if (receiver.is(BuiltinType::List)) {
+         return vectorMemberFor(method);
+      }
+      if (receiver.is(BuiltinType::Set)) {
+         return setMemberFor(method);
+      }
+      if (receiver.is(BuiltinType::Str)) {
+         return stringMemberFor(method);
+      }
+      return "";
+   }
+
+/**
+ * The fastidious:: function a python str method becomes, for the ones c++ has no
+ * member for at all. Empty when there is none.
+ *
+ * strip() and its two halves are the whole of it so far. They return a copy, which
+ * is what python returns too - a str is immutable there - so the shape is faithful
+ * rather than a compromise.
+ */
+   std::string runtimeStringFunctionFor(const Type& receiver, const std::string& method) {
+      if (!receiver.is(BuiltinType::Str)) {
+         return "";
+      }
+      if (method == "strip" || method == "lstrip" || method == "rstrip") {
+         return "fastidious::" + method;
+      }
+      return "";
+   }
+
+   /** The whole number an argument is written out as, counting a leading minus. */
+   std::optional<long long> wholeNumberWrittenOut(const ExpressionNode* written) {
+      const auto* const negated = dynamic_cast<const UnaryExpr*>(written);
+      if (negated != nullptr && negated->getOperation() == UnaryOperation::Minus) {
+         const std::optional<long long> magnitude = wholeNumberWrittenOut(negated->getExpression());
+         return magnitude.has_value() ? std::optional<long long>(-*magnitude) : std::nullopt;
+      }
+      const auto* const number = dynamic_cast<const NumberExpr*>(written);
+      return number == nullptr ? std::nullopt : number->wholeNumber();
+   }
+
+/**
+ * The runtime header function that does what the python list method does, where c++
+ * has no member that does the whole of it. Empty when there is none.
+ *
+ * pop() is all of it: python takes the last element off and answers it, where
+ * pop_back() answers nothing, back() removes nothing, and neither of them raises on
+ * an empty list.
+ */
+   std::string runtimeListFunctionFor(const Type& receiver, const std::string& method) {
+      if (receiver.is(BuiltinType::List) && method == "pop") {
+         return "fastidious::pop";
+      }
+      return "";
+   }
+
+/**
+ * Whether this name was brought into scope by 'from <module> import <name>'.
+ *
+ * Recognising it by spelling alone would rewrite a function the program declares
+ * itself, which is worse than not supporting it.
+ */
+   bool importedFrom(const NameExpr& callee, const std::string& module) {
+      const SymbolTable* const scope = callee.getSymbolTable();
+      if (scope == nullptr) {
+         return false;
+      }
+      const Symbol* const symbol = scope->lookup(callee.getName());
+      return symbol != nullptr && symbol->getImportedFrom() == module;
+   }
+
+/**
+ * The arguments of a runtime call, each owning its characters: these helpers take a
+ * std::string, which a view does not become by itself.
+ */
+   std::unique_ptr<ir::ArgumentListNode> ownedArguments(const ArgumentListNode& given) {
+      std::unique_ptr<ir::ArgumentListNode> retval = std::make_unique<ir::ArgumentListNode>();
+      for (const auto& argument : given.getArguments()) {
+         retval->append(loweredAsAString(*argument));
+      }
+      return retval;
+   }
+
+/**
+ * A name lowering invented, which has to carry the header it lives in - nothing
+ * downstream can work it out from the name alone.
+ */
+   std::unique_ptr<ir::NameExpr> runtimeFunction(const std::string& name, const Type& type, const std::string& header) {
+      std::unique_ptr<ir::NameExpr> retval = std::make_unique<ir::NameExpr>(name, type);
+      retval->setRuntimeHeader(header);
+      return retval;
+   }
+
+/**
+ * What a mapped member answers, where that is known. Unknown otherwise, which is
+ * what a member returning nothing in particular - push_back, insert - deserves.
+ */
+   Type memberResultTypeFor(const Type& receiver, const std::string& method) {
+      if (receiver.is(BuiltinType::Str) && (method == "startswith" || method == "endswith")) {
+         return BuiltinType::Bool;
+      }
+      //these change the container and answer nothing, in both languages
+      if ((receiver.is(BuiltinType::List) && method == "append")
+          || (receiver.is(BuiltinType::Set) && (method == "add" || method == "discard"))) {
+         return BuiltinType::None;
+      }
+      if (!runtimeStringFunctionFor(receiver, method).empty()) {
+         return BuiltinType::Str;   //strip and its halves answer a new str
+      }
+      if (!runtimeListFunctionFor(receiver, method).empty()) {
+         return elementTypeOf(receiver);   //pop answers the element it took off
+      }
+      return {};
+   }
+
+/**
+ * @brief The c++ shape a method call lowers to, or nullptr when it keeps its own.
+ *
+ * Recognising which python construct this is belongs here rather than in codegen: a
+ * deep chain of casts asking the shape of the ir tree is the tell that lowering is
+ * still carrying python. Codegen prints an already-decided shape.
+ */
+   /** Whether this member access is the module function 'random.choice'. */
+/**
+ * Whether this is '<module>.<function>(...)' for the stdlib module named.
+ *
+ * 'import os' declares no symbol, the name standing for the module itself, so there is
+ * nothing here to ask but the spelling.
+ */
+   bool isModuleFunction(const MemberAccessExpr& method, const std::string& module, const std::string& function) {
+      const auto* const left = dynamic_cast<const NameExpr*>(method.getLeftExpression());
+      const auto* const right = dynamic_cast<const NameExpr*>(method.getRightExpression());
+      return left != nullptr && right != nullptr && left->getName() == module && right->getName() == function;
+   }
+
+   bool isRandomChoice(const MemberAccessExpr& method) {
+      return isModuleFunction(method, "random", "choice");
+   }
+
+   /** What one element of the container this call was handed is, where that is known. */
+   Type elementTypeOfTheArgument(const ArgumentListNode* arguments) {
+      const ExpressionNode* argument = singleArgumentOf(arguments);
+      return elementTypeOf(argument == nullptr ? Type() : argument->getType());
+   }
+
+   /**
+    * What a receiver holds, which is what its methods belong to: `word.strip()` asks a
+    * str for a method whatever the optional around it says.
+    */
+   Type heldByTheReceiver(const Type& receiver) {
+      return receiver.is(BuiltinType::Optional) ? receiver.getValueType() : receiver;
+   }
+
+   /**
+    * The receiver as c++ spells it, which for an optional is `word.value()`.
+    *
+    * An optional has no method of its own to call, so the value has to be reached
+    * first - and value() throws on the statement python raises AttributeError on. It
+    * is an ordinary member call, so nothing new is needed for codegen to print it.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredReceiver(const ExpressionNode& receiver) {
+      const Type carried = receiver.getType();
+      if (!carried.is(BuiltinType::Optional)) {
+         //a method called straight on a str literal needs the std::string the python
+         //already means, which is the same question asked wherever a literal stands
+         return loweredAsAString(receiver);
+      }
+      const Type held = carried.getValueType();
+      std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
+         receiver.cloneAsIr(), std::make_unique<ir::NameExpr>("value", held), held);
+      return std::make_unique<ir::CallExpr>("", std::move(reached), std::make_unique<ir::ArgumentListNode>());
+   }
+
+   /**
+    * The arguments as c++ spells them, reaching through value() where an optional
+    * stands in front of a plain parameter.
+    *
+    * TypeInferenceVisitor has already refused an optional that was not checked, so one
+    * still here is known to hold a value - this is only the spelling of that.
+    */
+   std::unique_ptr<ir::ArgumentListNode> loweredArguments(const NameExpr* callee, const ArgumentListNode* arguments) {
+      if (arguments == nullptr) {
+         return std::make_unique<ir::ArgumentListNode>();
+      }
+      const SymbolTable* const scope = callee == nullptr ? nullptr : callee->getSymbolTable();
+      const Symbol* const declared = scope == nullptr ? nullptr : scope->lookup(callee->getName());
+      if (declared == nullptr || !declared->isFunction()) {
+         return arguments->cloneAsIr();
+      }
+      const std::vector<Type>& wanted = declared->getParameterTypes();
+      std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
+      std::size_t position = 0;
+      for (const auto& argument : arguments->getArguments()) {
+         const bool unwraps = position < wanted.size() && !wanted[position].is(BuiltinType::Optional)
+                           && argument->getType().is(BuiltinType::Optional);
+         //a constant str is held as a string_view, which binds to no std::string
+         //parameter by itself
+         const bool asAString = position < wanted.size() && wanted[position].is(BuiltinType::Str)
+                             && wanted[position].getCppName().empty()
+                             && argument->getType().getCppName() == "std::string_view";
+         if (unwraps) {
+            lowered->append(loweredReceiver(*argument));
+         } else if (asAString) {
+            lowered->append(loweredAsAString(*argument));
+         } else {
+            lowered->append(argument->cloneAsIr());
+         }
+         ++position;
+      }
+      return lowered;
+   }
+
+   std::unique_ptr<ir::ExpressionNode> loweredMethodCall(const MemberAccessExpr& method,
+                                                         const std::string& generatedName,
+                                                         const ArgumentListNode* arguments, const Type& callType) {
+      //'random' is a module rather than a value, so there is nothing for codegen to
+      //write a member access on - and left alone it reaches the generated c++ as
+      //'random.choice', where 'random' is C's random() from <cstdlib>. The runtime
+      //header holds the generator python keeps per process, so this becomes a call on
+      //that, the same rewrite sorted() gets
+      if (isRandomChoice(method)) {
+         return std::make_unique<ir::CallExpr>(
+            "", runtimeFunction("fastidious::Random::choice", callType, "fastidious/random.hpp"),
+            arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
+      }
+      //left alone, os.remove(path) is a member access on a name c++ never declared
+      if (isModuleFunction(method, "os", "remove")) {
+         const ExpressionNode* argument = singleArgumentOf(arguments);
+         if (argument != nullptr) {
+            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+            argumentList->append(loweredAsAString(*argument));
+            return std::make_unique<ir::CallExpr>(
+               "", runtimeFunction("fastidious::remove", BuiltinType::None, "fastidious/filesystem.hpp"),
+               std::move(argumentList));
+         }
+      }
+   //d.keys() and d.values() keep their names in c++, but the ir has to be told what
+   //they return: codegen asks the *ir* node for its type, and an attribute of a dict
+   //resolves to Unknown. Carrying it on the member access is what len() does too
+      if (method.getLeftExpression()->getType().is(BuiltinType::Dict)) {
+         const auto* const memberName = dynamic_cast<const NameExpr*>(method.getRightExpression());
+         if (memberName != nullptr && (memberName->getName() == "keys" || memberName->getName() == "values")) {
+            std::unique_ptr<ir::ExpressionNode> view = std::make_unique<ir::MemberAccessExpr>(
+               method.getLeftExpression()->cloneAsIr(), std::make_unique<ir::NameExpr>(memberName->getName(), callType),
+               callType);
+            return std::make_unique<ir::CallExpr>("", std::move(view), std::make_unique<ir::ArgumentListNode>());
+         }
+      }
+   //f.write(text) is 'f << text': c++ writes to a stream with an operator where python
+   //calls a method. Recognised here so that codegen only ever prints the c++ shape
+      if (method.getLeftExpression()->getType().isWritableFile()) {
+         const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
+         const ExpressionNode* written = singleArgumentOf(arguments);
+         if (name != nullptr && name->getName() == "write" && written != nullptr) {
+            return std::make_unique<ir::BinaryExpr>(method.getLeftExpression()->cloneAsIr(),
+                                                    BinaryOperation::StreamInsertion, written->cloneAsIr());
+         }
+      }
+   //a list or str method c++ has no member for becomes a call to the runtime header
+   //instead, the same rewrite sorted() gets - recognition here, a plain call for codegen
+      {
+         const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
+         const Type held = heldByTheReceiver(method.getLeftExpression()->getType());
+         std::string listFunction = name == nullptr ? std::string() : runtimeListFunctionFor(held, name->getName());
+         //pop(0) takes the front, which a vector has no member for either: erase()
+         //answers the element after the one it removed rather than the one removed
+         if (listFunction == "fastidious::pop" && poppedEnd(arguments) == PoppedEnd::First) {
+            listFunction = "fastidious::pop_front";
+         }
+         if (!listFunction.empty()) {
+         //the list is the argument, so it has to be something with an address that
+         //outlives the call - which is what TypeInferenceVisitor has already asked
+            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+            argumentList->append(method.getLeftExpression()->cloneAsIr());
+            return std::make_unique<ir::CallExpr>(
+               "", runtimeFunction(listFunction, elementTypeOf(held), "fastidious/element.hpp"),
+               std::move(argumentList));
+         }
+         const std::string runtime
+            = name == nullptr
+               ? std::string()
+               : runtimeStringFunctionFor(heldByTheReceiver(method.getLeftExpression()->getType()), name->getName());
+         if (!runtime.empty()) {
+            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+            argumentList->append(loweredReceiver(*method.getLeftExpression()));
+            return std::make_unique<ir::CallExpr>("", runtimeFunction(runtime, BuiltinType::Str, "fastidious/str.hpp"),
+                                                  std::move(argumentList));
+         }
+      //the same question of the same method, so it is asked once: a name that is not a
+      //runtime function may still be a member c++ spells differently
+         const std::string member
+            = name == nullptr
+               ? std::string()
+               : containerMemberFor(heldByTheReceiver(method.getLeftExpression()->getType()), name->getName());
+         if (!member.empty()) {
+         //codegen asks the *ir* node for its type, and a member of a str resolves to
+         //Unknown there, so what the member answers has to be carried across - the
+         //same reason d.keys() does it above
+            const Type answered
+               = memberResultTypeFor(heldByTheReceiver(method.getLeftExpression()->getType()), name->getName());
+            std::unique_ptr<ir::ExpressionNode> renamed
+               = std::make_unique<ir::MemberAccessExpr>(loweredReceiver(*method.getLeftExpression()),
+                                                        std::make_unique<ir::NameExpr>(member, answered), answered);
+            return std::make_unique<ir::CallExpr>(
+               generatedName, std::move(renamed),
+               arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
+         }
+      }
+      return nullptr;
+   }
+
+/** The argument of len(), in the form std::ssize counts the way python does. */
+   std::unique_ptr<ir::ExpressionNode> countableText(const ExpressionNode& argument) {
+   //the argument is lowered first and the result inspected, as the fold of two literals
+   //is what leaves a single one behind: 'a' + 'b' is an addition until then
+      std::unique_ptr<ir::ExpressionNode> lowered = argument.cloneAsIr();
+      if (dynamic_cast<const ir::StringExpr*>(lowered.get()) == nullptr) {
+         return lowered;
+      }
+   //a str literal is a const char[N], and std::ssize answers N - the terminating zero
+   //included. A view over the same literal counts the characters python counts
+      std::unique_ptr<ir::NameExpr> view
+         = std::make_unique<ir::NameExpr>("std::string_view", Type::named(BuiltinType::Str, "std::string_view"));
+      view->setRuntimeHeader("<string_view>");
+      std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
+      held->append(std::move(lowered));
+      return std::make_unique<ir::CallExpr>("", std::move(view), std::move(held));
+   }
+
+/**
+ * The count a call to len() lowers to, spelled as the Int fastidious types it.
+ *
+ * `size()` answers an unsigned type, so `counted != len(scores)` would compare an int
+ * against a size_t - a warning about a conversion the author never wrote. `std::ssize`
+ * answers a signed count, and a `ptrdiff_t` is still wider than the `int` an Int is
+ * spelled as, so a count standing where the declared type is asked for - every element
+ * of a list or set literal - would be a narrowing conversion the generated project
+ * refuses. The cast is what makes the type the inference pass promised true of the c++.
+ */
+   std::unique_ptr<ir::ExpressionNode> loweredCount(const ExpressionNode& argument) {
+      std::unique_ptr<ir::ArgumentListNode> walked = std::make_unique<ir::ArgumentListNode>();
+      walked->append(countableText(argument));
+      std::unique_ptr<ir::ArgumentListNode> counted = std::make_unique<ir::ArgumentListNode>();
+      counted->append(std::make_unique<ir::CallExpr>("", runtimeFunction("std::ssize", BuiltinType::Int, "<iterator>"),
+                                                     std::move(walked)));
+      return std::make_unique<ir::CallExpr>("", std::make_unique<ir::NameExpr>("static_cast<int>", BuiltinType::Int),
+                                            std::move(counted));
+   }
+
+   /**
+    * Whether naming this twice reaches the same object, which an iterator pair needs.
+    *
+    * `std::unordered_set(c.begin(), c.end())` over a value computed on the spot builds
+    * the container twice and hands the constructor iterators into two of them, which
+    * reads off the end of one. A name and an attribute both stand for something that
+    * outlives the statement; `sys.argv` reads like an attribute and is built here.
+    */
+   bool reachedTwiceOver(const ExpressionNode& argument) {
+      if (isCommandLineArguments(&argument)) {
+         return false;
+      }
+      return dynamic_cast<const NameExpr*>(&argument) != nullptr
+          || dynamic_cast<const MemberAccessExpr*>(&argument) != nullptr;
+   }
+
+   /** One end of a walk over the argument, as `c.begin()` or `c.end()`. */
+   std::unique_ptr<ir::ExpressionNode> walkEnd(const ExpressionNode& argument, const std::string& which) {
+      std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
+         argument.cloneAsIr(), std::make_unique<ir::NameExpr>(which, Type()), Type());
+      return std::make_unique<ir::CallExpr>("", std::move(reached), std::make_unique<ir::ArgumentListNode>());
+   }
+
+   /**
+    * The c++ a call to set() over a container lowers to.
+    *
+    * A str holds no characters as far as python is concerned, only shorter strs, so it
+    * goes through the runtime header exactly as sorted() does - and so does anything
+    * computed here, which cannot be walked twice.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredSetOf(const ExpressionNode& argument, const Type& callType) {
+      if (argument.getType().is(BuiltinType::Str) || !reachedTwiceOver(argument)) {
+         std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
+         held->append(loweredAsAString(argument));
+         return std::make_unique<ir::CallExpr>(
+            "", runtimeFunction("fastidious::to_set", callType, "fastidious/format.hpp"), std::move(held));
+      }
+      std::unique_ptr<ir::ArgumentListNode> ends = std::make_unique<ir::ArgumentListNode>();
+      ends->append(walkEnd(argument, "begin"));
+      ends->append(walkEnd(argument, "end"));
+      //the element type is deduced from the iterators, so the name needs no parameters
+      //spelled after it - which is as well, the ir having no way to spell a type
+      return std::make_unique<ir::CallExpr>("", runtimeFunction("std::unordered_set", callType, "<unordered_set>"),
+                                            std::move(ends));
+   }
+
+/** The c++ shape a call to len, sorted or set lowers to, or nullptr for anything else. */
+   std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const std::string& rawName,
+                                                          const ArgumentListNode* arguments, const Type& callType) {
+      if (callee.getName() == "len" && rawName.empty()) {
+         const ExpressionNode* argument = singleArgumentOf(arguments);
+         if (argument != nullptr) {
+            if (isCommandLineArguments(argument)) {
+            //the number of command line arguments is what main() was handed
+               std::unique_ptr<ir::NameExpr> count = std::make_unique<ir::NameExpr>("argc", BuiltinType::Int);
+               count->setUsesCommandLineArguments();
+               return count;
+            }
+            return loweredCount(*argument);
+         }
+      }
+      if (callee.getName() == "getenv" && rawName.empty() && argumentCountOf(arguments) != 0
+          && importedFrom(callee, "os")) {
+         //c++ answers a null pointer for a variable that is not set, and streaming one
+         //is undefined behaviour - so this goes through the runtime header, which hands
+         //back a std::optional the way python hands back None. The two argument form
+         //picks the overload that supplies the fallback instead
+         const bool hasFallback = argumentCountOf(arguments) == 2;
+         return std::make_unique<ir::CallExpr>(
+            "",
+            runtimeFunction("fastidious::getenv",
+                            hasFallback ? Type(BuiltinType::Str) : Type::optionalOf(BuiltinType::Str),
+                            "fastidious/env.hpp"),
+            arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : ownedArguments(*arguments));
+      }
+      if (callee.getName() == "remove" && rawName.empty() && importedFrom(callee, "os")) {
+         const ExpressionNode* argument = singleArgumentOf(arguments);
+         if (argument != nullptr) {
+         //python raises where the plain c++ call would quietly do nothing, so this
+         //goes through the runtime header instead
+            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+            argumentList->append(loweredAsAString(*argument));
+            return std::make_unique<ir::CallExpr>(
+               "", runtimeFunction("fastidious::remove", BuiltinType::None, "fastidious/filesystem.hpp"),
+               std::move(argumentList));
+         }
+      }
+      if (callee.getName() == "sorted" && rawName.empty()) {
+         const ExpressionNode* argument = singleArgumentOf(arguments);
+         if (argument != nullptr) {
+         //c++ cannot sort a set in place and has no expression that returns a sorted
+         //copy, so this goes through the runtime header - as python's sorted() does
+         //too, always returning a new list rather than ordering what it was given
+            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+            argumentList->append(loweredAsAString(*argument));
+            return std::make_unique<ir::CallExpr>(
+               "", runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
+         }
+      }
+      if (callee.getName() == "set" && rawName.empty()) {
+         const ExpressionNode* argument = singleArgumentOf(arguments);
+      //set() is the only way to write an empty set in python, {} being a dict. It
+      //lowers to an empty ir::SetExpr, which codegen writes as a bare {} - the
+      //declared type supplies the element type, which the call itself cannot
+         if (argument == nullptr) {
+            return std::make_unique<ir::SetExpr>(std::make_unique<ir::ExpressionList>(), Type());
+         }
+         return loweredSetOf(*argument, callType);
+      }
+      return nullptr;
+   }
+
+}
+
+/**
+ * @brief Whether this method changes the container it is called on.
+ *
+ * A parameter one of these is called on cannot be a const reference, python handing a
+ * function the caller's own container. The whole of it is a list and a set: a str is
+ * immutable in python as well, and a dict's three views only read.
+ */
+bool changesItsReceiver(const Type& receiver, const std::string& method) {
+   if (receiver.is(BuiltinType::List)) {
+      return method == "append" || method == "pop";
+   }
+   if (receiver.is(BuiltinType::Set)) {
+      return method == "add" || method == "discard";
+   }
+   return false;
+}
+
+PoppedEnd poppedEnd(const ArgumentListNode* const arguments) {
+   if (argumentCountOf(arguments) == 0) {
+      return PoppedEnd::Last;
+   }
+   const std::optional<long long> position = wholeNumberWrittenOut(singleArgumentOf(arguments));
+   if (!position.has_value()) {
+      return PoppedEnd::Unsupported;
+   }
+   //-1 is the back, which is what a bare pop() already means, so only 0 changes what is
+   //generated. Any other position is one c++ cannot name in a line
+   if (*position == 0) {
+      return PoppedEnd::First;
+   }
+   return *position == -1 ? PoppedEnd::Last : PoppedEnd::Unsupported;
+}
+
+bool callsSysExit(const ExpressionNode* expression) {
+   const auto* const call = dynamic_cast<const CallExpr*>(expression);
+   if (call == nullptr) {
+      return false;
+   }
+   if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(call->getExpression()); access != nullptr) {
+      const auto* const base = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+      return base != nullptr && field != nullptr && base->getName() == "sys" && field->getName() == "exit";
+   }
+   //'from sys import exit' binds the bare name, so what says this is the exit is
+   //the module the symbol came from rather than how it is spelled here
+   const auto* const named = dynamic_cast<const NameExpr*>(call->getExpression());
+   if (named == nullptr || named->getName() != "exit" || named->getSymbolTable() == nullptr) {
+      return false;
+   }
+   const Symbol* const symbol = named->getSymbolTable()->lookup(named->getName());
+   return symbol != nullptr && symbol->getImportedFrom() == "sys";
+}
+
+std::unique_ptr<ir::ExpressionNode> loweredDiscardedPop(const ExpressionNode* expression) {
+   const auto* const call = dynamic_cast<const CallExpr*>(expression);
+   const auto* const method = call == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(call->getExpression());
+   const auto* const name = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   if (name == nullptr
+       || runtimeListFunctionFor(heldByTheReceiver(method->getLeftExpression()->getType()), name->getName()).empty()) {
+      return nullptr;
+   }
+   //the element is left where it is and the list simply gets shorter, which is the
+   //whole of what the python asks for once nothing reads the answer - so no runtime
+   //header travels with it, at either end
+   if (poppedEnd(call->getArguments()) == PoppedEnd::First) {
+      std::unique_ptr<ir::ArgumentListNode> front = std::make_unique<ir::ArgumentListNode>();
+      front->append(std::make_unique<ir::CallExpr>(
+         "",
+         std::make_unique<ir::MemberAccessExpr>(loweredReceiver(*method->getLeftExpression()),
+                                                std::make_unique<ir::NameExpr>("begin", Type()), Type()),
+         std::make_unique<ir::ArgumentListNode>()));
+      std::unique_ptr<ir::ExpressionNode> erased = std::make_unique<ir::MemberAccessExpr>(
+         loweredReceiver(*method->getLeftExpression()), std::make_unique<ir::NameExpr>("erase", Type()), Type());
+      return std::make_unique<ir::CallExpr>("", std::move(erased), std::move(front));
+   }
+   std::unique_ptr<ir::ExpressionNode> shortened = std::make_unique<ir::MemberAccessExpr>(
+      loweredReceiver(*method->getLeftExpression()), std::make_unique<ir::NameExpr>("pop_back", Type()), Type());
+   return std::make_unique<ir::CallExpr>("", std::move(shortened), std::make_unique<ir::ArgumentListNode>());
+}
+
+/**
+ * @brief Whether fastidious has a c++ meaning for this method of this type.
+ *
+ * The answer lives beside the lowering that acts on it rather than in a list of its
+ * own, which is the drift this project has fixed twice before. A method it does not
+ * know is passed through verbatim and reaches the c++ compiler as a member that does
+ * not exist, so TypeInferenceVisitor asks this before letting one through.
+ */
+bool isLoweredMethod(const Type& receiver, const std::string& method) {
+   if (!containerMemberFor(receiver, method).empty() || !runtimeStringFunctionFor(receiver, method).empty()
+       || !runtimeListFunctionFor(receiver, method).empty()) {
+      return true;
+   }
+   if (receiver.is(BuiltinType::Dict)) {
+      return method == "keys" || method == "values" || method == "items";
+   }
+   //a file's methods are refused by name, with a message about the shape rather than
+   //about the member, so they are left to that rule
+   return receiver.is(BuiltinType::File) || receiver.isWritableFile();
+}
+
+std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
+   const std::string functionName = SymbolTable::generatedNameFor(myFunctionName);
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
+   if (method != nullptr) {
+      std::unique_ptr<ir::ExpressionNode> rewritten
+         = loweredMethodCall(*method, functionName, myArguments.get(), getType());
+      if (rewritten != nullptr) {
+         return rewritten;
+      }
+   }
+   const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
+   if (callee != nullptr) {
+      std::unique_ptr<ir::ExpressionNode> rewritten
+         = loweredBuiltinCall(*callee, myFunctionName, myArguments.get(), getType());
+      if (rewritten != nullptr) {
+         return rewritten;
+      }
+   }
+   std::unique_ptr<ir::CallExpr> lowered = std::make_unique<ir::CallExpr>(functionName, myExpression->cloneAsIr(),
+                                                                          loweredArguments(callee, myArguments.get()));
+   lowered->setResolvedType(getType());
+   return lowered;
+}
+
+namespace ir {
+   const ArgumentListNode* CallExpr::getArguments() const {
+      return myArguments.get();
+   }
+}
+
+const ArgumentListNode* CallExpr::getArguments() const {
+   return myArguments.get();
+}
+
+namespace ir {
+   const ExpressionNode* CallExpr::getExpression() const {
+      if (myExpression == nullptr) {
+         throw std::runtime_error("CallExpr:: precondition violated: myExpression is nullptr");
+      }
+      return myExpression.get();
+   }
+}
+
+const ExpressionNode* CallExpr::getExpression() const {
+   if (myExpression == nullptr) {
+      throw std::runtime_error("CallExpr:: precondition violated: myExpression is nullptr");
+   }
+   return myExpression.get();
+}
+
+namespace ir {
+   const std::string& CallExpr::getMethodName() const {
+      return myFunctionName;
+   }
+}
+
+const std::string& CallExpr::getMethodName() const {
+   return myFunctionName;
+}
+
+namespace ir {
+   std::set<std::string> CallExpr::getSourceIncludes() const {
+      std::set<std::string> set0 = myExpression->getSourceIncludes();
+      if (myArguments != nullptr) {
+         const std::set<std::string> set1 = myArguments->getSourceIncludes();
+         set0.insert(set1.begin(), set1.end());
+      }
+      if (dynamic_cast<const NameExpr*>(myExpression.get())
+          && dynamic_cast<const NameExpr*>(myExpression.get())->getName() == "random" && myFunctionName == "choice") {
+         set0.insert("\"fastidious/random.hpp\"");
+      }
+      return set0;
+   }
+}
+
+namespace ir {
+
+   Type CallExpr::getType() const {
+      return myResolvedType.is(BuiltinType::Unknown) ? myExpression->getType() : myResolvedType;
+   }
+
+   void CallExpr::setResolvedType(const Type& answered) {
+      myResolvedType = answered;
+   }
+
+}
+
+namespace {
+
+/** What a call to a builtin answers, or Unknown when the callee is not one. */
+   Type builtinCallType(const NameExpr& callee, const std::string& rawName, const ArgumentListNode* arguments) {
+      if (rawName.empty() && callee.getSymbolTable()->findClass(callee.getName()) != nullptr) {
+      //Dog("Rex", 3) is not a call to something called Dog, it is a Dog
+         return Type::instanceOf(callee.getName());
+      }
+      if (callee.getName() == "len" && rawName.empty()) {
+      //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all
+      //along; the python-facing side never did, so 'n = len(x)' was auto and a
+      //container built from it had an element type of auto, which is not a type
+         return BuiltinType::Int;
+      }
+      if (callee.getName() == "getenv" && rawName.empty() && importedFrom(callee, "os")) {
+      //os.getenv(name) is 'str | None' in python, and saying so is what makes the
+      //generated code safe: an unchecked optional is refused where a char* that may
+      //be null would have been streamed. With a fallback it always answers a str
+         return argumentCountOf(arguments) == 2 ? Type(BuiltinType::Str) : Type::optionalOf(BuiltinType::Str);
+      }
+      if (callee.getName() == "remove" && rawName.empty() && importedFrom(callee, "os")) {
+      //None, so a value taken from it is refused by the rule that covers any such call
+         return BuiltinType::None;
+      }
+      if (callee.getName() == "sorted" && rawName.empty()) {
+      //sorted() always returns a new list, whatever it was handed
+         return Type::listOf(elementTypeOfTheArgument(arguments));
+      }
+      if (callee.getName() == "set" && rawName.empty()) {
+      //and set() a set of the same elements, the empty call included - which has no
+      //argument to ask, so it answers a set of nothing in particular and the
+      //declaration beside it supplies what it holds
+         return Type::setOf(elementTypeOfTheArgument(arguments));
+      }
+      return BuiltinType::Unknown;
+   }
+
+   /** What a call through a member access answers, or Unknown when nothing says. */
+   Type methodCallType(const MemberAccessExpr& method, const ArgumentListNode* arguments) {
+      //random.choice answers one element of what it was handed, exactly as sorted()
+      //answers a list of what it was handed
+      if (isRandomChoice(method)) {
+         return elementTypeOfTheArgument(arguments);
+      }
+      //os.remove() answers None, exactly as the imported spelling does
+      if (isModuleFunction(method, "os", "remove")) {
+         return BuiltinType::None;
+      }
+   //d.keys() and d.values() are lists of the dict's key and value type. Saying so is
+   //what lets everything else compose: 'x in d.keys()' picks std::ranges::contains,
+   //printing routes through fastidious::to_string, and sorted() knows what it holds
+      {
+         const Type receiver = method.getLeftExpression()->getType();
+         const auto* const memberName = dynamic_cast<const NameExpr*>(method.getRightExpression());
+         if (receiver.is(BuiltinType::Dict) && memberName != nullptr && receiver.getParameters().size() == 2) {
+            if (memberName->getName() == "keys") {
+               return Type::listOf(receiver.getParameters().front());
+            }
+            if (memberName->getName() == "values") {
+               return Type::listOf(receiver.getParameters().back());
+            }
+         }
+         if (memberName != nullptr) {
+            const Type answered = memberResultTypeFor(receiver, memberName->getName());
+            if (!answered.is(BuiltinType::Unknown)) {
+               return answered;
+            }
+         }
+      }
+      return BuiltinType::Unknown;
+   }
+
+}
+
+Type CallExpr::getType() const {
+   const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
+   if (callee != nullptr) {
+      const Type answered = builtinCallType(*callee, myFunctionName, myArguments.get());
+      if (!answered.is(BuiltinType::Unknown)) {
+         return answered;
+      }
+   }
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
+   if (method != nullptr) {
+      const Type answered = methodCallType(*method, myArguments.get());
+      if (!answered.is(BuiltinType::Unknown)) {
+         return answered;
+      }
+   }
+   return myExpression->getType();
+}
+
+namespace ir {
+   bool CallExpr::ownsACopy() const {
+      return myOwnsACopy;
+   }
+
+   void CallExpr::setOwnsACopy() {
+      myOwnsACopy = true;
+   }
+
+   bool CallExpr::isUsingCommandLineArguments() const {
+      //an author cannot call sys.argv, but LOWERING invents calls over it: a str
+      //compared against '' becomes '<the str>.empty()', whose callee is the argv
+      //access itself. So the callee carries the question as surely as an argument does
+      return (myExpression != nullptr && myExpression->isUsingCommandLineArguments())
+          || (myArguments != nullptr && myArguments->isUsingCommandLineArguments());
+   }
+}

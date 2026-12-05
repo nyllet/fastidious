@@ -1,0 +1,1 @@
+tests/negative/naming/module_level_name_in_lower_case.py:38.1-4 [ERROR] 'user' is a compile time constant, so it is spelled 'USER'

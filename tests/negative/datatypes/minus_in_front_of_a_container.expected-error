@@ -1,0 +1,3 @@
+tests/negative/datatypes/minus_in_front_of_a_container.py:27.11 [ERROR] a minus sign asks for a number, and a 'str' is not one
+tests/negative/datatypes/minus_in_front_of_a_container.py:28.11 [ERROR] a minus sign asks for a number, and a 'list' is not one
+tests/negative/datatypes/minus_in_front_of_a_container.py:29.11 [ERROR] a minus sign asks for a number, and a 'dict' is not one

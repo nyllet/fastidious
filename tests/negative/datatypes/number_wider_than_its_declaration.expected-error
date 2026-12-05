@@ -1,0 +1,2 @@
+tests/negative/datatypes/number_wider_than_its_declaration.py:41.5-10 [ERROR] this number needs more room than the 'int' the function is declared to return. A return type cannot be given a c++ width, so answer a number an 'int' holds
+tests/negative/datatypes/number_wider_than_its_declaration.py:46.5-11 [ERROR] this number needs more room than an 'int' has. Write '# fastidious_type: long long' after it, which is how a wider c++ type is asked for

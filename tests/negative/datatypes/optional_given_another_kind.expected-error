@@ -1,0 +1,1 @@
+tests/negative/datatypes/optional_given_another_kind.py:23.5-10 [ERROR] incompatible types in assignment: 'str | None' cannot be assigned to an 'int | None'

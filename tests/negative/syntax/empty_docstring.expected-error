@@ -1,0 +1,4 @@
+tests/negative/syntax/empty_docstring.py:18.5-13 [ERROR] empty docstring found. please add a descriptive comment
+tests/negative/syntax/empty_docstring.py:17.1-3 [ERROR] Syntax error. Missing docstring for 'undocumented_function'.
+tests/negative/syntax/empty_docstring.py:22.5-10 [ERROR] empty docstring found. please add a descriptive comment
+tests/negative/syntax/empty_docstring.py:21.1-3 [ERROR] Syntax error. Missing docstring for 'main'.

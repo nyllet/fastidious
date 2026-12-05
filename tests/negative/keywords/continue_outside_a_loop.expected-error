@@ -1,0 +1,1 @@
+tests/negative/keywords/continue_outside_a_loop.py:11.5-12 [ERROR] continue can only be written inside a for or a while loop

@@ -1,0 +1,44 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(repeated_text_in_a_constant LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(repeated_text_in_a_constant ${SOURCES})
+
+==== src/repeated_text_in_a_constant.cpp
+#include "fastidious/format.hpp"
+#include "fastidious/str.hpp"
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief Module constants whose repetition is folded, and ones whose is not. ... */
+inline constexpr std::string_view LINE = "-----";
+inline constexpr std::string_view REVERSED = "ababab";
+inline const std::string WIDE = fastidious::repeat(std::string("="), 121);
+inline const auto ROW = fastidious::repeat(std::vector<int>{0}, 3);
+inline constexpr std::string_view JOINED = "abcd";
+/** @brief Print the constants. ... */
+int main() {
+std::cout << LINE << '\n';
+std::cout << REVERSED << '\n';
+std::cout << static_cast<int>(std::ssize(REVERSED)) << '\n';
+std::cout << WIDE << '\n';
+std::cout << fastidious::to_string(ROW) << '\n';
+std::cout << JOINED << '\n';
+
+}

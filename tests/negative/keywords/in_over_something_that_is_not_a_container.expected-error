@@ -1,0 +1,2 @@
+tests/negative/keywords/in_over_something_that_is_not_a_container.py:33.12-24 [ERROR] 'in' asks whether a container holds something, and fastidious understands it for a dict, a set, a list and a str. This is a 'file', which is none of those
+tests/negative/keywords/in_over_something_that_is_not_a_container.py:35.8-23 [ERROR] 'in' asks whether a container holds something, and fastidious understands it for a dict, a set, a list and a str. This is a 'None', which is none of those

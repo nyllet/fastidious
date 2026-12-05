@@ -1,0 +1,4 @@
+tests/negative/datatypes/membership_of_what_a_container_cannot_hold.py:20.11-29 [ERROR] this list holds an 'int', so it can never hold a 'str' - asking whether it does asks nothing
+tests/negative/datatypes/membership_of_what_a_container_cannot_hold.py:23.11-20 [ERROR] this list holds a 'str', so it can never hold an 'int' - asking whether it does asks nothing
+tests/negative/datatypes/membership_of_what_a_container_cannot_hold.py:26.11-19 [ERROR] this dict holds a 'str', so it can never hold an 'int' - asking whether it does asks nothing
+tests/negative/datatypes/membership_of_what_a_container_cannot_hold.py:29.11-23 [ERROR] 'in' over a str asks whether it holds a substring, so it requires a 'str' on the left, and this is an 'int'

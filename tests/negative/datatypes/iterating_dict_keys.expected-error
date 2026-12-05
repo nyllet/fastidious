@@ -1,0 +1,2 @@
+tests/negative/datatypes/iterating_dict_keys.py:25.5-7 [ERROR] walk the dict itself: 'for name in d' rather than 'for name in d.keys()'. They walk the same keys in the same order, and the first does not build a list to do it
+tests/negative/datatypes/iterating_dict_keys.py:27.8-34 [ERROR] ask the dict itself: 'key not in d' rather than 'key not in d.keys()'. They mean the same, and the first does not build the list of keys to walk it

@@ -1,0 +1,3 @@
+tests/negative/encoding/unknown_escape_sequence.py:40.11-16 [ERROR] unknown escape sequence '\?': write '\\?' to mean a backslash
+tests/negative/encoding/unknown_escape_sequence.py:41.13-16 [ERROR] unknown escape sequence '\e': write '\\e' to mean a backslash
+tests/negative/encoding/unknown_escape_sequence.py:42.13-14 [ERROR] unknown escape sequence '\{': write '\\{' to mean a backslash

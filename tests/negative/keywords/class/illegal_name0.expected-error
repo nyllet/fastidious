@@ -1,0 +1,1 @@
+tests/negative/keywords/class/illegal_name0.py:16.1-18.0 [ERROR] class name 'Hello_World' does not conform to PascalCase naming style

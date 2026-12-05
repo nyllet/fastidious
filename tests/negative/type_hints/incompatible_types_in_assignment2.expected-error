@@ -1,0 +1,1 @@
+tests/negative/type_hints/incompatible_types_in_assignment2.py:6.5 [ERROR] incompatible types in assignment: 'int' cannot be assigned to 'y', which is a 'str'

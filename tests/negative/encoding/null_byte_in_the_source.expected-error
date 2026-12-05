@@ -1,0 +1,1 @@
+tests/negative/encoding/null_byte_in_the_source.py:18.13 [ERROR] this file holds a null byte

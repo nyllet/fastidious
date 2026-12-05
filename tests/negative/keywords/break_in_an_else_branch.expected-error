@@ -1,0 +1,1 @@
+tests/negative/keywords/break_in_an_else_branch.py:12.9-13 [ERROR] break can only be written inside a for or a while loop

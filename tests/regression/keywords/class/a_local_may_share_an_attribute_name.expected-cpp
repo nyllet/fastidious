@@ -1,0 +1,89 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(a_local_may_share_an_attribute_name LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(a_local_may_share_an_attribute_name ${SOURCES})
+
+==== include/Dog.hpp
+#pragma once
+
+#include <string>
+#include <string_view>
+
+/** @brief A dog that shares a species ... */
+class Dog {
+public:
+static constexpr std::string_view species = "canine";
+static constexpr int legs = 4;
+/** @brief Remember the name ... */
+explicit Dog(const std::string& name_);
+
+/** @brief Bind a local the class also has a name for ... */
+void as_a_local() const;
+
+/** @brief Take a parameter the class also has a name for ... */
+void as_a_parameter(int legs_) const;
+
+/** @brief What the class holds is still reached, the python way ... */
+void through_self() const;
+
+std::string name;
+};
+
+==== src/a_local_may_share_an_attribute_name.cpp
+#include "Dog.hpp"
+#include <iostream>
+#include <string_view>
+/** @brief A local or a parameter whose name the class also uses ... */
+/** @brief Show that a local, a parameter and the attribute are three different things ... */
+int main() {
+Dog dog("Rex");
+dog.as_a_local();
+dog.as_a_parameter(3);
+dog.through_self();
+std::cout << Dog::species << '\n';
+
+}
+
+==== src/classes/Dog.cpp
+#include "Dog.hpp"
+#include <iostream>
+#include <string>
+#include <string_view>
+
+Dog::Dog(const std::string& name_) {
+this->name = name_;
+
+}
+
+void Dog::as_a_local() const {
+constexpr std::string_view species_ = "wolf";
+std::cout << this->name << " is a " << species_ << '\n';
+
+}
+
+void Dog::as_a_parameter(int legs_) const {
+std::cout << this->name << '\n';
+std::cout << legs_ << '\n';
+
+}
+
+void Dog::through_self() const {
+std::cout << this->species << '\n';
+std::cout << this->legs << '\n';
+
+}

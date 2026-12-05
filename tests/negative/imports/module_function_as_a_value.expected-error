@@ -1,0 +1,1 @@
+tests/negative/imports/module_function_as_a_value.py:24.11-13 [ERROR] 'sys.exit' is a function, so it can only be written in front of its arguments, as in 'sys.exit(...)'

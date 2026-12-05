@@ -1,0 +1,119 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+#include "builtin_types.hpp"
+#include "symbol.hpp"
+
+class SymbolTable {
+public:
+   explicit SymbolTable(std::string name, SymbolTable* parent = nullptr)
+      : isClass(false), parent_(parent), children_(std::vector<std::unique_ptr<SymbolTable>>()),
+        table_name_(std::move(name)), symbols_(std::unordered_map<std::string, std::unique_ptr<Symbol>>()) {};
+   void addChild(std::unique_ptr<SymbolTable>);
+   SymbolTable* getClosestClass();
+   [[nodiscard]] const SymbolTable* getClosestClass() const;
+   SymbolTable* getParent() const;
+   const std::string& getName() const;
+   static bool has_errors();
+ /**
+    * @brief Forgets every error reported so far.
+    *
+    * fastidious never needs it: it transpiles one program and exits. A caller that
+    * runs the front end many times in one process does
+    */
+   static void clear_errors();
+   /**
+    * @brief Whether the class of this name ends with a destructor.
+    *
+    * python's own __del__, or a context manager's __exit__: either becomes the one
+    * destructor c++ has. Such a class is moved rather than copied, which decides how a
+    * container holding one has to be built and what may be done with one afterwards.
+    */
+   [[nodiscard]] bool classEndsWithADestructor(const std::string& name) const;
+   [[nodiscard]] const SymbolTable* findClass(const std::string& name) const;
+   /** Whether the class of this name declares a method of that name. */
+   [[nodiscard]] bool classDeclares(const std::string& name, const std::string& method) const;
+
+   /** The class that ends inside this type, or empty. @see classEndsWithADestructor */
+   [[nodiscard]] std::string classThatEndsIn(const Type& type) const;
+   Symbol* insert(const yy::location& loc, const std::string& name);
+   [[nodiscard]] Symbol* lookup(const std::string& name) const;
+   [[nodiscard]] Symbol* lookupInThisScope(const std::string& name) const;
+
+   /**
+    * @brief A name no scope in this module declares, starting from the one wanted.
+    *
+    * Codegen invents a name of its own for the arguments vector, and the program may
+    * already have one spelled the same - as a local of main, as a name a block inside
+    * it binds, or at module level, where a shadowing declaration is an error in a
+    * project built with -Wshadow. An underscore is appended until nothing answers,
+    * which is how a class attribute makes room for a method's local.
+    */
+   [[nodiscard]] std::string nameNoScopeDeclares(std::string wanted) const;
+   /**
+    * @brief Whether a member of this scope is written under this name in the c++.
+    *
+    * The question is about the GENERATED name rather than the python one: a private
+    * '__pin' is written 'pin', which is what a parameter called 'pin' would shadow.
+    */
+   [[nodiscard]] bool declaresGeneratedName(std::string_view generated) const;
+
+   [[nodiscard]] Symbol* lookup_or_insert(const yy::location&, std::string name);
+
+   static std::string generatedNameFor(std::string_view name);
+   /**
+    * @brief The name to generate for something a function scope declares.
+    *
+    * c++ puts a class's members in scope inside a member function where python does
+    * not, so a parameter named after the attribute it sets would shadow it although
+    * the python keeps the two apart. The member keeps the python name, 'self.x' having
+    * to reach it, so it is the local that gives way.
+    */
+   static std::string generatedNameFor(std::string_view name, const SymbolTable* scope);
+   static bool isPrivateName(std::string_view name);
+   /**
+    * @brief What is wrong with this class name, empty when nothing is.
+    *
+    * It answers the complaint rather than printing one, so that the caller reports it
+    * with a location the way every other diagnostic is reported.
+    */
+   static std::string classNameProblem(std::string_view name);
+   void setClass(bool);
+   /** Whether this scope is a class body, which the lexer marks when it opens one. */
+   bool isClassScope() const;
+   void setName(std::string);
+
+private:
+   [[nodiscard]] const SymbolTable* findClassBelow(const std::string& name) const;
+   static bool has_errors_;
+   /** Whether this scope, or any scope inside it, declares the name. */
+   [[nodiscard]] bool declaresAtOrBelow(const std::string& name) const;
+
+   bool isClass;
+   SymbolTable* parent_ {};
+   std::vector<std::unique_ptr<SymbolTable>> children_;
+   std::string table_name_;
+   std::unordered_map<std::string, std::unique_ptr<Symbol> > symbols_;
+};

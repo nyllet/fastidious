@@ -1,0 +1,976 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+%require "3.8.2"
+
+%skeleton "lalr1.cc"
+%language "c++"
+
+%define api.namespace {yy}
+%define api.parser.class {parser}
+
+%define api.value.type variant
+%define api.value.automove
+%define api.token.constructor
+
+%define parse.error verbose
+
+%locations
+
+%code requires
+{
+    #include <memory> // for unique_ptr
+    #include <string>
+    #include <variant>
+    #include "builtin_types.hpp"
+    #include "dict_entry.hpp"
+    #include "ast/argument_list_node.hpp"
+    #include "ast/assign_statement_node.hpp"
+    #include "ast/binary_expr.hpp"
+    #include "ast/bool_expr.hpp"
+    #include "ast/call_expr.hpp"
+    #include "ast/break_statement.hpp"
+    #include "ast/class_def.hpp"
+    #include "ast/continue_statement.hpp"
+    #include "ast/comment_node.hpp"
+    #include "ast/del_statement.hpp"
+    #include "ast/dict_expr.hpp"
+    #include "ast/expression_list.hpp"
+    #include "ast/expression_node.hpp"
+    #include "ast/expression_statement.hpp"
+    #include "ast/fast_module_node.hpp"
+    #include "ast/for_statement_node.hpp"
+    #include "ast/fstring_middle_list.hpp"
+    #include "ast/fstring_middle_node.hpp"
+    #include "ast/function_def_node.hpp"
+    #include "ast/if_statement.hpp"
+    #include "ast/import_statement.hpp"
+    #include "ast/joined_string_expr.hpp"
+    #include "ast/keyword_argument.hpp"
+    #include "ast/list_expr.hpp"
+    #include "ast/member_access_expr.hpp"
+    #include "ast/name_expr.hpp"
+    #include "ast/none_expr.hpp"
+    #include "ast/number_expr.hpp"
+    #include "ast/parameter_list.hpp"
+    #include "ast/parameter_node.hpp"
+    #include "ast/pass_statement.hpp"
+    #include "ast/positional_argument.hpp"
+    #include "ast/return_statement.hpp"
+    #include "ast/set_expr.hpp"
+    #include "ast/statement_list.hpp"
+    #include "ast/statement_node.hpp"
+    #include "ast/string_expr.hpp"
+    #include "ast/tuple_expr.hpp"
+    #include "ast/unary_expr.hpp"
+    #include "ast/while_statement.hpp"
+    #include "ast/with_statement.hpp"
+    #include "symbol_table.hpp"
+   class Driver;
+   using DictEntryList = std::vector<std::unique_ptr<DictEntry>>;
+   using FunctionDefList = std::vector<std::unique_ptr<FunctionDefNode>>;
+}
+
+%lex-param { Driver& driver }
+%parse-param { Driver& driver }
+
+%code provides
+{
+   yy::parser::symbol_type yylex(Driver& driver);
+}
+
+%code
+{
+   #include "builtins.hpp" //to tell a stdlib module from one of our own
+   #include "diagnostic_colour.hpp" //a parse error is coloured only on a terminal
+
+   namespace {
+      /**
+       * @brief Refuses a keyword written hard against what stands beside it.
+       *
+       * A keyword is a word, so '"alpha"in words' runs two of them into one and has to be
+       * read apart before it can be read at all. Two locations that meet are what say so:
+       * nothing at all was written between them.
+       */
+      bool meets(const yy::position& end, const yy::position& begin) {
+         //both come from the one parse of the one file, so where they are is the whole question
+         return end.line == begin.line && end.column == begin.column;
+      }
+
+      void requireSpaceAround(yy::parser& parser, const yy::location& left, const yy::location& keyword,
+                              const std::string& spelling, const yy::location& right) {
+         if (meets(left.end, keyword.begin) || meets(keyword.end, right.begin)) {
+            parser.error(keyword, "missing whitespace around '" + spelling + "'");
+         }
+      }
+   }
+}
+
+%token <std::string> COMMENT
+%token <std::string> DOCSTRING
+%token <std::string> FSTRING_MIDDLE
+%token <SymbolTable*> INDENT
+%token <std::string> NAME
+%token <std::variant<double, int, long long>> NUMBER
+%token <std::string> STRING
+
+%token AS AT
+%token BREAK
+%token CLASS COLON COMMA CONTINUE
+%token DEL
+%token DEDENT DEF DOT DOUBLESTAR
+%token ELIF ELSE EQEQUAL EQUAL
+%token FALSE FOR FROM FSTRING_START FSTRING_END
+%token IF IMPORT IN IS
+%token LBRACE LSQB LPAR
+%token MINEQUAL MINUS
+%token NEWLINE NL NONE NOT NOTEQUAL
+%token OR
+%token PASS PLUS PLUSEQUAL
+%token RARROW RBRACE RSQB RETURN RPAR
+%token SLASH STAR
+%token TRUE
+%token VBAR
+%token WHILE WITH
+
+%type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
+%type <std::unique_ptr<AssignStatementNode>> assign_statement
+%type <Type> type_hint optional_type_hint
+%type <std::vector<Type>> type_hint_list
+%type <std::unique_ptr<ClassDef>> class_def
+%type <std::unique_ptr<DictEntry>> dict_entry
+%type <std::unique_ptr<DictEntryList>> dict_entry_list optional_dict_entry_list
+%type <std::unique_ptr<DictExpr>> dict_literal
+%type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
+%type <std::unique_ptr<ExpressionNode>> argument expression not_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression
+%type <std::unique_ptr<FastModuleNode>> fast_module
+%type <std::unique_ptr<ExpressionNode>> fstring_expression
+%type <std::unique_ptr<FstringMiddleNode>> fstring_middle
+%type <std::unique_ptr<FstringMiddleList>> fstring_middles
+%type <ClassBody> class_body
+%type <std::unique_ptr<FunctionDefNode>> function_def
+%type <std::unique_ptr<ImportStatement>> import_statement
+%type <std::unique_ptr<JoinedStringExpr>> joined_string
+%type <std::unique_ptr<ListExpr>> list_literal
+%type <std::unique_ptr<ParameterNode>> parameter
+%type <std::unique_ptr<ParameterList>> parameter_list optional_parameter_list
+%type <std::unique_ptr<SetExpr>> set_literal
+%type <std::unique_ptr<StatementNode>> statement
+%type <std::unique_ptr<StatementNode>> for_statement if_statement with_statement program_statement while_statement
+%type <std::unique_ptr<IfStatement>> elif_clause
+%type <std::string> optional_leading_comments
+%type <std::unique_ptr<StatementList>> statements optional_program_statements
+%type <std::string> optional_docstring end_of_line
+%type <std::unique_ptr<TupleExpr>> tuple_literal
+
+
+%start rootProduction
+%%
+
+rootProduction:
+    fast_module {
+   driver.set_program_ast(std::move($1));
+    }
+;
+
+fast_module:
+   optional_leading_comments DOCSTRING NEWLINE optional_program_statements {
+      $$ = std::make_unique<FastModuleNode>(@2, std::move($1), std::move($2), std::move($4));
+   }
+;
+
+/**
+ * Whatever stands above the module docstring. Almost every real source file opens
+ * with a licence or copyright header, so this is the common case rather than an
+ * exotic one - and the comments are carried into the generated c++, where such a
+ * header belongs just as much.
+ */
+optional_leading_comments:
+     %empty {
+        $$ = std::string();
+     }
+   | optional_leading_comments COMMENT NEWLINE {
+        $$ = std::move($1);
+        if (!$$.empty()) {
+           $$ += '\n';
+        }
+        $$ += $2;
+     }
+   | optional_leading_comments NL {
+        $$ = std::move($1);
+     }
+;
+
+fstring_middle:
+     FSTRING_MIDDLE {
+        $$ = std::make_unique<FstringMiddleNode>(@1, std::move($1));
+     }
+    | LBRACE fstring_expression RBRACE {
+        $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2));
+     }
+    | LBRACE fstring_expression COLON FSTRING_MIDDLE RBRACE {
+        //a format spec, as in f"{e:.9f}". c++'s std::format spec was modelled on
+        //python's, so the text after the colon carries over unchanged
+        $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2), std::move($4));
+     }
+;
+
+/**
+ * What may appear between the braces of an f-string. Deliberately narrow: a name
+ * or an attribute of one, not an arbitrary expression.
+ */
+fstring_expression:
+     NAME {
+        $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
+     }
+    | fstring_expression DOT primary_expression {
+        $$ = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move($3));
+     }
+    | fstring_expression LPAR optional_argument_list RPAR {
+        $$ = std::make_unique<CallExpr>(@1, std::move($1), std::move($3));
+     }
+;
+
+fstring_middles:
+    fstring_middle {
+       $$ = std::make_unique<FstringMiddleList>(@1, std::move($1));
+    }
+    | fstring_middles fstring_middle {
+       $$ = std::move($1);
+       $$->append(std::move($2));
+    }
+;
+
+joined_string:
+  FSTRING_START fstring_middles FSTRING_END {
+     $$ = std::make_unique<JoinedStringExpr>(@1, std::move($2));
+  }
+;
+
+
+optional_program_statements:
+      %empty {
+         $$ = std::make_unique<StatementList>();
+     }
+     | optional_program_statements NL {
+         $$ = std::move($1);
+    } | optional_program_statements program_statement {
+         $$ = std::move($1);
+         $$->append(std::move($2));
+    }
+;
+
+program_statement:
+     import_statement {
+        $$ = std::move($1);
+     }
+   | class_def {
+      $$ = std::move($1);
+    }
+    | function_def {
+       $$ = std::move($1);
+    }
+    | assign_statement end_of_line{
+       $$ = std::move($1);
+    }
+    | COMMENT NEWLINE {
+       $$ = std::make_unique<CommentNode>(@1, std::move($1));
+    }
+    | if_statement {
+       //only the main guard belongs here, and SemanticValidator is what says so: at
+       //this point the condition has been built but not read
+        $$ = std::move($1);
+    }
+    | postfix_expression end_of_line {
+       //a module holds declarations, and a statement that runs belongs in a function.
+       //The grammar takes it only so the message can say that - without this rule the
+       //parser has read a whole call and is waiting for '=', and reports a missing one
+       error(@1, "a module holds declarations, so this statement has to be inside a function - put it in main()");
+       $$ = std::make_unique<ExpressionStatement>(@1, std::move($1));
+       $$->add_comment(std::move($2));
+    }
+;
+
+
+import_statement:
+   IMPORT NAME NEWLINE {
+      const std::string module($2);
+      if (!python::builtins::is_builtin_module(module)) {
+         driver.getCurrentSymbolTable()->insert(@2, module);
+      }
+      $$ = std::make_unique<ImportStatement>(@1, module);
+   }
+   | FROM NAME IMPORT NAME NEWLINE {
+      const std::string module($2);
+      const std::string imported($4);
+      //the imported NAME is declared whatever it came from - 'from os import getenv'
+      //brings getenv into scope exactly as 'from my_module import greet' does. The
+      //module check above is about the module's own name, not about what it exports
+      Symbol* const brought_in = driver.getCurrentSymbolTable()->insert(@4, imported);
+      //and it remembers which module, so that a lowering can recognise os.remove by
+      //where it came from rather than by its spelling
+      if (brought_in != nullptr) {
+         brought_in->setImportedFrom(module);
+      }
+      $$ = std::make_unique<ImportStatement>(@1, module, imported);
+   }
+;
+
+expression:
+     not_expression {
+        $$ = std::move($1);
+     }
+;
+
+/**
+ * python's 'not' binds LOOSER than every comparison: 'not a == b' means
+ * 'not (a == b)'. Sitting it with the unary minus, one level above a primary, would
+ * make it bind tighter: 'not a == b' would generate '!a == b', which c++ reads as
+ * '(!a) == b' - code that compiles and answers a different question.
+ *
+ * Having it here is also what lets 'a is not b' be one operator in the grammar: the
+ * operand of 'is' cannot begin with 'not', so there is nothing to confuse it with.
+ */
+not_expression:
+     equality_expression {
+        $$ = std::move($1);
+     }
+   | NOT not_expression {
+        $$ = std::make_unique<UnaryExpr>(@1, UnaryOperation::Not, std::move($2));
+     }
+;
+
+equality_expression:
+      additive_expression {
+         $$ = std::move($1);
+      }
+    | equality_expression EQEQUAL additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::EqEqual, std::move($3));
+      }
+    | equality_expression NOTEQUAL additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotEqual, std::move($3));
+      }
+    | equality_expression IS NOT additive_expression {
+         //one operator in python, exactly as 'not in' is, rather than a negated 'is'
+         requireSpaceAround(*this, @1, yy::location(@2.begin, @3.end), "is not", @4);
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::IsNot, std::move($4));
+     }
+    | equality_expression IS additive_expression {
+         requireSpaceAround(*this, @1, @2, "is", @3);
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Is, std::move($3));
+      }
+    | equality_expression IN additive_expression {
+         requireSpaceAround(*this, @1, @2, "in", @3);
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::In, std::move($3));
+      }
+    | equality_expression NOT IN additive_expression {
+         //'not in' is one operator in python, not a negated 'in'
+         requireSpaceAround(*this, @1, yy::location(@2.begin, @3.end), "not in", @4);
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotIn, std::move($4));
+      }
+;
+
+multiplicative_expression:
+    unary_expression {
+       $$ = std::move($1);
+    }
+    | multiplicative_expression STAR unary_expression {
+       $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Star, std::move($3));
+    }
+;
+
+postfix_expression:
+      primary_expression {
+         $$ = std::move($1);
+      }
+    | postfix_expression LPAR optional_argument_list RPAR {
+         $$ = std::make_unique<CallExpr>(@1, std::move($1), std::move($3));
+      }
+    | postfix_expression DOT primary_expression {
+         $$ = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move($3));
+     }
+;
+
+additive_expression:
+      multiplicative_expression {
+         $$ = std::move($1);
+      }
+     | additive_expression PLUS multiplicative_expression  {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Plus, std::move($3));
+      }
+     | additive_expression MINUS multiplicative_expression  {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Minus, std::move($3));
+      }
+;
+
+expression_list:
+      expression {
+         $$ = std::make_unique<ExpressionList>();
+         $$->append(std::move($1));
+      }
+    | expression_list COMMA expression {
+          $$ = std::move($1);
+          $$->append(std::move($3));
+      }
+;
+
+optional_expression_list:
+      %empty {
+         $$ = std::make_unique<ExpressionList>();
+      }
+    | expression_list {
+          $$ = std::move($1);
+      }
+;
+
+primary_expression:
+      NAME {
+         $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
+     }
+    | STRING {
+         $$ = std::make_unique<StringExpr>(@1, std::move($1));
+     }
+    | NUMBER {
+         $$ = std::make_unique<NumberExpr>(@1, $1);
+     }
+    | joined_string {
+         $$ = std::move($1);
+     }
+    | LPAR expression RPAR {
+         $$ = std::move($2);
+     }
+    | NONE {
+         $$ = std::make_unique<NoneExpr>(@1);
+      }
+    | TRUE {
+         $$ = std::make_unique<BoolExpr>(@1, true);
+      }
+    | FALSE {
+         $$ = std::make_unique<BoolExpr>(@1, false);
+     }
+    | list_literal {
+         $$ = std::move($1);
+    }
+    | NAME LSQB slice RSQB {
+         //slicing is not implemented. The rules are kept so the diagnostic names the
+         //construct rather than saying "unexpected COLON", and this must hand back a
+         //real node: a null expression would travel on and segfault the moment
+         //SemanticValidator asked it for its type
+         error(@$, "slicing is not supported yet");
+         $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
+    }
+    | NAME LSQB expression RSQB {
+         $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1), std::move($3));
+    }
+    | tuple_literal {
+         $$ = std::move($1);
+      }
+    | dict_literal {
+         $$ = std::move($1);
+      }
+    | set_literal {
+         $$ = std::move($1);
+     }
+;
+
+unary_expression:
+    postfix_expression {
+       $$ = std::move($1);
+    }
+    | MINUS unary_expression {
+       $$ = std::make_unique<UnaryExpr>(@1, UnaryOperation::Minus, std::move($2));
+    }
+    | PLUS unary_expression {
+       //'+a' is 'a': the identity for every number, and fastidious has no __pos__ for
+       //a class to mean anything else by it. So the operand is handed back as it is
+       //and no UnaryExpr is built - see the note on UnaryOperation
+       $$ = std::move($2);
+    }
+;
+
+/**
+ * Every shape python's slice notation takes. It carries no value: the one place it is
+ * used reports that slicing is unsupported, and all four shapes deserve that message
+ * rather than one of them getting it and the other three an unexpected COLON.
+ */
+slice:
+     expression COLON
+   | expression COLON expression
+   | COLON expression
+   | COLON
+;
+
+list_literal:
+    LSQB RSQB {
+       $$ = std::make_unique<ListExpr>(@$);
+    }
+    | LSQB expression_list RSQB {
+       $$ = std::make_unique<ListExpr>(@$, std::move($2));
+      }
+;
+
+tuple_literal:
+      LPAR RPAR {
+         $$ = std::make_unique<TupleExpr>(@$);
+      }
+    | LPAR expression COMMA optional_expression_list RPAR {
+         std::unique_ptr<ExpressionList> elems = std::make_unique<ExpressionList>();
+         elems->append(std::move($2));
+
+         for (auto &e : *$4) {
+            elems->append(std::move(e));
+         }
+//         std::transform($4->begin(), $4->end(), std::back_inserter(*elems), [](auto& e) { return std::move(e); });
+
+          $$ = std::make_unique<TupleExpr>(@$, std::move(elems));
+      }
+;
+
+
+
+dict_entry:
+    expression COLON expression {
+       $$ = std::make_unique<DictEntry>(std::move($1), std::move($3));
+    }
+;
+
+dict_entry_list:
+      dict_entry {
+         $$ = std::make_unique<DictEntryList>();
+          $$->push_back(std::move($1));
+      }
+    | dict_entry_list COMMA dict_entry {
+          $$ = std::move($1);
+          $$->push_back(std::move($3));
+      }
+;
+
+optional_dict_entry_list:
+      %empty {
+         $$ = std::make_unique<DictEntryList>();
+      }
+    | dict_entry_list {
+          $$ = std::move($1);
+      }
+;
+
+dict_literal:
+    LBRACE optional_dict_entry_list RBRACE {
+       $$ = std::make_unique<DictExpr>(@$, std::move($2));
+    }
+;
+
+set_literal:
+    LBRACE expression_list RBRACE {
+       $$ = std::make_unique<SetExpr>(@$, std::move($2));
+    }
+;
+
+
+statements:
+     statement {
+        $$ = std::make_unique<StatementList>(@1, std::move($1));
+     }
+    | statements statement {
+        $$ = std::move($1);
+        $$->append(std::move($2));
+     }
+;
+
+end_of_line:
+   NEWLINE {
+      $$ = std::string("");
+   }
+   | COMMENT NEWLINE {
+      $$ = std::move($1);
+   }
+;
+
+statement:
+     NL {
+        $$ = nullptr;
+     }
+     | assign_statement end_of_line {
+        $$ = std::move($1);
+        $$->add_comment(std::move($2));
+     }
+    | function_def {
+        $$ = std::move($1);
+     }
+     | postfix_expression end_of_line {
+        $$ = std::make_unique<ExpressionStatement>(@1, std::move($1));
+        $$->add_comment(std::move($2));
+     }
+     | COMMENT NEWLINE {
+        $$ = std::make_unique<CommentNode>(@1, std::move($1));
+     }
+     | for_statement {
+        $$ = std::move($1);
+     }
+     | if_statement {
+        $$ = std::move($1);
+     }
+     | BREAK end_of_line {
+        $$ = std::make_unique<BreakStatement>(@1);
+        $$->add_comment(std::move($2));
+     }
+     | CONTINUE end_of_line {
+        $$ = std::make_unique<ContinueStatement>(@1);
+        $$->add_comment(std::move($2));
+     }
+     | DEL postfix_expression end_of_line {
+        $$ = std::make_unique<DelStatement>(@1, std::move($2));
+        $$->add_comment(std::move($3));
+     }
+     | PASS end_of_line {
+        $$ = std::make_unique<PassStatement>(@1);
+        $$->add_comment(std::move($2));
+     }
+     | RETURN end_of_line {
+        //a function declared '-> None' returns this way and no other: 'return None'
+        //is refused, so the node carries no expression at all
+        $$ = std::make_unique<ReturnStatement>(@1, nullptr);
+        $$->add_comment(std::move($2));
+     }
+     | RETURN expression end_of_line {
+        $$ = std::make_unique<ReturnStatement>(@1, std::move($2));
+        $$->add_comment(std::move($3));
+     }
+     | while_statement {
+        $$ = std::move($1);
+     }
+     | with_statement {
+        $$ = std::move($1);
+     }
+;
+
+function_def:
+   DEF NAME LPAR optional_parameter_list RPAR optional_type_hint COLON end_of_line INDENT optional_docstring statements DEDENT {
+      std::string func_name(std::move($2));
+      driver.getCurrentSymbolTable()->insert(@1, func_name);
+      $$ = std::make_unique<FunctionDefNode>(this, @1, func_name, std::move($4), $6, $9, std::move($10), std::move($11));
+      $$->add_comment(std::move($8));
+   }
+;
+
+optional_docstring:
+   %empty {
+     $$ = "";
+   }
+   | DOCSTRING NEWLINE {
+      $$ = std::move($1);
+   };
+
+optional_type_hint:
+ %empty {
+    $$ = BuiltinType::Unknown;
+   }
+   | RARROW type_hint {
+    $$ = $2;
+   };
+
+class_body:
+    %empty {
+       $$ = ClassBody{std::make_unique<FunctionDefList>(), std::make_unique<ClassAttributeList>(), {}};
+    }
+   | class_body function_def {
+       $$ = std::move($1);
+       std::unique_ptr<FunctionDefNode> function(std::move($2));
+       function->add_comment($$.takePendingComments());
+       $$.functions->push_back(std::move(function));
+    }
+   | class_body assign_statement end_of_line {
+       $$ = std::move($1);
+       std::unique_ptr<AssignStatementNode> attribute(std::move($2));
+       attribute->add_comment(std::move($3));
+       $$.attributes->push_back(ClassAttributeSource{std::move(attribute), $$.takePendingComments()});
+    }
+   | class_body COMMENT NEWLINE {
+       $$ = std::move($1);
+       $$.pendingComments.push_back(std::move($2)); //it belongs to whatever comes next
+    }
+   | class_body NL {
+       $$ = std::move($1);
+    }
+;
+
+class_def:
+    //NEWLINE rather than end_of_line: a trailing comment on a class line parses, but
+    //nothing writes it out - a ClassDef becomes a header of its own and there is no
+    //obvious place for it - and accepting a comment only to drop it is worse than
+    //refusing it. Same for an import below. See tests/backlog/README.md
+    CLASS NAME COLON NEWLINE INDENT DOCSTRING NEWLINE class_body DEDENT {
+       ClassBody body(std::move($8));
+       $$ = std::make_unique<ClassDef>(this, @$, std::move($2), $5, std::move($6), std::move(body.functions), std::move(body.attributes));
+   }
+;
+
+type_hint_list:
+  type_hint {
+     $$ = std::vector<Type>{std::move($1)};
+  }
+  | type_hint_list COMMA type_hint {
+     $$ = std::move($1);
+     $$.push_back(std::move($3));
+  }
+;
+
+type_hint:
+   NONE {
+        $$ = BuiltinType::None;
+     }
+   | type_hint VBAR NONE {
+        //'T | None' is what python calls an optional value, and std::optional is the
+        //faithful match. A union of two real types would be a variant and needs
+        //narrowing to go with it, so it is not accepted here
+        Type value($1);   //automove hands it over once, so bind it before asking
+        if (value.getKind() == BuiltinType::None || value.getKind() == BuiltinType::Optional) {
+           error(@1, "'None | None' says nothing. Write the type the value has when it is there");
+           $$ = Type();
+        } else {
+           $$ = Type::optionalOf(std::move(value));
+        }
+     }
+   | NAME {
+        std::string arg($1);
+        if (arg == "bool") {
+           $$ = BuiltinType::Bool;
+        } else if (arg == "float") {
+           $$ = BuiltinType::Float;
+        } else if (arg == "int") {
+           $$ = BuiltinType::Int;
+        } else if (arg == "list") {
+           $$ = BuiltinType::List;
+        } else if (arg == "str") {
+           $$ = BuiltinType::Str;
+        } else if (arg == "tuple") {
+           $$ = BuiltinType::Tuple;
+        } else if (arg == "dict") {
+           $$ = BuiltinType::Dict;
+        } else if (arg == "set") {
+           $$ = BuiltinType::Set;
+        } else {
+           $$ = Type::instanceOf(arg);
+        }
+   }
+    | NAME LSQB type_hint_list RSQB {
+        const std::string container($1);
+        std::vector<Type> parameters(std::move($3));
+        if (container == "list" && parameters.size() == 1) {
+           $$ = Type::listOf(std::move(parameters.front()));
+        } else if (container == "set" && parameters.size() == 1) {
+           $$ = Type::setOf(std::move(parameters.front()));
+        } else if (container == "tuple") {
+           $$ = Type::tupleOf(std::move(parameters));
+        } else if (container == "dict" && parameters.size() == 2) {
+           $$ = Type::dictOf(std::move(parameters.front()), std::move(parameters.back()));
+        } else {
+           error(@1, std::string("unsupported type hint: ") + container + " with " + std::to_string(parameters.size()) + " parameter(s)");
+           $$ = Type();
+        }
+     }
+;
+
+parameter:
+     NAME COLON type_hint {
+        $$ = std::make_unique<ParameterNode>(@1, std::move($1), $3);
+     }
+     | NAME COLON type_hint EQUAL expression {
+        $$ = std::make_unique<ParameterNode>(@1, std::move($1), $3, std::move($5));
+     }
+     | NAME { //for special cases such as self
+        $$ = std::make_unique<ParameterNode>(@1, std::move($1));
+     }
+;
+
+
+argument:
+    expression {
+       $$ = std::make_unique<PositionalArgument>(@1, std::move($1));
+    }
+    | NAME EQUAL expression {
+       $$ = std::make_unique<KeywordArgument>(@1, std::move($1), std::move($3));
+    }
+;
+
+argument_list:
+    argument {
+       $$ = std::make_unique<ArgumentListNode>(@1, std::move($1));
+    }
+    | argument_list COMMA argument {
+       $$ = std::move($1);
+       $$->append(std::move($3));
+    }
+;
+
+optional_argument_list:
+    %empty {
+       $$ = std::make_unique<ArgumentListNode>();
+    }
+    | argument_list {
+       $$ = std::move($1);
+    }
+;
+
+
+
+
+/**
+ * One or more parameters. Kept separate from the optional wrapper below on purpose:
+ * with the recursion written on the *optional* list, 'optional_parameter_list COMMA
+ * parameter' could start from the empty alternative, so def f(, a: int) parsed and
+ * generated void f(int a) - accepted where python says SyntaxError: invalid syntax.
+ */
+parameter_list:
+    parameter {
+       $$ = std::make_unique<ParameterList>(std::move($1));
+    }
+    | parameter_list COMMA parameter {
+       $$ = std::move($1);
+       $$->append(std::move($3));
+    }
+;
+
+optional_parameter_list:
+    %empty {
+       $$ = std::make_unique<ParameterList>();
+    }
+    | parameter_list {
+       $$ = std::move($1);
+    }
+;
+
+assign_statement:
+   postfix_expression EQUAL expression {
+      $$ = std::make_unique<AssignStatementNode>(this, driver.getCurrentSymbolTable(), @1, std::move($1), std::move($3));
+   }
+   | NAME COLON type_hint EQUAL expression {
+      std::unique_ptr<ExpressionNode> target = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
+      $$ = std::make_unique<AssignStatementNode>(this, driver.getCurrentSymbolTable(), @1, std::move(target), std::move($5), std::move($3));
+   }
+;
+
+for_statement:
+   FOR NAME IN expression COLON end_of_line INDENT statements DEDENT {
+      requireSpaceAround(*this, @2, @3, "in", @4);
+      std::unique_ptr<StatementList> statements(std::move($8));
+      statements->setSymbolTable($7);
+      $$ = std::make_unique<ForStatementNode>(@1, std::move($2), std::move($4), std::move(statements));
+      $$->add_comment(std::move($6));
+   }
+   | FOR NAME COMMA NAME IN expression COLON end_of_line INDENT statements DEDENT {
+      //two names unpack a pair each turn. The only pair fastidious understands is a
+      //dict entry, which SemanticValidator checks; anything else is refused there
+      requireSpaceAround(*this, @4, @5, "in", @6);
+      std::unique_ptr<StatementList> statements(std::move($10));
+      statements->setSymbolTable($9);
+      $$ = std::make_unique<ForStatementNode>(@1, std::move($2), std::move($4), std::move($6), std::move(statements));
+      $$->add_comment(std::move($8));
+   }
+   | FOR NAME IN expression COLON end_of_line INDENT statements DEDENT ELSE COLON NEWLINE INDENT statements DEDENT {
+      requireSpaceAround(*this, @2, @3, "in", @4);
+      std::unique_ptr<StatementList> statements(std::move($8));
+      statements->setSymbolTable($7);
+      //two complaints, because the else means two different things. With no break it
+      //runs whatever happens, which is pylint's useless-else-on-loop and nothing to do
+      //with what can be generated; with one, it really does say something c++ cannot
+      if (holdsABreak(statements.get())) {
+         error(@10, "an else that runs only when a loop was not broken out of has no c++ spelling. Use a flag, or "
+                    "move the loop into a function that returns from inside it");
+      } else {
+         error(@10, "this else runs whatever the loop does, there being no break for it to answer: remove the else "
+                    "and move the statements inside it out");
+      }
+      $$ = std::make_unique<ForStatementNode>(@1, std::move($2), std::move($4), std::move(statements));
+   }
+;
+
+if_statement:
+    IF expression COLON end_of_line INDENT statements DEDENT {
+       std::unique_ptr<StatementList> thenStatements(std::move($6));
+       thenStatements->setSymbolTable($5);
+       $$ = std::make_unique<IfStatement>(@1, std::move($2), std::move(thenStatements));
+       $$->add_comment(std::move($4));
+    }
+   | IF expression COLON end_of_line INDENT statements DEDENT elif_clause {
+       //an elif is another if standing where the else would be, which is exactly
+       //what 'else if' means in c++ - so the shape needs no lowering, only nesting
+       std::unique_ptr<StatementList> thenStatements(std::move($6));
+       thenStatements->setSymbolTable($5);
+       $$ = std::make_unique<IfStatement>(@1, std::move($2), std::move(thenStatements), std::move($8));
+       $$->add_comment(std::move($4));
+    }
+   | IF expression COLON end_of_line INDENT statements DEDENT ELSE COLON NEWLINE INDENT statements DEDENT {
+       //each branch opened its own scope, and both have to be told which, exactly
+       //as the branch-less rule above does for its one
+       std::unique_ptr<StatementList> thenStatements(std::move($6));
+       thenStatements->setSymbolTable($5);
+       std::unique_ptr<StatementList> elseStatements(std::move($12));
+       elseStatements->setSymbolTable($11);
+       $$ = std::make_unique<IfStatement>(@1, std::move($2), std::move(thenStatements), std::move(elseStatements));
+       $$->add_comment(std::move($4));
+    }
+;
+
+elif_clause:
+     ELIF expression COLON end_of_line INDENT statements DEDENT {
+        std::unique_ptr<StatementList> thenStatements(std::move($6));
+        thenStatements->setSymbolTable($5);
+        $$ = std::make_unique<IfStatement>(@1, std::move($2), std::move(thenStatements));
+        $$->add_comment(std::move($4));
+     }
+   | ELIF expression COLON end_of_line INDENT statements DEDENT ELSE COLON NEWLINE INDENT statements DEDENT {
+        std::unique_ptr<StatementList> thenStatements(std::move($6));
+        thenStatements->setSymbolTable($5);
+        std::unique_ptr<StatementList> elseStatements(std::move($12));
+        elseStatements->setSymbolTable($11);
+        $$ = std::make_unique<IfStatement>(@1, std::move($2), std::move(thenStatements), std::move(elseStatements));
+        $$->add_comment(std::move($4));
+     }
+   | ELIF expression COLON end_of_line INDENT statements DEDENT elif_clause {
+        std::unique_ptr<StatementList> thenStatements(std::move($6));
+        thenStatements->setSymbolTable($5);
+        $$ = std::make_unique<IfStatement>(@1, std::move($2), std::move(thenStatements), std::move($8));
+        $$->add_comment(std::move($4));
+     }
+;
+
+while_statement:
+     WHILE expression COLON end_of_line INDENT statements DEDENT {
+        std::unique_ptr<StatementList> statements(std::move($6));
+        statements->setSymbolTable($5);
+        $$ = std::make_unique<WhileStatement>(@1, std::move($2), std::move(statements));
+        $$->add_comment(std::move($4));
+     };
+
+with_statement:
+   WITH expression AS NAME COLON end_of_line INDENT statements DEDENT {
+      requireSpaceAround(*this, @2, @3, "as", @4);
+      std::unique_ptr<StatementList> statements(std::move($8));
+      statements->setSymbolTable($7);
+      $$ = std::make_unique<WithStatement>(@1, std::move($2), std::move($4), std::move(statements));
+      $$->add_comment(std::move($6));
+   }
+;
+
+%%
+
+void yy::parser::error(const location_type& loc, const std::string& msg) {
+   driver.set_has_errors();
+   std::cerr << loc << " [ERROR] " << diagnostic::red() << msg << diagnostic::plain() << '\n';
+}

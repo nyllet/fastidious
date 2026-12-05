@@ -1,0 +1,2 @@
+tests/negative/keywords/is_against_a_literal.py:27.8-13 [ERROR] both sides of 'is' must be a variable: use '==' to compare values
+tests/negative/keywords/is_against_a_literal.py:29.8-17 [ERROR] both sides of 'is not' must be a variable: use '!=' to compare values

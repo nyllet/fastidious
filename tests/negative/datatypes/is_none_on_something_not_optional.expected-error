@@ -1,0 +1,2 @@
+tests/negative/datatypes/is_none_on_something_not_optional.py:20.8-22 [ERROR] only a variable declared to hold None can be compared with 'is None', as in 'value: str | None = None'
+tests/negative/datatypes/is_none_on_something_not_optional.py:22.8-26 [ERROR] only a variable declared to hold None can be compared with 'is not None', as in 'value: str | None = None'

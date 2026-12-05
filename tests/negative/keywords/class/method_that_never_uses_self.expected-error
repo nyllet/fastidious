@@ -1,0 +1,1 @@
+tests/negative/keywords/class/method_that_never_uses_self.py:24.5-7 [ERROR] method 'add' never uses 'self', so it is a function rather than a method. Write it with the '@staticmethod' decorator, or have it use the instance

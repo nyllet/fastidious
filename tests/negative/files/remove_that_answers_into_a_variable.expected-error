@@ -1,0 +1,1 @@
+tests/negative/files/remove_that_answers_into_a_variable.py:24.5-8 [ERROR] 'os.remove()' does not return a value: it is declared '-> None', so there is nothing to assign

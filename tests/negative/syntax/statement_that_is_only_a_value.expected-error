@@ -1,0 +1,1 @@
+tests/negative/syntax/statement_that_is_only_a_value.py:20.5-15 [ERROR] this line is only a value, so nothing comes of it. Delete the line, or pass the value to something that uses it

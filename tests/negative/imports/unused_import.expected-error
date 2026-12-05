@@ -1,0 +1,2 @@
+tests/negative/imports/unused_import.py:13.1-6 [ERROR] 'time' is imported and never used: drop the import
+tests/negative/imports/unused_import.py:14.1-4 [ERROR] 'remove' is imported and never used: drop the import

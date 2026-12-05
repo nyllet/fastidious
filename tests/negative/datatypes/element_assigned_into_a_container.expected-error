@@ -1,0 +1,7 @@
+tests/negative/datatypes/element_assigned_into_a_container.py:28.5-15 [ERROR] incompatible types in assignment: 'str' cannot be stored in 'scores', which holds an 'int'
+tests/negative/datatypes/element_assigned_into_a_container.py:29.5-13 [ERROR] 'scores' is indexed by a 'str', so an 'int' cannot be used
+tests/negative/datatypes/element_assigned_into_a_container.py:32.5-13 [ERROR] incompatible types in assignment: 'str' cannot be stored in 'values', which holds an 'int'
+tests/negative/datatypes/element_assigned_into_a_container.py:33.5-15 [ERROR] 'values' is indexed by an 'int', so a 'str' cannot be used
+tests/negative/datatypes/element_assigned_into_a_container.py:36.5-11 [ERROR] 'text' is a str, which cannot be changed in place - build a new one instead
+tests/negative/datatypes/element_assigned_into_a_container.py:39.5-11 [ERROR] 'pair' is a tuple, whose contents are fixed when it is built - use a list if it has to change
+tests/negative/datatypes/element_assigned_into_a_container.py:42.5-11 [ERROR] 'seen' is a set, which has no positions - use add() to put a value in

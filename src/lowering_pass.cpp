@@ -1,0 +1,125 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <iostream>
+#include "ast/assign_statement_node.hpp"
+#include "ast/class_def.hpp"
+#include "ast/fast_module_node.hpp"
+#include "ast/function_def_node.hpp"
+#include "ast/statement_list.hpp"
+#include "builtins.hpp"
+#include "lowering_pass.hpp"
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+   //a fresh list each time: a declaration is a node, and a node cannot be in two files
+   //at once. Every function is declared whether or not this file calls it - an unused
+   //declaration costs nothing, where working out which ones a body reaches would be a
+   //walk that could be wrong
+   std::unique_ptr<ir::FunctionDefList> moduleFunctionDeclarations(const FastModuleNode* const fmn) {
+      std::unique_ptr<ir::FunctionDefList> declarations = std::make_unique<ir::FunctionDefList>();
+      for (const auto& statement : fmn->getStatements()->getStatements()) {
+         const auto* const function = dynamic_cast<const FunctionDefNode*>(statement.get());
+         if (function != nullptr && !function->isMain()) {
+            declarations->push_back(function->cloneAsIrFunctionDef());
+         }
+      }
+      return declarations;
+   }
+
+}
+
+LoweringPass::LoweringPass(std::string mainFileName, bool isRootModule)
+   : hasErrors(false), myMainFileName(std::move(mainFileName)), myIsRootModule(isRootModule) {
+}
+
+bool LoweringPass::has_errors() const {
+   return hasErrors;
+}
+
+std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModuleNode* fmn) {
+   std::vector<std::unique_ptr<ir::OutputFile>> retval;
+   if (fmn == nullptr) {
+      hasErrors = true;
+      std::cerr << "Internal error: nothing to lower\n";
+      return retval;
+   }
+   std::unique_ptr<ir::StatementList> moduleStatements = std::make_unique<ir::StatementList>();
+   std::set<std::string> extraIncludes;
+   //what this module imports from the project it must be able to declare
+   for (const std::string& imported : fmn->getImportedModules()) {
+      if (!python::builtins::is_builtin_module(imported)) {
+         extraIncludes.insert('"' + imported + ".hpp\"");
+      }
+   }
+   //an imported module's constants are DEFINED in its header rather than in its source,
+   //so that a module reading one can see it. 'inline' is what keeps that one definition
+   //however many files include it; the root module needs none of this, nothing
+   //including it
+   std::unique_ptr<ir::StatementList> constants = std::make_unique<ir::StatementList>();
+   for (const auto& statement : fmn->getStatements()->getStatements()) {
+      if (!myIsRootModule && dynamic_cast<const AssignStatementNode*>(statement.get()) != nullptr) {
+         constants->append(statement->cloneAsIr());
+         continue;
+      }
+      const ClassDef* cd = dynamic_cast<const ClassDef*>(statement.get());
+      if (cd == nullptr) {
+         moduleStatements->append(statement->cloneAsIr());
+         continue;
+      }
+      //every class gets a header of its own, which the module then includes, and a
+      //source holding the method bodies - which is where they can see what the module
+      //declares, the header being included above all of it
+      const std::string headerName(cd->getName() + ".hpp");
+      retval.push_back(std::make_unique<ir::OutputFile>("include/" + headerName, statement->cloneAsIr()));
+      extraIncludes.insert('"' + headerName + '"');
+      std::unique_ptr<ir::ClassSource> source = cd->cloneAsIrSource(moduleFunctionDeclarations(fmn));
+      //a class whose methods are all inlined away - an __enter__ folded into a
+      //constructor that has nothing else - would leave an empty translation unit
+      if (!source->getMemberFunctions()->empty()) {
+         //a directory of its own, because a module is spelled snake_case and a class
+         //PascalCase: 'dog.py' declaring 'Dog' would otherwise write src/dog.cpp and
+         //src/Dog.cpp, which are one file on macOS and on windows
+         retval.push_back(std::make_unique<ir::OutputFile>("src/classes/" + cd->getName() + ".cpp", std::move(source)));
+      }
+   }
+   //an imported module needs a header for whoever imports it. the module being
+   //transpiled needs none: nothing includes it. 'main' is nobody else's business.
+   if (!myIsRootModule) {
+      std::unique_ptr<ir::FunctionDefList> declarations = moduleFunctionDeclarations(fmn);
+      extraIncludes.insert('"' + myMainFileName + ".hpp\""); //a definition checked against its own declaration
+      retval.push_back(std::make_unique<ir::OutputFile>(
+         "include/" + myMainFileName + ".hpp",
+         std::make_unique<ir::ModuleHeader>(fmn->getMainDocString(), std::move(declarations), std::move(constants))));
+   }
+   //the root module declares its own functions above its definitions, so a call may
+   //stand above the definition it reaches, as it does in python. An imported module
+   //needs none: it includes its own header, which is that list already
+   std::unique_ptr<ir::FunctionDefList> ownDeclarations
+      = myIsRootModule ? moduleFunctionDeclarations(fmn) : std::make_unique<ir::FunctionDefList>();
+   std::unique_ptr<ir::FastModuleNode> moduleNode = std::make_unique<ir::FastModuleNode>(
+      fmn->getLeadingComment(), fmn->getMainDocString(), std::move(moduleStatements), std::move(extraIncludes),
+      std::move(ownDeclarations), myIsRootModule);
+   retval.push_back(std::make_unique<ir::OutputFile>("src/" + myMainFileName + ".cpp", std::move(moduleNode)));
+   return retval;
+}

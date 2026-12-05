@@ -1,0 +1,54 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(passing_non_const_list LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(passing_non_const_list ${SOURCES})
+
+==== src/passing_non_const_list.cpp
+#include <iostream>
+#include <vector>
+/** @brief verify that containers are passed as non-const ref when modified in a function ... */
+void print_int_list(const std::vector<int>& lst);
+void add_elem(std::vector<int>& myarg, int myelem);
+
+/** @brief print a list of integers ... */
+void print_int_list(const std::vector<int>& lst) {
+std::cout << "[" << '\n';
+for (const auto& i : lst) {
+std::cout << i << '\n';
+}
+
+std::cout << "]" << '\n';
+
+}
+
+
+/** @brief add one element to the incoming list ... */
+void add_elem(std::vector<int>& myarg, int myelem) {
+myarg.push_back(myelem);
+
+}
+
+
+/** @brief modify a list ... */
+int main() {
+auto myints = std::vector<int>{1, 2, 3};
+print_int_list(myints);
+add_elem(myints, 4);
+print_int_list(myints);
+
+}

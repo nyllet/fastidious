@@ -1,0 +1,1 @@
+tests/negative/main_function/name_in_the_main_guard_nothing_reads.py:33.5-11 [ERROR] 'greeter' is assigned and never read: drop it, or name it '_greeter' to say it is there to be ignored

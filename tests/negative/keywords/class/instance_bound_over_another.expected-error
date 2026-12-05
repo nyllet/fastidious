@@ -1,0 +1,2 @@
+tests/negative/keywords/class/instance_bound_over_another.py:59.5-8 [ERROR] 'held' already holds a 'Noisy', and an object that ends with a destructor may not be reassigned. Give the second object a name of its own
+tests/negative/keywords/class/instance_bound_over_another.py:63.5-8 [ERROR] 'kept' already holds a 'Guard', and an object that ends with a destructor may not be reassigned. Give the second object a name of its own

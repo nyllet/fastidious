@@ -1,0 +1,3 @@
+tests/negative/keywords/class/building_a_class_with_the_wrong_arguments.py:39.16-18 [ERROR] 'Dog' takes 1 argument, and 2 were given
+tests/negative/keywords/class/building_a_class_with_the_wrong_arguments.py:41.15-17 [ERROR] 'Dog' takes 1 argument, and 0 were given
+tests/negative/keywords/class/building_a_class_with_the_wrong_arguments.py:43.13-17 [ERROR] 'Plain' has no __init__, so it is built with no arguments at all

@@ -1,0 +1,2 @@
+tests/negative/main_function/calling_main.py:26.5-8 [ERROR] 'main' is where the program starts, so it cannot be called - move what you want to run again into a function of its own and call that
+tests/negative/main_function/calling_main.py:32.5-8 [ERROR] 'main' is where the program starts, so it cannot be called - move what you want to run again into a function of its own and call that

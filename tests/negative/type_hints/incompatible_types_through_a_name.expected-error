@@ -1,0 +1,2 @@
+tests/negative/type_hints/incompatible_types_through_a_name.py:26.5-10 [ERROR] incompatible types in assignment: 'float' cannot be assigned to a 'str'
+tests/negative/type_hints/incompatible_types_through_a_name.py:29.9-12 [ERROR] incompatible types in assignment: 'file' cannot be assigned to a 'str'

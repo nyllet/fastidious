@@ -1,0 +1,1 @@
+tests/negative/main_function/misspelled_main.py:18.1-2 [ERROR] an 'if' at module level can only be the main guard: write 'if __name__ == "__main__":'

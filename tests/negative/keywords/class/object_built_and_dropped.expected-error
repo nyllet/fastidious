@@ -1,0 +1,1 @@
+tests/negative/keywords/class/object_built_and_dropped.py:29.5-20 [ERROR] 'Greeter()' builds an object and then drops it. Write 'thing = Greeter(...)'

@@ -1,0 +1,2774 @@
+/*
+ * fastidious - a transpiler from a subset of python to modern c++
+ * Copyright (C) 2026 Martin Nylin
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "builtin_types.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/assign_statement_node.hpp"
+#include "ast/binary_expr.hpp"
+#include "ast/bool_expr.hpp"
+#include "ast/break_statement.hpp"
+#include "ast/call_expr.hpp"
+#include "ast/class_def.hpp"
+#include "ast/comment_node.hpp"
+#include "ast/del_statement.hpp"
+#include "dict_entry.hpp"
+#include "ast/dict_expr.hpp"
+#include "ast/continue_statement.hpp"
+#include "ast/expression_node.hpp"
+#include "ast/expression_statement.hpp"
+#include "ast/fast_module_node.hpp"
+#include "ast/for_statement_node.hpp"
+#include "ast/function_def_node.hpp"
+#include "ast/if_statement.hpp"
+#include "ast/import_statement.hpp"
+#include "ast/joined_string_expr.hpp"
+#include "ast/keyword_argument.hpp"
+#include "ast/list_expr.hpp"
+#include "ast/member_access_expr.hpp"
+#include "ast/none_expr.hpp"
+#include "ast/number_expr.hpp"
+#include "ast/parameter_list.hpp"
+#include "ast/pass_statement.hpp"
+#include "ast/positional_argument.hpp"
+#include "ast/return_statement.hpp"
+#include "ast/set_expr.hpp"
+#include "ast/statement_list.hpp"
+#include "ast/string_expr.hpp"
+#include "ast/tuple_expr.hpp"
+#include "ast/unary_expr.hpp"
+#include "ast/while_statement.hpp"
+#include "ast/with_statement.hpp"
+#include "builtins.hpp"
+#include "diagnostic_colour.hpp"
+#include "known_names.hpp"
+#include "location.hh"
+#include "semantic_validator.hpp"
+#include "symbol.hpp"
+#include "type_comment.hpp"
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cstddef>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using FunctionDefList = std::vector<std::unique_ptr<FunctionDefNode>>;
+
+SemanticValidator::SemanticValidator(SymbolTable* root_st, const std::string& main_file)
+   : current_symbol_table(root_st), hasErrors(false), hasProperMainFunction(false), isInsideMain(false),
+     main_file_name(std::filesystem::path(main_file)) {
+}
+
+bool SemanticValidator::has_errors() const {
+   return hasErrors;
+}
+
+void SemanticValidator::report_error(const yy::location& loc, const std::string& msg) {
+   std::cerr << loc << " [ERROR] " << diagnostic::red() << msg << diagnostic::plain() << '\n';
+   hasErrors = true;
+}
+
+void SemanticValidator::visit(const ArgumentListNode* aln) {
+   for (const auto& item : aln->getArguments()) {
+      item->accept(this);
+   }
+}
+
+namespace {
+
+/**
+ * @brief The scope that declares a name, or nothing where none of them does.
+ *
+ * `lookup` answers the symbol and not where it was found, and where it was found is
+ * the question here: a name the module declares is readable from a function written
+ * above it, which python resolves when the function is called rather than when it is
+ * read. Only a local is read in the order it is written.
+ */
+   const SymbolTable* scopeDeclaring(const SymbolTable* from, const std::string& name) {
+      for (const SymbolTable* scope = from; scope != nullptr; scope = scope->getParent()) {
+         if (scope->lookupInThisScope(name) != nullptr) {
+            return scope;
+         }
+      }
+      return nullptr;
+   }
+
+   /** The name this statement declares, or nothing where it declares none. */
+   std::string nameDeclaredBy(const AssignStatementNode& assignment) {
+      const auto* const target = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
+      if (target == nullptr || target->getSubscript() != nullptr || !assignment.declaresTarget()) {
+         return {};
+      }
+      return target->getName();
+   }
+
+   /** How the deprecated comment on this statement would be written as an annotation. */
+   std::string asAnAnnotation(const StatementNode& statement, const std::string& comment) {
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(&statement);
+      const auto* const target
+         = assignment == nullptr ? nullptr : dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
+      const std::string name(target == nullptr ? "x" : target->getName());
+      return name + ": " + type_comment::deprecatedType(comment) + " = <value>";
+   }
+
+}
+
+/**
+ * A comment at the end of a statement may say something about its type. Python's
+ * own '# type:' style is deprecated and rejected; '# fastidious_type:' supplies a
+ * c++ type that cannot be worked out from the python code.
+ */
+void SemanticValidator::validateTrailingComment(const StatementNode& statement) {
+   const std::string& comment = statement.getComment();
+   if (type_comment::isDeprecated(comment)) {
+      report_error(statement.getLocation(), std::string("'# ") + comment
+                                               + "' is a deprecated python type comment. Write '"
+                                               + asAnAnnotation(statement, comment) + "' instead");
+      return;
+   }
+   const std::string hint = type_comment::hintOf(comment);
+   if (!hint.empty() && type_comment::typeForHint(hint).getKind() == BuiltinType::Unknown) {
+      report_error(statement.getLocation(), std::string("'") + hint + "' is not a type fastidious knows. Use one of: "
+                                               + type_comment::supportedHints());
+   }
+}
+
+namespace {
+
+/**
+ * Whether the value is known at compile time: a literal, or an expression built from
+ * literals and other module constants. Those are the ones a future fastidious can
+ * generate as 'constexpr'; a value a call answers is settled while the program runs,
+ * and 'const' is as far as it can go.
+ */
+   bool isConstantExpression(const ExpressionNode* value) {
+      if (value == nullptr) {
+         return false;
+      }
+      if (dynamic_cast<const NumberExpr*>(value) != nullptr || dynamic_cast<const StringExpr*>(value) != nullptr
+          || dynamic_cast<const BoolExpr*>(value) != nullptr || dynamic_cast<const NoneExpr*>(value) != nullptr) {
+         return true;
+      }
+      //a bare name at module level can only be another constant, fastidious having no
+      //global variables. A subscripted one reads an element and is not one
+      if (const auto* const name = dynamic_cast<const NameExpr*>(value); name != nullptr) {
+         return name->getSubscript() == nullptr;
+      }
+      if (const auto* const unary = dynamic_cast<const UnaryExpr*>(value); unary != nullptr) {
+         return isConstantExpression(unary->getExpression());
+      }
+      if (const auto* const binary = dynamic_cast<const BinaryExpr*>(value); binary != nullptr) {
+         return isConstantExpression(binary->getLeftExpression()) && isConstantExpression(binary->getRightExpression());
+      }
+      //a container is built at run time whatever it holds, and an f-string is formatted
+      return false;
+   }
+
+   /** Whether this call is os.remove, written either as the import or through the module. */
+   bool namesOsRemove(const CallExpr& call, const NameExpr* callee) {
+      if (callee != nullptr && callee->getName() == "remove" && callee->getSymbolTable() != nullptr) {
+         const Symbol* const symbol = callee->getSymbolTable()->lookup(callee->getName());
+         return symbol != nullptr && symbol->getImportedFrom() == "os";
+      }
+      //'import os' declares no symbol, the name standing for the module itself, so the
+      //module form is recognised by its spelling instead
+      const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+      if (through == nullptr) {
+         return false;
+      }
+      const auto* const module = dynamic_cast<const NameExpr*>(through->getLeftExpression());
+      const auto* const function = dynamic_cast<const NameExpr*>(through->getRightExpression());
+      return module != nullptr && function != nullptr && module->getName() == "os" && function->getName() == "remove";
+   }
+
+   /** "'f()'" for a plain call, or a general phrase when it is something else. */
+   std::string nameOfCallee(const ExpressionNode* expression) {
+      const auto* const call = dynamic_cast<const CallExpr*>(expression);
+      if (call == nullptr) {
+         return "this call";
+      }
+      const auto* const callee = dynamic_cast<const NameExpr*>(call->getExpression());
+      if (callee != nullptr) {
+         return "'" + callee->getName() + "()'";
+      }
+      //a call written through something - os.remove(), dog.bark() - keeps both halves,
+      //since the member alone would not be the name the author would search for
+      const auto* const member = dynamic_cast<const MemberAccessExpr*>(call->getExpression());
+      const auto* const receiver
+         = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getLeftExpression());
+      const auto* const method
+         = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getRightExpression());
+      if (receiver != nullptr && method != nullptr) {
+         return "'" + receiver->getName() + "." + method->getName() + "()'";
+      }
+      return "this call";
+   }
+
+}
+
+/**
+ * @brief Checks what a subscripted assignment target reads.
+ *
+ * Both the key and the container are reads. A plain target is skipped because it may be
+ * the name the statement declares; a subscripted one never is.
+ */
+void SemanticValidator::validateSubscriptedTarget(const AssignStatementNode& assignment) {
+   const auto* const subscripted = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
+   if (subscripted == nullptr || subscripted->getSubscript() == nullptr) {
+      return;
+   }
+   subscripted->getSubscript()->accept(this);
+   //writing into a container reads the name that holds it, and the left of an
+   //assignment is never walked - so without this a parameter a function only writes
+   //into is refused for being one that nothing uses
+   namesUsed.insert(subscripted->getName());
+   namesUsedAnywhere.insert(subscripted->getName());
+   //a lookup cannot answer whether the container existed: the grammar inserts an
+   //assignment's target as it parses. Whether this statement declares it can
+   if (assignment.declaresTarget()) {
+      report_error(subscripted->getLocation(),
+                   "'" + subscripted->getName() + "' has not been declared, so there is nothing to assign into");
+      namesReportedUndeclared.insert(subscripted->getName());
+      hasErrors = true;
+   }
+}
+
+namespace {
+
+   /** Whether a value is a container written out, which is what an annotation describes. */
+   bool isAContainerLiteral(const ExpressionNode* value) {
+      return dynamic_cast<const DictExpr*>(value) != nullptr || dynamic_cast<const ListExpr*>(value) != nullptr
+          || dynamic_cast<const SetExpr*>(value) != nullptr;
+   }
+
+}
+
+/**
+ * @brief Refuses a name bound over an object of a class that ends with a destructor.
+ *
+ * Such a class has its copies deleted, so c++ has nothing to assign over the first
+ * object with - and python ends that object on this very line, its last reference
+ * having gone, where a destructor runs when the block does. Both halves say the same
+ * thing: the second object wants a name of its own.
+ *
+ * A subscripted target is an element rather than the name, which is a container's
+ * question and is answered where a container is spelled.
+ */
+void SemanticValidator::refuseInstanceBoundOverAnother(const AssignStatementNode& assignment, const NameExpr* target) {
+   if (target == nullptr || target->getSubscript() != nullptr || assignment.declaresTarget()) {
+      return;
+   }
+   const Type assigned = assignment.getRightExpression()->getType();
+   if (!assigned.is(BuiltinType::Instance)
+       || !current_symbol_table->classEndsWithADestructor(assigned.getClassName())) {
+      return;
+   }
+   report_error(assignment.getLocation(), "'" + target->getName() + "' already holds a '" + assigned.getClassName()
+                                             + "', and an object that ends with a destructor may not be reassigned. "
+                                               "Give the second object a name of its own");
+}
+
+void SemanticValidator::visit(const AssignStatementNode* asn) {
+   validateTrailingComment(*asn);
+   const Type& annotation = asn->getAnnotation();
+   validateType(annotation, asn->getLocation());
+   //a module level name whose value is known at compile time is spelled as a constant.
+   //This is pylint's C0103, and the reason to follow it is what the two spellings are
+   //for in c++: an upper case name can be 'constexpr', where a name whose value only a
+   //run can supply is 'const' at best. Both are constants here - fastidious has no
+   //global variables - so it is when the value is known that the spelling reports.
+   //
+   //The root symbol table is the only one with no parent, which is what says this is
+   //module level rather than a class body or a function. A module dunder is exempt:
+   //PEP 8 spells __version__ and __all__ in lower case and pylint exempts them.
+   const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
+   if (target != nullptr && current_symbol_table != nullptr && current_symbol_table->getParent() == nullptr) {
+      const std::string& declared = target->getName();
+      const bool isModuleDunder = declared.starts_with("__") && declared.ends_with("__");
+      const bool hasLowerCase
+         = std::ranges::any_of(declared, [](unsigned char letter) { return std::islower(letter) != 0; });
+      if (!isModuleDunder && hasLowerCase && isConstantExpression(asn->getRightExpression())) {
+         std::string shouted(declared);
+         std::ranges::transform(shouted, shouted.begin(),
+                                [](unsigned char letter) { return static_cast<char>(std::toupper(letter)); });
+         report_error(asn->getLocation(),
+                      "'" + declared + "' is a compile time constant, so it is spelled '" + shouted + "'");
+      }
+   }
+   //a literal None is TypeInferenceVisitor's to judge - what it may be assigned to
+   //depends on the type of the name, which is not known in this pass
+   if (dynamic_cast<const NoneExpr*>(asn->getRightExpression()) == nullptr
+       && asn->getRightExpression()->getType().is(BuiltinType::None) && !annotation.is(BuiltinType::Optional)) {
+      //a call to a '-> None' function answers nothing, so there is nothing to bind.
+      //**mypy and pylint both say so** - func-returns-value and E1111
+      //assignment-from-no-return - and it is only knowable at all because a function's
+      //return type is recorded on the symbol in the enclosing scope
+      report_error(asn->getLocation(), nameOfCallee(asn->getRightExpression())
+                                          + " does not return a value: it is declared '-> None', so there is "
+                                            "nothing to assign");
+   }
+   refuseInstanceBoundOverAnother(*asn, target);
+   //the right hand side has to be walked, or nothing validates the expression a value
+   //comes from: without it, open() with no encoding is caught in 'print(open("x"))'
+   //and missed in 'handle = open("x")'. The left side is
+   //deliberately left alone: it may be a name this very statement declares, and the
+   //undeclared-name check would fire on it
+   //only a literal written out AS the value is the one the annotation describes: one
+   //nested inside a call standing there is a different container, and measuring it
+   //against this statement's type would report a mismatch that is not one
+   const Type enclosingDeclared = declaredForTheLiteral;
+   declaredForTheLiteral = isAContainerLiteral(asn->getRightExpression()) ? annotation : Type();
+   const std::string enclosingDeclaredName = nameBeingDeclared;
+   nameBeingDeclared = nameDeclaredBy(*asn);
+   asn->getRightExpression()->accept(this);
+   nameBeingDeclared = enclosingDeclaredName;
+   declaredForTheLiteral = enclosingDeclared;
+   validateSubscriptedTarget(*asn);
+   if (dynamic_cast<const MemberAccessExpr*>(asn->getLeftExpression()) != nullptr) {
+      const MemberAccessExpr* mae = dynamic_cast<const MemberAccessExpr*>(asn->getLeftExpression());
+      if (dynamic_cast<const NameExpr*>(mae->getLeftExpression()) != nullptr
+          && dynamic_cast<const NameExpr*>(mae->getRightExpression()) != nullptr) {
+         const std::string& leftName(dynamic_cast<const NameExpr*>(mae->getLeftExpression())->getName());
+         const std::string& rightName(dynamic_cast<const NameExpr*>(mae->getRightExpression())->getName());
+         if (leftName == "self") {
+            //'self.x = ...' is a use of the instance, and the left of an assignment is
+            //never walked - so without this a plain setter is refused for never using 'self'
+            selfWasUsed = true;
+            const SymbolTable* class_table = current_symbol_table->getClosestClass();
+            if (class_table == nullptr) {
+               report_error(asn->getLocation(), std::string("trying to assign a class member ") + leftName + '.'
+                                                   + rightName + " outside of a class definition");
+               return;
+            }
+            //'self.d[k] = v' declares nothing, so whether the class has 'd' at all is
+            //left to the pass that knows what the receiver is - which answers it in a
+            //sentence about the class rather than about a symbol table
+            const bool writesIntoTheAttribute
+               = dynamic_cast<const NameExpr*>(mae->getRightExpression())->getSubscript() != nullptr;
+            const Symbol* sym = class_table->lookup(rightName);
+            if (sym == nullptr && !writesIntoTheAttribute) {
+               report_error(asn->getLocation(), std::string("failed to find ") + rightName + " in the symbol table "
+                                                   + class_table->getName());
+            }
+            return;
+         }
+      }
+   }
+}
+
+/**
+ * @brief Refuse 'a == b == c', which the two languages read differently.
+ *
+ * python asks that every link holds; c++ compares the first answer to the next value,
+ * so 'a == b == c' is '(a == b) == c' and a bool is compared with a number. The two
+ * agree on some values and not others - '1 == 1 == 1' is true either way where
+ * '2 == 2 == 1' is false in python and true in c++ - which makes it a silent wrong
+ * answer rather than a failure. -Werror=parentheses happens to catch today's spelling,
+ * but a warning is not what should stand between an author and a different program.
+ *
+ * Saying what python means is out of reach anyway: it is 'a == b and b == c', and
+ * 'and' does not parse. Brackets cannot be told apart from the absence of them, the
+ * grammar handing back what they held - so '(a == b) == c' written out is refused too,
+ * which is the conservative half of a choice that has to be made one way.
+ */
+void SemanticValidator::refuseChainedComparison(const BinaryExpr& be) {
+   if (!isAComparison(be.getOperation())) {
+      return;
+   }
+   for (const ExpressionNode* side : {be.getLeftExpression(), be.getRightExpression()}) {
+      const auto* const nested = dynamic_cast<const BinaryExpr*>(side);
+      if (nested != nullptr && isAComparison(nested->getOperation())) {
+         report_error(be.getLocation(), "a comparison cannot be chained yet: compare two values at a time");
+         return;
+      }
+   }
+}
+
+namespace {
+
+   /** Whether this value is written out in full, which is what pylint calls a constant. */
+   bool isWrittenOutInFull(const ExpressionNode* value) {
+      return dynamic_cast<const NumberExpr*>(value) != nullptr || dynamic_cast<const StringExpr*>(value) != nullptr
+          || dynamic_cast<const BoolExpr*>(value) != nullptr || dynamic_cast<const NoneExpr*>(value) != nullptr;
+   }
+
+}
+
+/**
+ * @brief Refuses a comparison between two values written out, which answers the same
+ * thing every run.
+ *
+ * **pylint says so** - R0133 comparison-of-constants, and R0124 as well where the two
+ * are written identically - and mypy reports a non-overlapping comparison for two
+ * different strs. It covers `in` as much as `==`: `'a' in 'abc'` is as settled as
+ * `5 == 5`.
+ *
+ * 'is' is left to the rule beside it, which already asks what may have an address -
+ * one mistake deserves one message.
+ */
+void SemanticValidator::refuseComparisonOfConstants(const BinaryExpr& be) {
+   if (!isAComparison(be.getOperation()) || be.getOperation() == BinaryOperation::Is
+       || be.getOperation() == BinaryOperation::IsNot) {
+      return;
+   }
+   if (!isWrittenOutInFull(be.getLeftExpression()) || !isWrittenOutInFull(be.getRightExpression())) {
+      return;
+   }
+   report_error(be.getLocation(), "both sides of this comparison are written out, so it has the same answer every run");
+}
+
+void SemanticValidator::visit(const BinaryExpr* be) {
+   //the rule about what 'is' may compare lives in TypeInferenceVisitor: it has to let
+   //'x is None' through when x is an optional, and a name has no type until that pass
+   refuseChainedComparison(*be);
+   refuseComparisonOfConstants(*be);
+   refuseArithmeticNoIntegerCanHold(*be);
+   be->getLeftExpression()->accept(this);
+   be->getRightExpression()->accept(this);
+}
+
+/**
+ * @brief Refuses constant arithmetic whose answer leaves every c++ integer type.
+ *
+ * python widens without limit, so it answers these and the generated program cannot:
+ * the widest c++ has is 'long long', and a constant expression past it does not even
+ * compile. Reported at the step that first leaves the range, so one expression draws
+ * one diagnostic however deep the chain that overflowed is.
+ */
+void SemanticValidator::refuseArithmeticNoIntegerCanHold(const BinaryExpr& arithmetic) {
+   const ConstantNumber answered = wholeNumberValueOf(arithmetic);
+   if (!answered.overflowed) {
+      return;
+   }
+   if (wholeNumberValueOf(*arithmetic.getLeftExpression()).overflowed
+       || wholeNumberValueOf(*arithmetic.getRightExpression()).overflowed) {
+      return;
+   }
+   report_error(arithmetic.getLocation(),
+                "this works out to a number too large for any c++ integer type. "
+                "Write it so the answer fits a 'long long'");
+}
+
+void SemanticValidator::visit([[maybe_unused]] const BoolExpr* node) {
+   //nothing much to do, a bool is a bool...
+}
+
+void SemanticValidator::visit(const CallExpr* ce) {
+   //the callee is walked whichever shape it has. A member access was skipped here once,
+   //and skipping it means the receiver is never seen: 'self.helper()' is a use of self
+   //that nothing would notice, so a method whose only use of the instance is a call on
+   //it would be reported as never using one. visit(MemberAccessExpr) walks the left
+   //side alone and does not check the attribute name, which is what makes this safe -
+   //the method being called is not a name in the current scope
+   calleeBeingWalked = dynamic_cast<const NameExpr*>(ce->getExpression());
+   const MemberAccessExpr* const enclosingReached = reachedCalleeBeingWalked;
+   reachedCalleeBeingWalked = dynamic_cast<const MemberAccessExpr*>(ce->getExpression());
+   ce->getExpression()->accept(this);
+   reachedCalleeBeingWalked = enclosingReached;
+   calleeBeingWalked = nullptr;
+   if (ce->getArguments() != nullptr) {
+      validateCall(*ce);
+      ce->getArguments()->accept(this);
+   }
+}
+
+/**
+ * @brief Refuses a method called on the class that declares it.
+ *
+ * python's unbound form leaves 'self' with nothing to bind to - mypy answers 'Missing
+ * positional argument "self"' and pylint E1120 no-value-for-parameter - and c++ has no
+ * call of that shape at all, a member function needing an object to act on.
+ */
+void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
+   const auto* const throughSomething = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   if (throughSomething != nullptr) {
+      const auto* const receiver = dynamic_cast<const NameExpr*>(throughSomething->getLeftExpression());
+      if (receiver != nullptr && current_symbol_table != nullptr
+          && current_symbol_table->findClass(receiver->getName()) != nullptr) {
+         report_error(call.getLocation(),
+                      "'" + receiver->getName()
+                          + "' is a class, and a method is called on an instance of one rather than on the class "
+                            "itself. Build one first, as in 'thing = "
+                          + receiver->getName() + "(...)', and call the method on that");
+      }
+   }
+}
+
+/**
+ * @brief The rules about keyword arguments, which depend on what is being called.
+ *
+ * Answers whether open() was given its encoding, which is asked of the same walk.
+ */
+bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std::string& calleeName) {
+   const Symbol* const calleeSymbol = calleeName.empty() ? nullptr : current_symbol_table->lookup(calleeName);
+   static const std::vector<std::string> noParameters;
+   const std::vector<std::string>& parameters
+      = calleeSymbol == nullptr ? noParameters : calleeSymbol->getParameterNames();
+   std::size_t position = 0;
+   bool hasEncoding = false;
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get());
+      if (keyword == nullptr) {
+         ++position;
+         continue;
+      }
+      if (calleeName == "open") {
+         if (keyword->getKeyword() == "encoding") {
+            hasEncoding = true;
+            validateEncoding(*keyword);
+         }
+         ++position;
+         continue;
+      }
+      //asked first because it is a different question from the two below: those compare
+      //a position against the parameters, and this one says there are none to compare
+      //against - a builtin, or a method, whose parameter names were never recorded
+      if (parameters.empty()) {
+         report_error(keyword->getLocation(),
+            "'" + keyword->getKeyword() + "=' is a keyword argument, and fastidious "
+            "cannot tell which parameter it names here. c++ has no keyword arguments, "
+            "so it can only be passed in the position the function declares it in");
+         ++position;
+         continue;
+      }
+      if (position < parameters.size() && parameters[position] == keyword->getKeyword()) {
+         ++position;   //it names the parameter it is already standing in front of
+         continue;
+      }
+      if (position >= parameters.size()) {
+         report_error(keyword->getLocation(), "'" + keyword->getKeyword() + "=' is argument "
+                                                 + std::to_string(position + 1) + ", and the function declares only "
+                                                 + std::to_string(parameters.size()));
+      } else {
+         report_error(keyword->getLocation(), "'" + keyword->getKeyword() + "=' is in the position of '"
+                                                 + parameters[position]
+                                                 + "' - pass them in the order the function declares them");
+      }
+      ++position;
+   }
+   return hasEncoding;
+}
+
+/**
+ * @brief Refuses print(None).
+ *
+ * python writes the word None; c++ has no value to stream and no honest translation of
+ * one. Printing a variable that MAY be absent is a different thing and works - see
+ * tests/regression/keywords/optional_parameter.py.
+ */
+void SemanticValidator::refusePrintingNone(const CallExpr& call) {
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
+      if (positional == nullptr) {
+         continue;
+      }
+      if (dynamic_cast<const NoneExpr*>(positional->getArgument()) != nullptr) {
+         //python writes the word None; c++ has no value to stream and no honest
+         //translation of one. A variable that may be absent is the same question one
+         //step along, and is refused unless it has been checked
+         report_error(positional->getLocation(),
+                      "None cannot be printed. A variable declared 'T | None' may be printed once "
+                      "it has been checked with 'is not None'");
+         continue;
+      }
+      //a call that answers nothing cannot be printed. Asked only of a call that names
+      //something, the message being about what that was declared
+      const auto* const inner = dynamic_cast<const CallExpr*>(positional->getArgument());
+      const bool namesItsCallee = inner != nullptr
+                               && (dynamic_cast<const NameExpr*>(inner->getExpression()) != nullptr
+                                   || dynamic_cast<const MemberAccessExpr*>(inner->getExpression()) != nullptr);
+      if (namesItsCallee && positional->getArgument()->getType().is(BuiltinType::None)) {
+         report_error(positional->getLocation(), nameOfCallee(positional->getArgument())
+                                                    + " does not return a value: it is declared '-> None', so there "
+                                                      "is nothing to print");
+      }
+   }
+}
+
+/**
+ * @brief Refuses str() around what a print is already given.
+ *
+ * print writes what it is handed as text, so the conversion does nothing - in python as
+ * much as in the c++ it becomes, where a stream writes a number without being asked.
+ * Only a direct argument is asked about: `print("n=" + str(count))` is a real
+ * conversion, python having no way to join a str and an int without one.
+ */
+void SemanticValidator::refuseUnnecessaryStr(const CallExpr& call) {
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
+      if (positional == nullptr) {
+         continue;
+      }
+      const auto* const inner = dynamic_cast<const CallExpr*>(positional->getArgument());
+      const auto* const named = inner == nullptr ? nullptr : dynamic_cast<const NameExpr*>(inner->getExpression());
+      if (named == nullptr || named->getName() != "str" || current_symbol_table->lookup("str") != nullptr) {
+         continue;
+      }
+      unnecessaryStrNames.insert(named);
+      report_error(named->getLocation(), "str() is unnecessary here: print() writes what it is given as text");
+   }
+}
+
+/**
+ * @brief os.remove() takes the one path it is to delete.
+ *
+ * Only that form is lowered, so any other count would reach the generated c++ as a
+ * call to something declared nowhere. Refused here, where the message is about python.
+ */
+void SemanticValidator::refuseWrongArityForRemove(const CallExpr& call, const NameExpr* callee) {
+   if (!namesOsRemove(call, callee)) {
+      return;
+   }
+   const ArgumentListNode* const arguments = call.getArguments();
+   if (arguments != nullptr && arguments->getArguments().size() == 1) {
+      return;
+   }
+   report_error(call.getLocation(), "os.remove() deletes one file, so write 'remove(<the path>)'");
+}
+
+namespace {
+
+/**
+ * @brief Names what was written in front of a call's brackets, for the message.
+ *
+ * By shape rather than by type: this pass runs before type inference.
+ */
+   std::string whatStandsBeforeTheBrackets(const ExpressionNode& callee) {
+      if (dynamic_cast<const NumberExpr*>(&callee) != nullptr) {
+         return "a number";
+      }
+      if (dynamic_cast<const StringExpr*>(&callee) != nullptr
+          || dynamic_cast<const JoinedStringExpr*>(&callee) != nullptr) {
+         return "a str";
+      }
+      if (dynamic_cast<const BoolExpr*>(&callee) != nullptr) {
+         return "a bool";
+      }
+      if (dynamic_cast<const NoneExpr*>(&callee) != nullptr) {
+         return "None";
+      }
+      if (dynamic_cast<const ListExpr*>(&callee) != nullptr || dynamic_cast<const SetExpr*>(&callee) != nullptr
+          || dynamic_cast<const DictExpr*>(&callee) != nullptr || dynamic_cast<const TupleExpr*>(&callee) != nullptr) {
+         return "a container";
+      }
+      if (dynamic_cast<const CallExpr*>(&callee) != nullptr) {
+         return "what a call answered";
+      }
+      return "a value worked out here";
+   }
+
+}   // namespace
+
+/**
+ * @brief Refuses a call of something that is not a function.
+ *
+ * Only a name or a member access can be called. Brackets round a name are not this:
+ * the grammar hands back what they held, so '(helper)(x)' arrives as the plain name.
+ */
+void SemanticValidator::refuseCallOfSomethingThatIsNotAFunction(const CallExpr& call) {
+   const ExpressionNode* const callee = call.getExpression();
+   if (callee == nullptr || dynamic_cast<const NameExpr*>(callee) != nullptr
+       || dynamic_cast<const MemberAccessExpr*>(callee) != nullptr) {
+      return;
+   }
+   report_error(call.getLocation(),
+                whatStandsBeforeTheBrackets(*callee) + " is not a function, so it cannot be called");
+}
+
+void SemanticValidator::validateCall(const CallExpr& call) {
+   refuseCallOfSomethingThatIsNotAFunction(call);
+   refuseMethodCalledOnTheClass(call);
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   const std::string calleeName = callee == nullptr ? std::string() : callee->getName();
+   //c++ says a program may not call its own main ([basic.start.main]), and fastidious
+   //makes main the entry point whether or not the '__main__' guard is written - so a
+   //call to it is a call to that. Inside the guard is the exception: codegen does not
+   //generate that one, python needing it and c++ already having run main by then
+   if (calleeName == "main" && !insideTheMainGuard) {
+      report_error(call.getLocation(),
+                   "'main' is where the program starts, so it cannot be called - move what you want to run "
+                   "again into a function of its own and call that");
+   }
+   refuseWrongArityForRemove(call, callee);
+   const bool hasEncoding = validateKeywordArguments(call, calleeName);
+   if (calleeName == "print") {
+      refusePrintingNone(call);
+      refuseUnnecessaryStr(call);
+   }
+   //python's print answers None, so a program may bind or return what it gave back -
+   //and c++ has nothing to bind: lowering writes a stream of '<<' for a print that is
+   //a statement and leaves the name alone anywhere else, where it reaches the c++
+   //compiler as 'print was not declared'
+   if (calleeName == "print" && &call != printAsAStatement) {
+      report_error(call.getLocation(),
+                   "print() writes to the output and answers nothing, so it cannot stand "
+                   "where a value is wanted. Put it on a line of its own");
+   }
+   if (calleeName == "open" && &call != withResourceCall) {
+      //nothing closes the file again: c++ would close it when the handle goes out of
+      //scope, python only when the collector gets to it, and neither is what the
+      //author asked for. pylint says the same as R1732 consider-using-with
+      report_error(call.getLocation(),
+                   "open() has to be opened by a with statement, as in 'with open(name, "
+                   "encoding=\"utf-8\") as f:'. That is what closes the file again");
+   }
+   if (calleeName == "open" && !hasEncoding) {
+      //python guesses an encoding from the locale when none is given, so the same file
+      //reads differently on two machines. pylint says the same thing as W1514
+      //unspecified-encoding
+      report_error(call.getLocation(), "open() must be given an encoding, as in open(name, encoding=\"utf-8\")");
+   }
+}
+
+/**
+ * @brief The encoding open() was given, which a c++ stream has no way to be told.
+ *
+ * A std::ifstream reads bytes. utf-8 passes through it unchanged, so a program that
+ * asks for utf-8 gets what it asked for; any other encoding would be quietly ignored,
+ * and a file read as the wrong encoding is a silent wrong answer rather than a loud
+ * one. So it is refused instead.
+ */
+void SemanticValidator::validateEncoding(const KeywordArgument& encoding) {
+   const auto* const value = dynamic_cast<const StringExpr*>(encoding.getExpression());
+   std::string spelling = value == nullptr ? std::string() : value->getString();
+   std::ranges::transform(spelling, spelling.begin(),
+                          [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+   if (spelling == "utf-8" || spelling == "utf8") {
+      return;
+   }
+   report_error(encoding.getLocation(),
+                "the encoding has to be the literal \"utf-8\". A c++ stream reads bytes and has "
+                "nowhere to be told anything else, so any other encoding would be accepted here "
+                "and then quietly ignored while the file was read");
+}
+
+/**
+ * @brief A with statement over a context manager of the author's own.
+ *
+ * The object is the resource, so the block declares one and its destructor is the
+ * __exit__. That only works when the with *constructs* it: 'g = Guard(x)' followed by
+ * 'with g:' runs __init__ and __enter__ at two different moments, and c++ has one.
+ */
+void SemanticValidator::validateManagedWith(const WithStatement& ws) {
+   const std::string className = ws.getManagerClassName();
+   if (className.empty()) {
+      report_error(ws.getLocation(),
+                   "a with statement opens either a file - 'with open(name, encoding=\"utf-8\") "
+                   "as f:' - or a context manager it builds on the spot, as in 'with Guard(x) as "
+                   "g:'. Entering something built earlier is not understood yet, because the "
+                   "object's construction is what becomes its __enter__ here");
+      return;
+   }
+   const SymbolTable* const classTable = current_symbol_table->findClass(className);
+   if (classTable == nullptr) {
+      return;   //the name was reported as undeclared already
+   }
+   const bool hasEnter = classTable->lookupInThisScope("__enter__") != nullptr;
+   const bool hasExit = classTable->lookupInThisScope("__exit__") != nullptr;
+   if (hasEnter != hasExit) {
+      //half a pair, which the class itself was already refused for - one mistake, one message
+      return;
+   }
+   for (const char* const required : {"__enter__", "__exit__"}) {
+      if (classTable->lookupInThisScope(required) == nullptr) {
+         report_error(ws.getLocation(), "'" + className + "' is used as a context manager but has no " + required
+                                           + ". python needs both __enter__ and __exit__ for a with statement");
+      }
+   }
+}
+
+namespace {
+
+   /**
+    * The attribute a 'self.x = ...' statement sets, or empty when it is not one.
+    *
+    * 'self.scores[key] = v' is not one: it changes what the attribute already holds,
+    * and reading it as a declaration tells an author to set in '__init__' something
+    * they have set already.
+    */
+   std::string attributeSetBy(const StatementNode* statement) {
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement);
+      const auto* const access
+         = assignment == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(assignment->getLeftExpression());
+      if (access == nullptr) {
+         return {};
+      }
+      const auto* const base = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+      if (base == nullptr || field == nullptr || base->getName() != "self" || field->getSubscript() != nullptr) {
+         return {};
+      }
+      return field->getName();
+   }
+
+   using AttributeAssignment = std::pair<std::string, yy::location>;
+
+   void collectAttributeAssignments(const StatementList* statements, std::vector<AttributeAssignment>& found);
+
+   /** Every 'self.x = ...' this statement contains, however deeply it is nested. */
+   void collectAttributeAssignments(const StatementNode* statement, std::vector<AttributeAssignment>& found) {
+      if (statement == nullptr) {
+         return;
+      }
+      const std::string attribute = attributeSetBy(statement);
+      if (!attribute.empty()) {
+         found.emplace_back(attribute, statement->getLocation());
+      }
+      if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement); conditional != nullptr) {
+         collectAttributeAssignments(conditional->getThenStatements(), found);
+         collectAttributeAssignments(conditional->getElseStatements(), found);
+         collectAttributeAssignments(conditional->getElseIf(), found);
+         return;
+      }
+      if (const auto* const loop = dynamic_cast<const ForStatementNode*>(statement); loop != nullptr) {
+         collectAttributeAssignments(loop->getStatements(), found);
+         return;
+      }
+      if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement); loop != nullptr) {
+         collectAttributeAssignments(loop->getStatements(), found);
+         return;
+      }
+      if (const auto* const block = dynamic_cast<const WithStatement*>(statement); block != nullptr) {
+         collectAttributeAssignments(block->getStatements(), found);
+      }
+   }
+
+   void collectAttributeAssignments(const StatementList* statements, std::vector<AttributeAssignment>& found) {
+      if (statements == nullptr) {
+         return;
+      }
+      for (const auto& statement : statements->getStatements()) {
+         collectAttributeAssignments(statement.get(), found);
+      }
+   }
+
+   void collectLocalDeclarations(const StatementList* statements, std::vector<AttributeAssignment>& found);
+
+   /** The name an assignment declares, where it declares a plain local. */
+   void collectFromStatement(const StatementNode* statement, std::vector<AttributeAssignment>& found) {
+      if (const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement); assignment != nullptr) {
+         //a subscripted target sets an element, and 'self.x' sets an attribute; neither
+         //declares a local
+         const auto* const target = dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
+         if (target != nullptr && target->getSubscript() == nullptr) {
+            found.emplace_back(target->getName(), assignment->getLocation());
+         }
+         return;
+      }
+      if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement); conditional != nullptr) {
+         collectLocalDeclarations(conditional->getThenStatements(), found);
+         collectLocalDeclarations(conditional->getElseStatements(), found);
+         collectFromStatement(conditional->getElseIf(), found);
+         return;
+      }
+      if (const auto* const loop = dynamic_cast<const ForStatementNode*>(statement); loop != nullptr) {
+         collectLocalDeclarations(loop->getStatements(), found);
+         return;
+      }
+      if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement); loop != nullptr) {
+         collectLocalDeclarations(loop->getStatements(), found);
+         return;
+      }
+      if (const auto* const block = dynamic_cast<const WithStatement*>(statement); block != nullptr) {
+         collectLocalDeclarations(block->getStatements(), found);
+      }
+   }
+
+   void collectLocalDeclarations(const StatementList* statements, std::vector<AttributeAssignment>& found) {
+      if (statements == nullptr) {
+         return;
+      }
+      for (const auto& statement : statements->getStatements()) {
+         collectFromStatement(statement.get(), found);
+      }
+   }
+
+   /**
+    * The names this block itself declares, which is not the same list as above.
+    *
+    * It stops at the block rather than walking into the ones nested in it, each of
+    * those declaring its own; and it asks whether the assignment DECLARES the name,
+    * where a statement writing to one an enclosing block declared is reaching out
+    * rather than making a name of its own.
+    */
+   void collectDeclarationsInThisBlock(const StatementList& block,
+                                       std::vector<SemanticValidator::DeclaredName>& found) {
+      for (const auto& statement : block.getStatements()) {
+         const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement.get());
+         if (assignment == nullptr || !assignment->declaresTarget()) {
+            continue;
+         }
+         const auto* const target = dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
+         if (target != nullptr && target->getSubscript() == nullptr) {
+            found.emplace_back(target->getName(), assignment->getLocation(),
+                               isConstantExpression(assignment->getRightExpression()));
+         }
+      }
+   }
+
+   /**
+    * Writes onto a symbol whether one statement is the only thing that assigns it.
+    *
+    * The whole function is walked, nested blocks included: a name declared here and
+    * given a new value inside an 'if' is a variable, and the declaration it is written
+    * with depends on knowing that - a str bound once is a view over the literal.
+    */
+   void markNamesAssignedMoreThanOnce(const StatementList& body) {
+      std::vector<AttributeAssignment> declared;
+      collectLocalDeclarations(&body, declared);
+      std::set<std::string> seen;
+      for (const auto& [name, where] : declared) {
+         if (!seen.insert(name).second) {
+            if (Symbol* const symbol = body.getSymbolTable()->lookup(name); symbol != nullptr) {
+               symbol->markAssignedAgain();
+            }
+         }
+      }
+   }
+
+   /** The attributes '__init__' sets directly, which are the ones every object has. */
+   std::set<std::string> attributesTheConstructorSets(const FunctionDefList& methods) {
+      std::set<std::string> declared;
+      for (const auto& method : methods) {
+         //__enter__ counts too: its body is folded into the constructor during lowering
+         if (method->getName() != "__init__" && method->getName() != "__enter__") {
+            continue;
+         }
+         if (method->getStatements() == nullptr) {
+            continue;
+         }
+         for (const auto& statement : method->getStatements()->getStatements()) {
+            const std::string attribute = attributeSetBy(statement.get());
+            if (!attribute.empty()) {
+               declared.insert(attribute);
+            }
+         }
+      }
+      return declared;
+   }
+
+}
+
+/**
+ * @brief Refuses an attribute that '__init__' does not set directly.
+ *
+ * **Every object of a c++ class has the same members**, so an attribute set only inside
+ * an 'if', or first set by some other method, would be one that an object may or may not
+ * have. The generated class simply does not declare it, and the c++ compiler then
+ * complains about a name the author never wrote. pylint says the same of the second
+ * shape - W0201 attribute-defined-outside-init - and says nothing about the first.
+ */
+void SemanticValidator::refuseAttributesNotSetInTheConstructor(const ClassDef& definition) {
+   const FunctionDefList* const methods = definition.getMemberFunctions();
+   if (methods == nullptr) {
+      return;
+   }
+   const std::set<std::string> declared = attributesTheConstructorSets(*methods);
+   std::vector<AttributeAssignment> assigned;
+   for (const auto& method : *methods) {
+      collectAttributeAssignments(method->getStatements(), assigned);
+   }
+   std::set<std::string> reported;
+   for (const auto& [attribute, where] : assigned) {
+      if (declared.contains(attribute) || !reported.insert(attribute).second) {
+         continue;
+      }
+      report_error(where, "'" + attribute
+                             + "' has to be set at the top level of '__init__', because every object of a class has "
+                               "the same attributes - one set only on some paths would be missing from the others");
+   }
+}
+
+/**
+ * @brief Refuses a class declaring one of '__enter__' and '__exit__' without the other.
+ *
+ * The pair is what python means by a context manager, and it is the pair that makes the
+ * translation honest: '__enter__' is folded into the constructor and '__exit__' becomes
+ * the destructor, so c++ runs them whenever an object is built and ends where python
+ * calls them from a 'with' and from nowhere else. A class holding only one of them is
+ * accepted by python, mypy --strict and pylint alike, and gets a constructor or a
+ * destructor that runs where python ran nothing at all.
+ */
+void SemanticValidator::refuseHalfAContextManager(const ClassDef& definition) {
+   const FunctionDefList* const methods = definition.getMemberFunctions();
+   if (methods == nullptr) {
+      return;
+   }
+   const FunctionDefNode* enterMethod = nullptr;
+   const FunctionDefNode* exitMethod = nullptr;
+   for (const auto& method : *methods) {
+      if (method->getName() == "__enter__") {
+         enterMethod = method.get();
+      } else if (method->getName() == "__exit__") {
+         exitMethod = method.get();
+      }
+   }
+   if ((enterMethod == nullptr) == (exitMethod == nullptr)) {
+      return;   //both of them, or neither, and neither of those is a mistake
+   }
+   const bool exitWasWritten = enterMethod == nullptr;
+   const FunctionDefNode& written = exitWasWritten ? *exitMethod : *enterMethod;
+   const std::string missing(exitWasWritten ? "__enter__" : "__exit__");
+   report_error(written.getLocation(), "'" + definition.getName() + "' has an '" + written.getName() + "' and no '"
+                                          + missing + "'. It needs both or none");
+}
+
+/**
+ * @brief Refuses a class declaring both '__del__' and '__exit__'.
+ *
+ * Each becomes the destructor, and a class has one of those. python runs them at two
+ * different moments - '__exit__' when the block is left, '__del__' when the last name
+ * for the object goes - which c++ has no way to tell apart here, the object being the
+ * block.
+ */
+void SemanticValidator::refuseTwoDestructors(const ClassDef& definition) {
+   const FunctionDefList* const methods = definition.getMemberFunctions();
+   if (methods == nullptr) {
+      return;
+   }
+   const FunctionDefNode* delMethod = nullptr;
+   bool hasExit = false;
+   for (const auto& method : *methods) {
+      if (method->getName() == "__del__") {
+         delMethod = method.get();
+      } else if (method->getName() == "__exit__") {
+         hasExit = true;
+      }
+   }
+   if (delMethod == nullptr || !hasExit) {
+      return;
+   }
+   report_error(delMethod->getLocation(),
+                "'" + definition.getName()
+                   + "' has both a '__del__' and an '__exit__', and each of them is the destructor here, "
+                     "which a class has one of. Keep whichever should run as the object ends");
+}
+
+/**
+ * @brief Refuses a name written twice where the generated c++ declares rather than assigns.
+ *
+ * A class body and module level both become declarations - `static inline const` in a
+ * class, a definition at namespace scope outside one - and c++ allows one declaration
+ * per name, so the second is `redeclaration of 'Circle::label'` or a statement where
+ * no statement may stand. Inside a function the same two lines are an ordinary
+ * reassignment and stay perfectly legal, which is why this is asked here and not of
+ * every assignment.
+ */
+void SemanticValidator::refuseSecondDeclaration(const AssignStatementNode& assignment, std::set<std::string>& declared,
+                                                const std::string& where) {
+   const auto* const target = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
+   if (target == nullptr) {
+      return;
+   }
+   if (!declared.insert(target->getName()).second) {
+      report_error(assignment.getLocation(),
+                   "'" + target->getName() + "' is declared twice " + where + ". Keep one of them");
+   }
+}
+
+void SemanticValidator::visit(const ClassDef* cd) {
+   refuseTruncatedEscape(cd->getDocString(), cd->getLocation());
+   current_symbol_table = cd->getSymbolTable();
+   //The attributes are walked as well as the methods, and before them, as python writes
+   //them. Walking only getMemberFunctions() would leave a class attribute's
+   //AssignStatementNode undispatched, and **every rule living in
+   //visit(AssignStatementNode) would pass it by** - the type compatibility check, the
+   //'# type:' refusal, the None assignment. 'species: str = 42' would be accepted and
+   //left for the c++ compiler to complain about.
+   const ClassAttributeList* const attributes = cd->getClassAttributes();
+   if (attributes != nullptr) {
+      std::set<std::string> declared;
+      for (const auto& i : *attributes) {
+         i.assignment->accept(this);
+         refuseSecondDeclaration(*i.assignment, declared, "in the body of '" + cd->getName() + "'");
+      }
+   }
+   refuseAttributesNotSetInTheConstructor(*cd);
+   refuseHalfAContextManager(*cd);
+   refuseTwoDestructors(*cd);
+   const FunctionDefList* fdl = cd->getMemberFunctions();
+   if (fdl != nullptr) {
+      for (const auto& i : *fdl) {
+         i->accept(this);
+      }
+   }
+   current_symbol_table = cd->getSymbolTable()->getParent();
+}
+
+void SemanticValidator::visit([[maybe_unused]] const CommentNode* node) {
+   //whether an empty comment is a stray '#' or the paragraph break of a comment block is
+   //answered in the lexer, which is where the line above this one is known
+}
+
+namespace {
+
+   /**
+    * @brief Whether a place inside a container holds something its declaration refuses.
+    *
+    * An int beside a float is not a disagreement - python widens those and so does the
+    * element type - which is the tolerance the rule that asks this already has.
+    */
+   bool doesNotFit(const Type& held, const Type& wanted) {
+      const bool bothAreNumbers = (held.is(BuiltinType::Int) || held.is(BuiltinType::Float))
+                               && (wanted.is(BuiltinType::Int) || wanted.is(BuiltinType::Float));
+      return !held.is(BuiltinType::Unknown) && !wanted.is(BuiltinType::Unknown) && !bothAreNumbers
+          && held.getKind() != wanted.getKind();
+   }
+
+   /**
+    * @brief What to say about a container literal whose elements do not agree.
+    *
+    * The declaration's half of the sentence, for a container holding one kind. Which
+    * element is named is the whole point: the one that disagrees with its neighbour may
+    * be the one the declaration asked for.
+    */
+   std::string whyTheElementsDoNotFit(const ExpressionList& elements, const Type& declared, const std::string& what,
+                                      const Type& found, const Type& held) {
+      if (declared.getParameters().size() == 1) {
+         const Type& wanted = declared.getParameters()[0];
+         const auto wrong = std::ranges::find_if(
+            elements, [&wanted](const auto& element) { return doesNotFit(element->getType(), wanted); });
+         if (wrong != elements.end()) {
+            return incompatibleInside(declared, 0, (*wrong)->getType(), wanted);
+         }
+      }
+      return "the elements of a " + what + " must all have the same type: " + describeWithArticle(found)
+           + " cannot join a " + what + " of " + describe(held);
+   }
+
+}
+
+/**
+ * @brief Refuses a list or set literal whose elements are of different kinds.
+ *
+ * A c++ container holds one element type. python does not - it would call `[1, "a"]`
+ * a `list[object]` - so a literal whose elements disagree has to be refused here.
+ * Without it the type is taken from the first element and the rest fail only in the
+ * generated c++, which points at the wrong language.
+ *
+ * **An int beside a float is not a disagreement**: python widens those to float and
+ * so does the element type, which is what keeps `[3, 1, 0.2]` working.
+ */
+void SemanticValidator::refuseMixedElements(const ExpressionList* elements, const Type& declared,
+                                            const yy::location& where, const std::string& what) {
+   if (elements == nullptr) {
+      return;
+   }
+   Type held;
+   for (const auto& element : *elements) {
+      const Type thisOne = element->getType();
+      if (thisOne.is(BuiltinType::Unknown)) {
+         continue;
+      }
+      const bool bothAreNumbers = (held.is(BuiltinType::Int) || held.is(BuiltinType::Float))
+                               && (thisOne.is(BuiltinType::Int) || thisOne.is(BuiltinType::Float));
+      if (held.is(BuiltinType::Unknown) || bothAreNumbers) {
+         held = held.is(BuiltinType::Float) ? held : thisOne;
+         continue;
+      }
+      if (thisOne.getKind() != held.getKind()) {
+         report_error(where, whyTheElementsDoNotFit(*elements, declared, what, thisOne, held));
+         return;
+      }
+   }
+}
+
+namespace {
+
+   /**
+    * @brief What to say about a dict literal whose entries do not agree.
+    *
+    * Where the statement declares what the dict holds, the author has said what they
+    * want and the useful complaint names the entry that breaks it, which is what mypy
+    * reports. With nothing declared there is only the entries' word for what the dict
+    * is, so what is wrong is that they disagree with one another.
+    *
+    * The declaration is asked of every entry rather than of the two that disagreed,
+    * because the entry that disagrees with its neighbour may be the one the
+    * declaration asked for.
+    */
+   std::string whyTheEntriesDoNotFit(const DictExpr& literal, const Type& declared, bool aboutKeys, const Type& found,
+                                     const Type& rest) {
+      if (declared.is(BuiltinType::Dict) && declared.getParameters().size() == 2) {
+         for (const auto& entry : *literal.getElements()) {
+            if (doesNotFit(entry->getKey()->getType(), declared.getParameters()[0])) {
+               return incompatibleInside(declared, 0, entry->getKey()->getType(), declared.getParameters()[0]);
+            }
+            if (doesNotFit(entry->getValue()->getType(), declared.getParameters()[1])) {
+               return incompatibleInside(declared, 1, entry->getValue()->getType(), declared.getParameters()[1]);
+            }
+         }
+      }
+      return std::string(aboutKeys ? "the keys" : "the values") + " of a dict must all have the same type: '"
+           + describe(found) + "' cannot join a dict " + (aboutKeys ? "keyed by '" : "of '") + describe(rest) + "'";
+   }
+
+}
+
+void SemanticValidator::visit(const DictExpr* de) {
+   if (de->getElements() == nullptr) {
+      return;
+   }
+      //a c++ dict holds one key type and one value type. python does not - it would
+      //call {"name": "Alice", "age": 25} a dict[str, object] - so a literal whose
+      //entries disagree has to be refused here. Without this the type is taken from
+      //the first entry and the rest only fail in the generated c++, which points at
+      //the wrong language
+   //
+   //the entries are walked with nothing declared, so a dict nested inside one is
+   //measured against its own entries rather than against the enclosing statement
+   const Type declared = declaredForTheLiteral;
+   declaredForTheLiteral = Type();
+   bool isFirst = true;
+   Type keyType;
+   Type valueType;
+   for (const auto& entry : *de->getElements()) {
+      entry->getKey()->accept(this);
+      entry->getValue()->accept(this);
+      const Type thisKey = entry->getKey()->getType();
+      const Type thisValue = entry->getValue()->getType();
+      if (isFirst) {
+         keyType = thisKey;
+         valueType = thisValue;
+         isFirst = false;
+         continue;
+      }
+      if (!thisKey.is(BuiltinType::Unknown) && !keyType.is(BuiltinType::Unknown)
+          && thisKey.getKind() != keyType.getKind()) {
+         report_error(de->getLocation(), whyTheEntriesDoNotFit(*de, declared, true, thisKey, keyType));
+         declaredForTheLiteral = declared;
+         return;
+      }
+      if (!thisValue.is(BuiltinType::Unknown) && !valueType.is(BuiltinType::Unknown)
+          && thisValue.getKind() != valueType.getKind()) {
+         report_error(de->getLocation(), whyTheEntriesDoNotFit(*de, declared, false, thisValue, valueType));
+         declaredForTheLiteral = declared;
+         return;
+      }
+   }
+   if (declared.is(BuiltinType::Unknown)) {
+      //nothing was declared, so what the literal holds is the only thing that says so
+      validateType(de->getType(), de->getLocation());
+   }
+   declaredForTheLiteral = declared;
+}
+
+void SemanticValidator::visit(const ExpressionList* el) {
+   for (const auto& expression : *el) {
+      expression->accept(this);
+   }
+}
+
+/**
+ * An object built on a line of its own is destroyed where it is made, so whatever its
+ * constructor set up is gone before the next statement. The author means it to live,
+ * so it needs a name.
+ */
+void SemanticValidator::refuseDiscardedObject(const ExpressionStatement& statement) {
+   const std::string built = constructedClassName(statement.getExpression());
+   if (built.empty()) {
+      return;
+   }
+   report_error(statement.getLocation(), nameOfCallee(statement.getExpression())
+                                            + " builds an object and then drops it. Write 'thing = " + built
+                                            + "(...)'");
+}
+
+/**
+ * A statement that is only a value works something out and then drops it, so the line
+ * has no effect at all. A call is the one shape that may: it is why print() is written
+ * on a line of its own.
+ */
+void SemanticValidator::refuseStatementWithoutEffect(const ExpressionStatement& statement) {
+   if (dynamic_cast<const CallExpr*>(statement.getExpression()) != nullptr) {
+      return;
+   }
+   report_error(statement.getLocation(),
+                "this line is only a value, so nothing comes of it. Delete the line, or pass the "
+                "value to something that uses it");
+}
+
+void SemanticValidator::visit(const ExpressionStatement* es) {
+   validateTrailingComment(*es);
+   refuseDiscardedObject(*es);
+   refuseStatementWithoutEffect(*es);
+   //a print is a statement here, not an expression: lowering turns one standing on a
+   //line of its own into a stream of '<<' and has nothing to put anywhere else. This
+   //records the one that may be a print, the shape 'open()' inside a 'with' uses
+   const CallExpr* const enclosing = printAsAStatement;
+   printAsAStatement = dynamic_cast<const CallExpr*>(es->getExpression());
+   es->getExpression()->accept(this);
+   printAsAStatement = enclosing;
+}
+
+namespace {
+
+   bool isComment(const StatementNode* statement) {
+      return dynamic_cast<const CommentNode*>(statement) != nullptr;
+   }
+
+   /** Whether any statement of a module is the 'def main()' that starts the program. */
+   bool declaresAMainFunction(const StatementList* statements) {
+      return std::ranges::any_of(statements->getStatements(), [](const auto& statement) {
+         const auto* const function = dynamic_cast<const FunctionDefNode*>(statement.get());
+         return function != nullptr && function->isMain();
+      });
+   }
+
+   /**
+    * @brief Whether a statement in the main guard is the handover to main().
+    *
+    * The guard's block becomes main()'s body only where the module declares no main()
+    * of its own. Where it declares one, that function is the entry point and the block
+    * is written nowhere at all - so the only statements that may stand in it are the
+    * ones the generated program performs anyway: calling main, which is what starting
+    * it does, and sys.exit around that call, main answering None so python leaves with
+    * 0 exactly as the generated main returns 0.
+    */
+   bool handsOverToMain(const StatementNode* statement) {
+      const auto* const expressionStatement = dynamic_cast<const ExpressionStatement*>(statement);
+      if (expressionStatement == nullptr) {
+         return false;
+      }
+      const ExpressionNode* called = expressionStatement->getExpression();
+      if (nameOfCallee(called) == "'sys.exit()'") {
+         const ArgumentListNode* passed = dynamic_cast<const CallExpr*>(called)->getArguments();
+         if (passed == nullptr || passed->getArguments().size() != 1) {
+            return false;
+         }
+         const ExpressionNode* only = passed->getArguments().front().get();
+         const auto* const positional = dynamic_cast<const PositionalArgument*>(only);
+         called = positional == nullptr ? only : positional->getArgument();
+      }
+      return nameOfCallee(called) == "'main()'";
+   }
+
+/**
+ * @brief Whether a statement assigns a module level dunder, such as __all__.
+ *
+ * PEP 8 puts those above the imports deliberately - "module level dunder names ...
+ * should be placed after the module docstring but before any import statements" - and
+ * pylint's wrong-import-position exempts them for that stated reason.
+ */
+   bool isModuleLevelDunder(const StatementNode* statement) {
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement);
+      if (assignment == nullptr) {
+         return false;
+      }
+      const auto* const target = dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
+      if (target == nullptr) {
+         return false;
+      }
+      const std::string& name = target->getName();
+      return name.size() > 4 && name.starts_with("__") && name.ends_with("__");
+   }
+
+}
+
+/**
+ * @brief Refuses a main guard that the generated program could not carry out.
+ *
+ * python runs every guard a module holds and everything written in one. A generated
+ * program has a single main(), so a second guard has nowhere to go, and where the
+ * module declares its own main() that function is the entry point and the guard's
+ * block is written nowhere at all.
+ */
+void SemanticValidator::validateMainGuard(const IfStatement& guard, bool declaresItsOwnMain, bool guardAlreadySeen) {
+   if (guardAlreadySeen) {
+      report_error(guard.getLocation(),
+                   "a module has one entry point, so it has one main guard. Move "
+                   "these statements into the one above");
+   }
+   if (!declaresItsOwnMain) {
+      return;
+   }
+   for (const auto& inTheGuard : guard.getThenStatements()->getStatements()) {
+      if (!isComment(inTheGuard.get()) && !handsOverToMain(inTheGuard.get())) {
+         report_error(inTheGuard->getLocation(),
+                      "this module declares a 'main()', which is where it "
+                      "starts, so the main guard can only call it. Move "
+                      "this into 'main()'");
+      }
+   }
+}
+
+void SemanticValidator::visit(const FastModuleNode* fmn) {
+   //a docstring is a string literal to python, so what it holds is read as one - and a
+   //truncated escape in it is what python refuses the whole file for
+   refuseTruncatedEscape(fmn->getMainDocString(), fmn->getLocation());
+   const StatementList* statements = fmn->getStatements();
+   //Imports belong at the top of the module, after the docstring - PEP 8 says so and
+   //pylint enforces it as C0413 wrong-import-position. A comment may come between
+   //them, and so may a module level dunder such as __all__ or __version__, which PEP 8
+   //places above the imports on purpose; anything else ends the import section.
+   //
+   //pylint also happens to allow an *annotated* assignment there (`PI: float = 3.14`
+   //then `import sys` scores 10.00) while flagging a plain one. That is not a rule but
+   //a gap: pylint/checkers/imports.py registers compute_first_non_import_node for
+   //Assign, Expr, If, Try, IfExp, Comprehension, AssignAttr, FunctionDef, ClassDef,
+   //While and For - and there is no visit_annassign, so an AnnAssign is simply never
+   //seen. The dunder exception right below it, by contrast, is written out with a PEP 8
+   //citation. So this follows the documented exception and not the omission.
+   bool importsAreOver = false;
+   bool theGuardHasBeenSeen = false;
+   const bool declaresItsOwnMain = declaresAMainFunction(statements);
+   std::set<std::string> declared;
+   for (const auto& i : statements->getStatements()) {
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(i.get());
+      if (assignment != nullptr) {
+         refuseSecondDeclaration(*assignment, declared, "at module level");
+      }
+      const auto* const import = dynamic_cast<const ImportStatement*>(i.get());
+      if (import != nullptr) {
+         if (importsAreOver) {
+            report_error(import->getLocation(),
+                         "an import must be at the top of the module, before anything but the "
+                         "docstring, comments and module level dunder names. Move it up with the "
+                         "others");
+         }
+      } else if (!isComment(i.get()) && !isModuleLevelDunder(i.get())) {
+         importsAreOver = true;
+      }
+      //a module holds declarations, and the one 'if' that belongs among them is the
+      //main guard. Any other reaches codegen and is written at namespace scope, where
+      //c++ has no statements at all - a misspelt '__main__' is the way in
+      const auto* const conditional = dynamic_cast<const IfStatement*>(i.get());
+      if (conditional != nullptr && !conditional->isMain()) {
+         report_error(conditional->getLocation(),
+                      "an 'if' at module level can only be the main guard: write "
+                      "'if __name__ == \"__main__\":'");
+      }
+      if (conditional != nullptr && conditional->isMain()) {
+         validateMainGuard(*conditional, declaresItsOwnMain, theGuardHasBeenSeen);
+         theGuardHasBeenSeen = true;
+      }
+      i->accept(this);
+   }
+   //after the walk, every name the module mentions having been seen by then
+   refuseUnusedImports(*statements);
+   //a block written outside every function has no function to be reported at the end
+   //of, and a held report that nothing flushes is one that goes missing
+   reportUnreadLocals();
+}
+
+/**
+ * @brief Refuses an import nothing in the module goes on to use.
+ *
+ * pyflakes says "imported but unused" and pylint W0611, so this is the floor rather
+ * than fastidious being strict. It reaches the generated c++ as an include nothing
+ * needs, which is the same thing misc-include-cleaner refuses there.
+ */
+void SemanticValidator::refuseUnusedImports(const StatementList& statements) {
+   for (const auto& i : statements.getStatements()) {
+      const auto* const import = dynamic_cast<const ImportStatement*>(i.get());
+      if (import == nullptr) {
+         continue;
+      }
+      //'from x import y' binds y and 'import x' binds x, and it is the bound name that
+      //the rest of the module either reads or does not
+      const std::string& bound
+         = import->getImportedName().empty() ? import->getModuleName() : import->getImportedName();
+      if (!namesUsedAnywhere.contains(bound)) {
+         report_error(import->getLocation(), "'" + bound + "' is imported and never used: drop the import");
+      }
+   }
+}
+
+void SemanticValidator::visit(const DelStatement* ds) {
+   ds->getTarget()->accept(this);
+}
+
+void SemanticValidator::visit(const ForStatementNode* fsn) {
+   //'range' is lowered by this statement and nowhere else: a for over one becomes a
+   //counted loop, while a range standing anywhere else is a python object c++ has no
+   //answer for. So it is allowed here and refused everywhere else
+   walkingWhatAForWalks = true;
+   fsn->getExpression()->accept(this);
+   walkingWhatAForWalks = false;
+   //saved and put back, or every statement AFTER the loop would be checked inside the
+   //loop's scope - where its locals and its loop variable are still visible. fastidious
+   //has block scope, so a name declared in the body dies with it
+   SymbolTable* const enclosing = current_symbol_table;
+   refuseBlockWithNoStatement(fsn->getStatements(), fsn->getLocation(), "for");
+   current_symbol_table = fsn->getStatements()->getSymbolTable();
+   ++loopDepth;
+   fsn->getStatements()->accept(this);
+   --loopDepth;
+   //asked after the body, namesUsed being what the walk has read so far
+   refuseLoopVariablesNothingReads(*fsn);
+   current_symbol_table = enclosing;
+}
+
+void SemanticValidator::visit(const FstringMiddleList* fml) {
+   const std::vector<std::unique_ptr<FstringMiddleNode>>& nodes = fml->getMiddleNodes();
+   for (const auto& i : nodes) {
+      i->accept(this);
+   }
+}
+
+void SemanticValidator::visit(const FstringMiddleNode* fmn) {
+   const ExpressionNode* en = fmn->getExpression();
+   //a node carries either the literal text or a placeholder, never both - so text
+   //standing on its own is a piece that ends where the next '{' begins
+   if (!refuseUnknownEscape(fmn->getString(), fmn->getLocation())
+       && !refuseTruncatedEscape(fmn->getString(), fmn->getLocation()) && en == nullptr) {
+      refuseLooseBackslash(fmn->getString(), fmn->getLocation());
+   }
+   if (en != nullptr) {
+      en->accept(this);
+   }
+}
+
+/**
+ * An annotation may name a class defined further down the file - python evaluates
+ * annotations lazily and mypy reads the whole module, so both accept that - but it may
+ * not name something that does not exist at all, and neither a set nor a dict can hold
+ * a class.
+ */
+void SemanticValidator::validateType(const Type& type, const yy::location& loc, BuiltinType storedBy) {
+   if (type.is(BuiltinType::Instance)) {
+      if (current_symbol_table->findClass(type.getClassName()) == nullptr) {
+         report_error(loc, std::string("unknown type hint: '") + type.getClassName() + "' is not a class");
+      } else if (const std::string why = cannotStoreAClass(storedBy, type.getClassName()); !why.empty()) {
+         report_error(loc, why);
+      }
+      return;
+   }
+   //an optional is deliberately not one of these: it holds at most one object, in place,
+   //where a container has to move what it holds about
+   const bool stores = type.is(BuiltinType::List) || type.is(BuiltinType::Set) || type.is(BuiltinType::Dict)
+                    || type.is(BuiltinType::Tuple);
+   for (const auto& i : type.getParameters()) {
+      validateType(i, loc, stores ? type.getKind() : storedBy);
+   }
+}
+
+namespace {
+
+   bool definitelyReturns(const StatementList* statements);
+
+   /** Whether this 'while' is one control never leaves except by returning. */
+   bool loopNeverFallsThrough(const WhileStatement& loop);
+
+   /** Whether every branch of this if/elif/else returns, which needs an else to exist. */
+   bool everyBranchReturns(const IfStatement& conditional) {
+      if (!definitelyReturns(conditional.getThenStatements())) {
+         return false;
+      }
+      if (conditional.getElseIf() != nullptr) {
+         return everyBranchReturns(*conditional.getElseIf());
+      }
+      return definitelyReturns(conditional.getElseStatements());
+   }
+
+   /** Whether control leaving this statement means a value has been returned. */
+   bool statementAlwaysReturns(const StatementNode* statement) {
+      if (const auto* const returned = dynamic_cast<const ReturnStatement*>(statement); returned != nullptr) {
+         //a bare 'return' answers None, which is not a value
+         return returned->getExpression() != nullptr;
+      }
+      //sys.exit never comes back - mypy knows it from the NoReturn annotation and
+      //c++ from [[noreturn]] on std::exit - so a path that reaches one has left,
+      //and nothing after it owes the function a value
+      if (const auto* const expressed = dynamic_cast<const ExpressionStatement*>(statement); expressed != nullptr) {
+         return callsSysExit(expressed->getExpression());
+      }
+      if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement); conditional != nullptr) {
+         return everyBranchReturns(*conditional);
+      }
+      if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement); loop != nullptr) {
+         return loopNeverFallsThrough(*loop);
+      }
+      //a 'for' never counts: it may run no times at all, and then the body proves
+      //nothing about what happens after it
+      return false;
+   }
+
+   /**
+    * What a statement leaves behind it, empty for one that leaves nothing.
+    *
+    * The keyword and what it ends, which is what the message about a statement
+    * nothing can reach is built from.
+    */
+   std::pair<std::string, std::string> whatIsLeftBy(const StatementNode* statement) {
+      if (dynamic_cast<const ReturnStatement*>(statement) != nullptr) {
+         return {"return", "function"};
+      }
+      if (dynamic_cast<const BreakStatement*>(statement) != nullptr) {
+         return {"break", "loop"};
+      }
+      if (dynamic_cast<const ContinueStatement*>(statement) != nullptr) {
+         return {"continue", "loop"};
+      }
+      const auto* const expressed = dynamic_cast<const ExpressionStatement*>(statement);
+      if (expressed != nullptr && callsSysExit(expressed->getExpression())) {
+         return {"sys.exit", "program"};
+      }
+      return {};
+   }
+
+   bool definitelyReturns(const StatementList* statements) {
+      if (statements == nullptr) {
+         return false;
+      }
+      return std::ranges::any_of(statements->getStatements(),
+                                 [](const auto& statement) { return statementAlwaysReturns(statement.get()); });
+   }
+
+   bool loopNeverFallsThrough(const WhileStatement& loop) {
+      //'while True' with no break is left only by returning, which is why mypy accepts
+      //it and why c++ does not ask for a return after one
+      const auto* const condition = dynamic_cast<const BoolExpr*>(loop.getExpression());
+      return condition != nullptr && condition->getValue() && !holdsABreak(loop.getStatements());
+   }
+
+}
+
+/**
+ * @brief Refuses a name a block declares and nothing in that block reads.
+ *
+ * **pylint says the same** - W0612 unused-variable - and the generated c++ would not
+ * compile either, an unread local drawing -Wunused-variable from a build that treats
+ * warnings as errors. A name beginning with an underscore is exempt and is generated
+ * '[[maybe_unused]]', that being how both languages say a name is there to be ignored.
+ *
+ * Asked of each block rather than of the whole function, because fastidious gives a
+ * name to the block it is written in. Two branches writing the same name write two
+ * names, so one of them being read says nothing about the other - and the branch that
+ * does not read its own declares a variable the generated c++ never touches.
+ */
+void SemanticValidator::refuseLocalsNothingReads(const StatementList& block) {
+   std::vector<SemanticValidator::DeclaredName> declared;
+   collectDeclarationsInThisBlock(block, declared);
+   std::set<std::string> reported;
+   for (const auto& [name, where, valueDoesNothing] : declared) {
+      if (!reported.insert(name).second) {
+         continue;
+      }
+      //the underscore is a claim about the name, so it is asked both ways round: one
+      //that says it is ignored and is then read has stopped meaning what it says, and
+      //the '[[maybe_unused]]' it generates would mislead a c++ reader too
+      if (name.starts_with('_')) {
+         if (namesUsed.contains(name)) {
+            report_error(where,
+                         "'" + name + "' says it is there to be ignored, and then it is read: drop the underscore");
+         }
+         continue;
+      }
+      if (!namesUsed.contains(name)) {
+         //held until the function has been walked through: a name that also turns out
+         //not to resolve where it is read later is one mistake with two symptoms, and
+         //'drop it' is the wrong half to tell an author who plainly wants the value
+         unreadLocals.emplace_back(name, where, valueDoesNothing);
+      }
+   }
+}
+
+/** Reports the names held back above, now that what else the function says is known. */
+void SemanticValidator::reportUnreadLocals() {
+   for (const auto& [name, where, valueDoesNothing] : unreadLocals) {
+      if (!namesReportedUndeclared.contains(name)) {
+         //a value the program never works out leaves nothing to keep, so dropping
+         //the statement is the whole of what there is to say. Where a call may have
+         //done something, the name is what keeps the call and the underscore is what
+         //says nothing reads what it answered
+         const std::string waysOut
+            = valueDoesNothing ? "" : ": drop it, or name it '_" + name + "' to say it is there to be ignored";
+         report_error(where, "'" + name + "' is assigned and never read" + waysOut);
+      }
+   }
+   unreadLocals.clear();
+   namesReportedUndeclared.clear();
+}
+
+/**
+ * @brief Refuses a loop variable the body never reads.
+ *
+ * An underscore marks a name as deliberately ignored, so it is exempt - and asked both
+ * ways round, as it is for a local and for a parameter.
+ */
+void SemanticValidator::refuseLoopVariablesNothingReads(const ForStatementNode& loop) {
+   const std::array<const std::string*, 2> bound {&loop.getLoopVariableName(), &loop.getValueVariableName()};
+   for (const std::string* const name : bound) {
+      if (name->empty()) {
+         continue;
+      }
+      if (name->starts_with('_')) {
+         if (namesUsed.contains(*name)) {
+            report_error(loop.getLocation(), "'" + *name
+                                                + "' says it is there to be ignored, and then the loop reads it: "
+                                                  "drop the underscore");
+         }
+         continue;
+      }
+      if (!namesUsed.contains(*name)) {
+         report_error(loop.getLocation(), "'" + *name
+                                             + "' is the loop variable and nothing in the loop reads it: drop it, "
+                                               "or name it '_" + *name + "' to say it is there to be ignored");
+      }
+   }
+}
+
+/**
+ * @brief Refuses a parameter the function never mentions.
+ *
+ * **pylint says the same** - W0613 unused-argument - and the generated c++ would not
+ * compile either, a parameter nothing reads drawing -Wunused-parameter from a build
+ * that treats warnings as errors. A name beginning with an underscore is exempt,
+ * because that is how both languages say a parameter is there to be ignored, and such
+ * a one is generated '[[maybe_unused]]'.
+ */
+void SemanticValidator::refuseParametersNothingUses(const FunctionDefNode& function, bool isExit) {
+   const ParameterList* const parameters = function.getParameters();
+   //__exit__'s three vanish into a destructor that takes nothing, so nothing can use
+   //them and python requires them anyway
+   if (parameters == nullptr || isExit) {
+      return;
+   }
+   for (const auto& parameter : parameters->getParameters()) {
+      const std::string& name = parameter->getName();
+      if (name == "self") {
+         continue;
+      }
+      //asked both ways round for the same reason as a local: the underscore is a claim,
+      //and a parameter that says it is ignored and is then used no longer means it
+      if (name.starts_with('_')) {
+         if (namesUsed.contains(name)) {
+            report_error(parameter->getLocation(), "'" + name + "' says it is there to be ignored, and then '"
+                                                      + function.getName() + "' uses it: drop the underscore");
+         }
+         continue;
+      }
+      if (!namesUsed.contains(name)) {
+         report_error(parameter->getLocation(), "'" + name + "' is a parameter of '" + function.getName()
+                                                   + "' that nothing in it uses: drop it, or rename it '_" + name
+                                                   + "' to say so on purpose");
+      }
+   }
+}
+
+namespace {
+
+   /** The call this statement is made of, whether it stands alone or is returned. */
+   const CallExpr* calledBy(const StatementNode* statement) {
+      const auto* const expressed = dynamic_cast<const ExpressionStatement*>(statement);
+      if (expressed != nullptr) {
+         return dynamic_cast<const CallExpr*>(expressed->getExpression());
+      }
+      const auto* const returned = dynamic_cast<const ReturnStatement*>(statement);
+      return returned == nullptr ? nullptr : dynamic_cast<const CallExpr*>(returned->getExpression());
+   }
+
+   /** Whether this statement is a call to the named function, by its plain name. */
+   bool callsItself(const StatementNode* statement, const std::string& name) {
+      const CallExpr* const call = calledBy(statement);
+      const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+      return callee != nullptr && callee->getName() == name;
+   }
+
+/**
+ * @brief Whether this statement can send control somewhere other than the next line.
+ *
+ * A branch, a loop or a return is where a way out of a recursion lives, so a call
+ * below one of them may be reached only sometimes - which is the whole difference
+ * between a recursion that ends and one that does not.
+ */
+   bool mayNotFallThrough(const StatementNode* statement) {
+      return dynamic_cast<const IfStatement*>(statement) != nullptr
+          || dynamic_cast<const ForStatementNode*>(statement) != nullptr
+          || dynamic_cast<const WhileStatement*>(statement) != nullptr
+          || dynamic_cast<const WithStatement*>(statement) != nullptr;
+   }
+
+}
+
+/**
+ * @brief Refuses a function that calls itself with nothing able to stop it.
+ *
+ * `def f(): f()` is a RecursionError in python and *infinite recursion detected* from
+ * the c++ compiler, so the generated project does not build at all. Only a call on the
+ * straight line from the first statement is refused: the walk stops at the first
+ * branch, loop or return, because that is where a way out lives and a recursion with
+ * one is ordinary. A call the compiler can still prove endless past that point is left
+ * to the compiler.
+ */
+void SemanticValidator::refuseEndlessRecursion(const FunctionDefNode& function) {
+   const StatementList* const body = function.getStatements();
+   //main calling itself is refused by the rule about calling main at all, which says
+   //something more useful about it - so this one stays quiet rather than reporting the
+   //same line twice
+   if (body == nullptr || function.getName() == "main") {
+      return;
+   }
+   for (const auto& statement : body->getStatements()) {
+      if (callsItself(statement.get(), function.getName())) {
+         report_error(statement->getLocation(), "infinite recursion detected");
+         return;
+      }
+      if (mayNotFallThrough(statement.get()) || dynamic_cast<const ReturnStatement*>(statement.get()) != nullptr) {
+         return;
+      }
+   }
+}
+
+void SemanticValidator::visit(const FunctionDefNode* fdn) {
+   refusePassInADocumentedBody(*fdn);
+   refuseTruncatedEscape(fdn->getDocString(), fdn->getLocation());
+   //a loop around the def does not lend its break to the body
+   const unsigned int enclosingLoopDepth = loopDepth;
+   loopDepth = 0;
+   const bool enclosingEnter = insideTheEnterMethod;
+   insideTheEnterMethod = fdn->getName() == "__enter__";
+   if (fdn->isMain()) {
+      hasProperMainFunction = true;
+      isInsideMain = true;
+   }
+   current_symbol_table = fdn->getCurrentSymbolTable();
+   const ParameterList* parameters = fdn->getParameters();
+   //__exit__ becomes a destructor, which takes nothing, so its three exception
+   //parameters vanish. python still requires them and mypy --strict still wants them
+   //annotated - and 'object' is the honest annotation there - so the annotations are
+   //left unchecked rather than being made to name a c++ type they never reach
+   const bool isExit = fdn->isMemberFunction() && fdn->getName() == "__exit__";
+   if (parameters != nullptr && !isExit) {
+      bool isFirst = true;
+      for (const auto& i : parameters->getParameters()) {
+         //'self' names the object a method is already bound to, and carries no
+         //annotation in python either
+         const bool isSelf = isFirst && fdn->isMemberFunction() && i->getName() == "self";
+         isFirst = false;
+         if (!isSelf && i->getType().is(BuiltinType::Unknown)) {
+            report_error(i->getLocation(), std::string("Missing type hint for parameter '") + i->getName() + "' of '"
+                                              + fdn->getName() + "'");
+         }
+         validateType(i->getType(), i->getLocation());
+      }
+   }
+   const std::vector<std::string> enclosingForbidden = forbiddenNames;
+   if (isExit) {
+      forbiddenNames.clear();
+      bool isFirst = true;
+      for (const auto& i : parameters->getParameters()) {
+         if (!isFirst) {
+            forbiddenNames.push_back(i->getName());
+         }
+         isFirst = false;
+      }
+   }
+   validateType(fdn->getReturnType(), fdn->getLocation());
+   //through the StatementList rather than over it, so the rules that belong to a
+   //whole scope - such as where a pass may stand - are actually applied
+   validateLifetimeDunder(*fdn);
+   const bool enclosingSelfWasUsed = selfWasUsed;
+   selfWasUsed = false;
+   const std::set<std::string> enclosingNamesUsed = namesUsed;
+   namesUsed.clear();
+   fdn->getStatements()->accept(this);
+   refuseParametersNothingUses(*fdn, isExit);
+   refuseEndlessRecursion(*fdn);
+   markNamesAssignedMoreThanOnce(*fdn->getStatements());
+   //a function that promises a value has to produce one however it is left. c++ says
+   //so with -Werror=return-type and **mypy says 'Missing return statement'**, so this
+   //is the floor rather than fastidious being strict
+   const Type& answers = fdn->getReturnType();
+   if (!answers.is(BuiltinType::None) && !answers.is(BuiltinType::Unknown)
+       && !definitelyReturns(fdn->getStatements())) {
+      report_error(fdn->getLocation(), "'" + fdn->getName() + "' is declared '-> " + describe(answers)
+                                          + "', so every path through it has to return a value");
+   }
+   reportUnreadLocals();
+   namesUsed = enclosingNamesUsed;
+   //a method that never mentions 'self' is a function that happens to live in a class.
+   //c++ says so out loud: cppcheck answers 'can be static' for the member function this
+   //generates, and tools/pre-commit.sh runs cppcheck over every generated project with
+   //--error-exitcode=1 - so accepting this means emitting c++ the gate itself refuses.
+   //A dunder is exempt: __init__ becomes a constructor and __exit__ or __del__ the
+   //destructor, and none of those can be static whatever it touches
+   const bool isMethod = fdn->getCurrentSymbolTable() != nullptr && fdn->getCurrentSymbolTable()->getParent() != nullptr
+                      && fdn->getCurrentSymbolTable()->getParent()->isClassScope();
+   //cppcheck folds '!selfWasUsed' to always true: it sees the assignment that clears the
+   //flag and not the one that sets it, because that one is in visit(MemberAccessExpr),
+   //reached through the accept() call between the two. The evidence the value does change
+   //is the behaviour - a method that uses 'self' is accepted, where a correct fold would
+   //report every method alike. Remove this when cppcheck follows a visitor callback, and
+   //check the warning really has gone rather than assuming it has.
+   //cppcheck-suppress knownConditionTrueFalse
+   if (isMethod && !selfWasUsed && !fdn->getName().starts_with("__")) {
+      report_error(fdn->getLocation(),
+                   "method '" + fdn->getName()
+                       + "' never uses 'self', so it is a function rather than a method. Write it with the "
+                         "'@staticmethod' decorator, or have it use the instance");
+   }
+   selfWasUsed = enclosingSelfWasUsed;
+   forbiddenNames = enclosingForbidden;
+   loopDepth = enclosingLoopDepth;
+   insideTheEnterMethod = enclosingEnter;
+   isInsideMain = false;
+}
+
+/**
+ * @brief The shape '__del__' has to have, which is a destructor's.
+ *
+ * c++ calls a destructor with nothing and has nowhere to put an answer. The parameter
+ * half is the sharper one: the destructor branch in codegen writes '~Class()' and never
+ * looks at the parameter list, so without this a second parameter is dropped in silence
+ * and only a body that uses it fails to build.
+ */
+void SemanticValidator::validateDelMethod(const FunctionDefNode& fdn) {
+   if (!fdn.getReturnType().is(BuiltinType::None)) {
+      report_error(fdn.getLocation(), "__del__ has to be '-> None'");
+   }
+   const ParameterList* const parameters = fdn.getParameters();
+   if (parameters == nullptr) {
+      return;
+   }
+   const auto besidesSelf = [](const auto& parameter) { return parameter->getName() != "self"; };
+   const auto given = std::ranges::count_if(parameters->getParameters(), besidesSelf);
+   if (given > 0) {
+      //pylint's own E0302, verbatim, plural and all - python calls __del__ with the
+      //object and nothing else, so the restriction is python's rather than c++'s
+      report_error(fdn.getLocation(), "The special method '__del__' expects 0 param(s), " + std::to_string(given)
+                                         + (given == 1 ? " was given" : " were given"));
+   }
+}
+
+/**
+ * @brief The shape the three lifetime dunders have to have to become c++.
+ *
+ * __enter__'s body runs in the constructor, which has nothing to return and no scope of
+ * its own; __exit__'s and __del__'s run in the destructor, which cannot return anything
+ * either and is called with nothing. The restrictions are real, so they are said out
+ * loud rather than left to the c++ compiler to phrase in its own terms.
+ */
+void SemanticValidator::validateLifetimeDunder(const FunctionDefNode& fdn) {
+   if (!fdn.isMemberFunction()) {
+      return;
+   }
+   if (fdn.getName() == "__exit__" && !fdn.getReturnType().is(BuiltinType::None)) {
+      report_error(fdn.getLocation(), "__exit__ has to be '-> None'");
+      return;
+   }
+   if (fdn.getName() == "__del__") {
+      validateDelMethod(fdn);
+      return;
+   }
+   if (fdn.getName() != "__enter__") {
+      return;
+   }
+   for (const auto& statement : fdn.getStatements()->getStatements()) {
+      const auto* const returned = dynamic_cast<const ReturnStatement*>(statement.get());
+      if (returned != nullptr) {
+         const auto* const name = dynamic_cast<const NameExpr*>(returned->getExpression());
+         if (name == nullptr || name->getName() != "self") {
+            report_error(returned->getLocation(),
+                         "__enter__ has to return self here, or return nothing. The with variable "
+                         "is the object itself, built where the block begins, so there is nowhere "
+                         "for a different object to go");
+         }
+         continue;
+      }
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement.get());
+      if (assignment != nullptr && dynamic_cast<const NameExpr*>(assignment->getLeftExpression()) != nullptr) {
+         report_error(assignment->getLocation(),
+                      "__enter__ cannot declare a variable of its own here. Its body is run by the "
+                      "constructor, which has no scope to put one in - assign to self instead");
+      }
+   }
+}
+
+void SemanticValidator::visit(const IfStatement* is) {
+   //saved rather than forced back to false at the end: forcing it would clear the flag
+   //for everything after an ordinary 'if' inside main(), so 'sys.argv' written below
+   //one would be wrongly refused as being outside main
+   const bool wasInsideMain = isInsideMain;
+   if (!hasProperMainFunction && is->isMain()) {
+      isInsideMain = true;
+   }
+   //the condition of the main if is deliberately not walked. IfStatement::isMain()
+   //already matched its exact shape - '__name__ == "__main__"', either way round - so
+   //there is nothing left to check, and walking it would report '__name__' as a name
+   //that was never declared, which is true of it and of no use to anybody
+   if (!is->isMain()) {
+      is->getExpression()->accept(this);
+   }
+   const StatementList* thenStatements = is->getThenStatements();
+   //the main guard is a block written under an 'if' like any other
+   refuseBlockWithNoStatement(thenStatements, is->getLocation(), "if");
+   current_symbol_table = thenStatements->getSymbolTable();
+   const bool wasInsideTheMainGuard = insideTheMainGuard;
+   insideTheMainGuard = is->isMain();
+   //the main guard's statements become the body of main() in the generated c++, so a
+   //name declared here is a local there and is held to what every other local is: the
+   //same program is otherwise refused inside a function and accepted in this block
+   const std::set<std::string> enclosingNamesUsed = namesUsed;
+   if (is->isMain()) {
+      namesUsed.clear();
+   }
+   thenStatements->accept(this);
+   if (is->isMain()) {
+      markNamesAssignedMoreThanOnce(*thenStatements);
+      reportUnreadLocals();
+      namesUsed = enclosingNamesUsed;
+   }
+   insideTheMainGuard = wasInsideTheMainGuard;
+   //an elif hangs off the if as another if, and has to be walked like one
+   if (is->getElseIf() != nullptr) {
+      is->getElseIf()->accept(this);
+   }
+   const StatementList* elseStatements = is->getElseStatements();
+   if (elseStatements != nullptr) {
+      //reported at the 'if' that owns the else: a StatementList's own location runs to
+      //the end of its first line, which would put the range past the end of a line
+      refuseBlockWithNoStatement(elseStatements, is->getLocation(), "else");
+      current_symbol_table = elseStatements->getSymbolTable();
+      elseStatements->accept(this);
+   }
+   isInsideMain = wasInsideMain;
+   current_symbol_table = thenStatements->getSymbolTable()->getParent();
+}
+
+void SemanticValidator::visit(const ImportStatement* is) {
+   //a name taken out of a stdlib module is written into the generated c++ as it stands,
+   //so one fastidious has no rule for is a name c++ never heard of. Asked here rather
+   //than where it is used: the import is where the module and the name are both known
+   if (python::builtins::is_builtin_module(is->getModuleName()) && !is->getImportedName().empty()
+       && !isSupportedModuleName(is->getModuleName(), is->getImportedName())) {
+      report_error(is->getLocation(),
+                   "fastidious has no c++ meaning for '" + is->getModuleName() + "." + is->getImportedName() + "' yet");
+      return;
+   }
+   if (python::builtins::is_builtin_module(is->getModuleName()) && is->getImportedName().empty()) {
+      //'import os' binds the name 'os' and declares no symbol, so this is what lets a
+      //later 'os.remove' be told apart from a name nothing ever imported
+      importedModules.insert(is->getModuleName());
+   }
+   if (!python::builtins::is_builtin_module(is->getModuleName())) {
+      const std::filesystem::path filePath = main_file_name.parent_path() / std::string(is->getModuleName() + ".py");
+      if (!std::filesystem::exists(filePath)) {
+         report_error(is->getLocation(), std::string("module ") + filePath.string() + " not found");
+      }
+   }
+}
+
+void SemanticValidator::visit(const JoinedStringExpr* jse) {
+   const FstringMiddleList* ml = jse->getMiddleList();
+   if (ml != nullptr) {
+      ml->accept(this);
+   }
+}
+
+void SemanticValidator::visit(const KeywordArgument* ka) {
+      //the value is an ordinary expression; whether a keyword argument may stand here
+      //at all is a question about the call, and is answered in visit(CallExpr)
+   ka->getExpression()->accept(this);
+}
+void SemanticValidator::visit(const ListExpr* le) {
+   //the elements are walked with nothing declared, so a literal nested inside one is
+   //measured against its own elements rather than against the enclosing statement
+   const Type declaredHere = declaredForTheLiteral;
+   declaredForTheLiteral = Type();
+   le->getElements()->accept(this);
+   refuseMixedElements(le->getElements(), declaredHere, le->getLocation(), "list");
+   if (declaredHere.is(BuiltinType::Unknown)) {
+      //nothing was declared, so what the literal holds is the only thing that says so
+      validateType(le->getType(), le->getLocation());
+   }
+   declaredForTheLiteral = declaredHere;
+}
+
+/**
+ * @brief Refuses an attribute hung off a function reached through a module.
+ *
+ * `sys.exit` is a function, and python raises AttributeError for an attribute of one.
+ * It matters more here than the message suggests: lowering rewrites the inner access
+ * into what the function means in c++, so an outer access is left with nothing on its
+ * left at all.
+ */
+void SemanticValidator::refuseAttributeOfAModuleFunction(const MemberAccessExpr& access) {
+   const auto* const receiver = dynamic_cast<const MemberAccessExpr*>(access.getLeftExpression());
+   const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   if (receiver == nullptr || field == nullptr) {
+      return;
+   }
+   const auto* const module = dynamic_cast<const NameExpr*>(receiver->getLeftExpression());
+   const auto* const named = dynamic_cast<const NameExpr*>(receiver->getRightExpression());
+   if (module == nullptr || named == nullptr || !isSupportedModuleName(module->getName(), named->getName())) {
+      return;
+   }
+   report_error(access.getLocation(), "'" + module->getName() + "." + named->getName()
+                                         + "' is a function, so it has no '" + field->getName() + "' to read");
+}
+
+/**
+ * @brief Refuses a module's function standing anywhere but in front of its arguments.
+ *
+ * `sys.exit` without brackets is the function itself, which python treats as an
+ * ordinary value. Lowering rewrites it into what it means in c++ - inside main, a
+ * `return` - so a value position is handed a statement: `std::cout << return;`.
+ *
+ * The rule about a declared function's name is the same one. A module's function takes
+ * a different road, through a member access rather than a plain name, which is why it
+ * needs asking separately. `sys.argv` is data and may stand wherever a value may.
+ */
+void SemanticValidator::refuseModuleFunctionAsAValue(const MemberAccessExpr& access) {
+   const auto* const module = dynamic_cast<const NameExpr*>(access.getLeftExpression());
+   const auto* const named = dynamic_cast<const NameExpr*>(access.getRightExpression());
+   //a function standing where an attribute is read off it is refused by the rule
+   //about that, which names the mistake rather than the family it belongs to
+   if (module == nullptr || named == nullptr || &access == reachedCalleeBeingWalked
+       || &access == reachedReceiverBeingWalked) {
+      return;
+   }
+   if (!isSupportedModuleFunction(module->getName(), named->getName())
+       || current_symbol_table->lookup(module->getName()) != nullptr) {
+      return;
+   }
+   report_error(access.getLocation(), "'" + module->getName() + "." + named->getName()
+                                         + "' is a function, so it can only be written in front of its "
+                                           "arguments, as in '" + module->getName() + "." + named->getName() + "(...)'");
+}
+
+/**
+ * @brief Refuses a '.' followed by something that is not a name.
+ *
+ * An attribute is named, so python takes a name after the dot and nothing else -
+ * `print('a'. 'b')` is a SyntaxError there. The grammar here takes any primary
+ * expression, which is what lets a literal through, and the generated c++ then reads
+ * `"a"."b"` and does not compile.
+ */
+void SemanticValidator::refuseAttributeThatIsNotAName(const MemberAccessExpr& access) {
+   const ExpressionNode* const attribute = access.getRightExpression();
+   if (attribute == nullptr || dynamic_cast<const NameExpr*>(attribute) != nullptr) {
+      return;
+   }
+   report_error(access.getLocation(), "a '.' is followed by the name of an attribute, and this is "
+                                         + describeWithArticle(attribute->getType()));
+}
+
+void SemanticValidator::visit(const MemberAccessExpr* mae) {
+   refuseAttributeThatIsNotAName(*mae);
+   refuseAttributeOfAModuleFunction(*mae);
+   refuseModuleFunctionAsAValue(*mae);
+   if (dynamic_cast<const NameExpr*>(mae->getLeftExpression()) != nullptr
+       && dynamic_cast<const NameExpr*>(mae->getRightExpression()) != nullptr) {
+      const std::string firstName(dynamic_cast<const NameExpr*>(mae->getLeftExpression())->getName());
+      const std::string lastName(dynamic_cast<const NameExpr*>(mae->getRightExpression())->getName());
+      //reaching through a name is reading it, and two of the branches below answer and
+      //return before the left side is ever walked
+      namesUsedAnywhere.insert(firstName);
+      if (firstName == "self") {
+         selfWasUsed = true;
+      }
+      if (firstName == "sys" && lastName == "argv") {
+         if (!isInsideMain) {
+            report_error(mae->getLocation(), "sys.argv is only accessible from within the main function");
+         }
+         return;
+      }
+      //'import math' declares nothing, the name standing for the module itself, so a
+      //name reached through it is recognised by its spelling. Without this it reaches
+      //the generated source as 'math.sqrt', which c++ reads as a member of a variable
+      //that was never declared
+      if (python::builtins::is_builtin_module(firstName) && current_symbol_table->lookup(firstName) == nullptr
+          && !isSupportedModuleName(firstName, lastName)) {
+         report_error(mae->getLocation(), "fastidious has no c++ meaning for '" + firstName + "." + lastName + "' yet");
+         return;
+      }
+   }
+   const NameExpr* const enclosingReceiver = receiverBeingWalked;
+   const MemberAccessExpr* const enclosingReached = reachedReceiverBeingWalked;
+   receiverBeingWalked = dynamic_cast<const NameExpr*>(mae->getLeftExpression());
+   reachedReceiverBeingWalked = dynamic_cast<const MemberAccessExpr*>(mae->getLeftExpression());
+   mae->getLeftExpression()->accept(this);
+   reachedReceiverBeingWalked = enclosingReached;
+   receiverBeingWalked = enclosingReceiver;
+   //the right hand side names an attribute of the object on the left, not something in
+   //the current scope, so it cannot be checked as a plain name. Whether the class has
+   //it is asked in TypeInferenceVisitor, the receiver's type being what names the class
+}
+
+namespace {
+
+   /**
+    * @brief What to say about a name nothing in scope declares.
+    *
+    * An attribute is the one case where what the author wants is in plain sight and the
+    * spelling is the whole of what is wrong, python not looking in a class body for a
+    * bare name. python says the same thing - *Did you mean: 'self.species'?*
+    */
+   std::string undeclaredNameComplaint(const std::string& name, SymbolTable* const scope) {
+      const SymbolTable* const body = scope == nullptr ? nullptr : scope->getClosestClass();
+      if (body != nullptr && body->lookupInThisScope(name) != nullptr) {
+         return "'" + name + "' is an attribute of '" + body->getName()
+              + "' rather than a name in scope here: write 'self." + name + "'";
+      }
+      return "'" + name + "' has not been declared";
+   }
+
+}
+
+/**
+ * @brief Refuses a local read on a line above the one that assigns it.
+ *
+ * python resolves a local by where it is written, so one whose assignment stands below
+ * the line reading it holds nothing yet - UnboundLocalError there, used-before-def to
+ * mypy and E0601 to pylint - and the generated c++ names a variable it declares later.
+ *
+ * A function is exempt, being callable above its definition, and so is everything the
+ * module declares: python resolves one of those when the function runs rather than
+ * where it is written, so a constant may be declared below its reader.
+ */
+void SemanticValidator::refuseReadBeforeAssignment(const NameExpr& name, const Symbol& symbol) {
+   const SymbolTable* const declaring = scopeDeclaring(current_symbol_table, name.getName());
+   const bool isALocal = declaring != nullptr && declaring->getParent() != nullptr;
+   if (isALocal && !symbol.isFunction() && symbol.getFirstLocation().begin.line > name.getLocation().begin.line) {
+      report_error(name.getLocation(), "'" + name.getName()
+                                          + "' is used before it is assigned: move the assignment above the "
+                                            "line that reads it");
+   }
+   //the same name read by the statement that declares it - 'count = count + 1' with
+   //nothing above it. Both stand on one line, so only the walk can tell them apart
+   if (name.getName() == nameBeingDeclared) {
+      report_error(name.getLocation(),
+                   "'" + name.getName() + "' is read by the statement that declares it, so it has no value yet");
+   }
+}
+
+void SemanticValidator::visit(const NameExpr* ne) {
+   //'words[at]' reads 'at' as surely as it reads 'words', and the subscript hangs off
+   //this node rather than standing beside it. Without this walk a name used only as an
+   //index looks unused, and an undeclared one is never reported at all
+   if (ne->getSubscript() != nullptr) {
+      ne->getSubscript()->accept(this);
+   }
+   //what a parameter nothing uses is found by: every name the body mentions lands here,
+   //the declaration check below having to see them all anyway
+   namesUsed.insert(ne->getName());
+   namesUsedAnywhere.insert(ne->getName());
+   //no naming convention is enforced from here, and a use is the wrong place for one
+   //anyway: a name used ten times would be reported ten times. A class name is already
+   //checked where it is declared, by SymbolTable::classNameProblem.
+   //
+   //TODO(nyllet): refuse a function, parameter or variable that is not snake_case, at
+   //the point it is declared. pylint reports C0103 for one, so the floor says refuse it.
+   //The matching rule for a constant does NOT follow: pylint asks for UPPER_CASE only
+   //where it can infer the value, so a module level name bound to a call is clean to
+   //pylint and to fastidious alike, and a blanket rule would refuse it.
+   if (std::ranges::find(forbiddenNames, ne->getName()) != forbiddenNames.end()) {
+      //an __exit__ that looks at the exception is not a destructor: a destructor
+      //cannot see one, and __exit__ runs exactly once, so it cannot be both
+      report_error(ne->getLocation(),
+                   "'" + ne->getName() + "' is one of __exit__'s exception parameters and cannot be read");
+      return;
+   }
+   //'self' is the instance in python and may stand anywhere a value may. Here it is
+   //the dropped first parameter of a member function, written 'this->' and only in
+   //front of a member - so a bare one reaches the generated c++ as a name c++ never
+   //declared. __enter__'s 'return self' is the exception: lowering drops it, a
+   //constructor having nothing to return
+   if (ne->getName() == "self" && ne != receiverBeingWalked) {
+      report_error(ne->getLocation(),
+                   "'self' is the object itself rather than one of its values: write "
+                   "'self.<attribute>' or call a method on it");
+      return;
+   }
+   //a stdlib module's name is exempt from the declaration check only where the module
+   //was imported. Exempting every module name instead let 'random(x)' through in a
+   //program that imports nothing, and c's random() from <cstdlib> then took the call
+   const bool namesAnImportedModule = importedModules.contains(ne->getName());
+   if (!python::builtins::is_builtin_function(ne->getName()) && !namesAnImportedModule) {
+      const Symbol* sym = current_symbol_table->lookup(ne->getName());
+      if (sym == nullptr && !python::builtins::is_builtin_name(ne->getName())) {
+         namesReportedUndeclared.insert(ne->getName());
+         report_error(ne->getLocation(), undeclaredNameComplaint(ne->getName(), current_symbol_table));
+         hasErrors = true;
+      }
+      if (sym != nullptr) {
+         refuseReadBeforeAssignment(*ne, *sym);
+      }
+      //a function's name standing anywhere but in front of its arguments reaches the
+      //generated c++ as the function itself, where 'alias = framed' is a conversion to
+      //the return type and 'print(framed)' takes its address. pylint W0143 covers the
+      //comparison alone, so the rest is fastidious's own call
+      //a name bound by 'from os import getenv' is a function too, and carries the
+      //module it came from rather than the marker a declared one gets
+      const bool imported = sym != nullptr && isSupportedModuleFunction(sym->getImportedFrom(), ne->getName());
+      if (sym != nullptr && (sym->isFunction() || imported) && ne != calleeBeingWalked) {
+         report_error(ne->getLocation(), "'" + ne->getName()
+                                            + "' is a function, which fastidious cannot use as a value. Call it: '"
+                                            + ne->getName() + "(...)'");
+      }
+      //a class's name is a type in the generated c++, and a type may stand in front of
+      //a call's brackets or before the dot of a class attribute and nowhere else
+      if (ne != calleeBeingWalked && ne != receiverBeingWalked
+          && current_symbol_table->findClass(ne->getName()) != nullptr) {
+         report_error(ne->getLocation(), "'" + ne->getName()
+                                            + "' is a class, which fastidious cannot use as a value. Build one: '"
+                                            + ne->getName() + "(...)'");
+      }
+      return;
+   }
+   //a builtin fastidious cannot write in c++ would otherwise reach the generated source
+   //as it stands, where the name means nothing. A program declaring one of its own is a
+   //different thing and keeps it, which is what the lookup asks
+   const bool supported = isSupportedBuiltin(ne->getName()) && (ne->getName() != "range" || walkingWhatAForWalks);
+   if (python::builtins::is_builtin_function(ne->getName()) && !supported
+       && current_symbol_table->lookup(ne->getName()) == nullptr && !unnecessaryStrNames.contains(ne)) {
+      report_error(ne->getLocation(),
+                   "'" + ne->getName() + "' is a python builtin that fastidious has no c++ meaning for yet");
+   }
+   //a builtin is a function like any other, and the same holds for it: standing
+   //anywhere but in front of its arguments, 'len' reaches the generated c++ as a name
+   //c++ never declared. A program that declares one of its own keeps it, which is what
+   //the lookup asks
+   if (supported && ne != calleeBeingWalked && current_symbol_table->lookup(ne->getName()) == nullptr) {
+      report_error(ne->getLocation(), "'" + ne->getName()
+                                         + "' is a python builtin, which fastidious cannot use as a value. Call it: '"
+                                         + ne->getName() + "(...)'");
+   }
+}
+
+void SemanticValidator::visit([[maybe_unused]] const NoneExpr* node) {
+      //a None on its own is fine. Where it may stand is the restriction, and that is
+      //checked by whoever owns it - see visit(AssignStatementNode)
+}
+void SemanticValidator::visit(const NumberExpr*) {
+   //nothing much to do?
+}
+
+void SemanticValidator::visit(const BreakStatement* bs) {
+   requireEnclosingLoop(bs->getLocation(), "break");
+}
+
+void SemanticValidator::visit(const ContinueStatement* cs) {
+   requireEnclosingLoop(cs->getLocation(), "continue");
+}
+
+/**
+ * break and continue both need a loop to act on, and neither can see one through a
+ * function boundary - which is why this counts loops rather than looking at the
+ * block it is written in.
+ */
+void SemanticValidator::requireEnclosingLoop(const yy::location& loc, const std::string& keyword) {
+   if (loopDepth == 0) {
+      report_error(loc, keyword + " can only be written inside a for or a while loop");
+   }
+}
+
+void SemanticValidator::visit([[maybe_unused]] const PassStatement* node) {
+   //validated in the StatementList instead
+}
+
+void SemanticValidator::visit(const PositionalArgument* parg) {
+   parg->getArgument()->accept(this);
+}
+
+void SemanticValidator::visit(const ReturnStatement* rs) {
+   const ExpressionNode* en = rs->getExpression();
+   if (en == nullptr) {
+      return;
+   }
+   //'return self' is what nearly every __enter__ ends with, and lowering drops it: a
+   //constructor has nothing to return, the object being self. It is the ONE bare
+   //'self' that means something here, so it is let past rather than walked - anywhere
+   //else in __enter__ a bare one is as untranslatable as it is in any other method
+   const auto* const named = dynamic_cast<const NameExpr*>(en);
+   if (insideTheEnterMethod && named != nullptr && named->getName() == "self") {
+      return;
+   }
+   en->accept(this);
+}
+
+void SemanticValidator::visit(const SetExpr* se) {
+   //the elements are walked with nothing declared, so a literal nested inside one is
+   //measured against its own elements rather than against the enclosing statement
+   const Type declaredHere = declaredForTheLiteral;
+   declaredForTheLiteral = Type();
+   if (se->getElements() != nullptr) {
+      se->getElements()->accept(this);
+   }
+   refuseMixedElements(se->getElements(), declaredHere, se->getLocation(), "set");
+   if (declaredHere.is(BuiltinType::Unknown)) {
+      //nothing was declared, so what the literal holds is the only thing that says so
+      validateType(se->getType(), se->getLocation());
+   }
+   declaredForTheLiteral = declaredHere;
+}
+
+namespace {
+
+   /**
+    * @brief How many statements of a block python would count, which a comment is not.
+    *
+    * fastidious reads a comment as a statement - it is carried into the generated c++,
+    * it is indented with the block it belongs to, and it may stand between statements.
+    * python throws comments away before it ever counts anything, so a block holding
+    * nothing else is empty to python and an IndentationError.
+    */
+   std::size_t realStatementsIn(const StatementList* statements) {
+      if (statements == nullptr) {
+         return 0;
+      }
+      return static_cast<std::size_t>(std::ranges::count_if(statements->getStatements(), [](const auto& statement) {
+         return dynamic_cast<const CommentNode*>(statement.get()) == nullptr;
+      }));
+   }
+
+}
+
+/**
+ * @brief Refuses a block that holds no statement python would count.
+ *
+ * python wants something indented under an `if`, a `for`, a `while`, an `else` or a
+ * `with`, and a comment is not it. A function or a class is a different matter: its
+ * docstring is a statement to python, so a body holding only that is complete.
+ *
+ * The wording is python's, and the advice is the one python's own tutorial gives.
+ */
+void SemanticValidator::refuseBlockWithNoStatement(const StatementList* body, const yy::location& where,
+                                                   const std::string& opener) {
+   if (realStatementsIn(body) != 0) {
+      return;
+   }
+   report_error(
+      where, "expected an indented block after '" + opener + "': write 'pass' where the block is meant to do nothing");
+}
+
+/**
+ * @brief Refuses a pass in a function body that already holds a docstring.
+ *
+ * A pass stands in for a block that would otherwise be empty, and a documented body
+ * never is - so the pass stands in for nothing. pylint says the same, W0107.
+ *
+ * A body with no docstring is a different matter and is left alone: a private method
+ * is not required to carry one, and there the pass is all that keeps the body from
+ * being empty.
+ */
+void SemanticValidator::refusePassInADocumentedBody(const FunctionDefNode& function) {
+   const StatementList* const body = function.getStatements();
+   if (body == nullptr || function.getDocString().empty() || body->getStatements().size() != 1) {
+      return;
+   }
+   const auto& only = body->getStatements().front();
+   if (dynamic_cast<const PassStatement*>(only.get()) == nullptr) {
+      return;
+   }
+   report_error(only->getLocation(), "this pass is unnecessary: the docstring above it already fills the body");
+}
+
+void SemanticValidator::visit(const StatementList* sl) {
+   //a pass stands in for a block that would otherwise be empty, so one in a block
+   //holding anything else could be removed. Each of them is reported rather than the
+   //first or the last: two passes are two statements that do nothing, which is what
+   //pylint says about them as well
+   //a comment does not make a block non-empty, so it does not make a pass unnecessary
+   //either - which is the same question asked the other way round
+   const bool alone = realStatementsIn(sl) == 1;
+   //a block's own names are read in it or in the blocks nested inside it, and nowhere
+   //else: one written here and read after the block has ended is already refused for
+   //escaping. So the uses are gathered afresh and handed back to the enclosing block
+   //afterwards, a name reached from in here having been used out there as well
+   const std::set<std::string> enclosingNamesUsed = namesUsed;
+   namesUsed.clear();
+   std::pair<std::string, std::string> alreadyLeft;
+   bool saidSo = false;
+   for (const auto& i : sl->getStatements()) {
+      if (!alone && dynamic_cast<const PassStatement*>(i.get()) != nullptr) {
+         report_error(i->getLocation(),
+                      "this pass is unnecessary: a pass stands in for an empty block, "
+                      "and this block has other statements");
+      }
+      //**pylint says the same** - W0101 unreachable - and the first one is enough:
+      //everything below it is out of reach for the one reason. A comment is exempt,
+      //being what a reader rather than the program is meant to reach, and a pass has
+      //the rule above to answer for it
+      if (!alreadyLeft.first.empty() && !saidSo && dynamic_cast<const CommentNode*>(i.get()) == nullptr
+          && dynamic_cast<const PassStatement*>(i.get()) == nullptr) {
+         report_error(i->getLocation(), "nothing can reach this statement: the '" + alreadyLeft.first
+                                           + "' above it leaves the " + alreadyLeft.second);
+         saidSo = true;
+      }
+      i->accept(this);
+      if (alreadyLeft.first.empty()) {
+         alreadyLeft = whatIsLeftBy(i.get());
+      }
+   }
+   refuseLocalsNothingReads(*sl);
+   namesUsed.insert(enclosingNamesUsed.begin(), enclosingNamesUsed.end());
+}
+
+namespace {
+
+   /** python's complaint about an escape it does not know, and what to write instead. */
+   std::string unknownEscapeComplaint(char escaped) {
+      return std::string("unknown escape sequence '\\") + escaped + "': write '\\\\" + escaped
+           + "' to mean a backslash";
+   }
+
+/**
+ * @brief Whether the text ends in a backslash that escapes whatever comes next.
+ *
+ * An f-string's literal text stops at the '{' of a placeholder, so a backslash at the
+ * very end of one escapes a character held by the next token. The scan below cannot
+ * see it: it asks what FOLLOWS a backslash, and here that is in a piece of its own.
+ *
+ * An even run escapes itself and means a backslash, which is what python reads too.
+ */
+   bool endsInALooseBackslash(std::string_view text) {
+      std::size_t trailing = 0;
+      while (trailing < text.size() && text[text.size() - 1 - trailing] == '\\') {
+         ++trailing;
+      }
+      return trailing % 2 == 1;
+   }
+
+/**
+ * The first character python would refuse after a backslash, if the text holds one.
+ *
+ * python takes `\\n`, `\\t`, a doubled backslash, either quote, `\\a\\b\\f\\r\\v`, an octal
+ * digit, `\\x`, and `\\N`, `\\u`, `\\U`; anything else draws a SyntaxWarning saying it will
+ * stop working. c++ reads every one of those the same way, so what is left over is
+ * exactly the set python is warning about - and c++ either refuses it or, for `\\?` and
+ * `\\e`, reads it as something else entirely.
+ *
+ * The backslashes are doubled above because doxygen claims several single letters as
+ * commands of its own, and clang checks what a doc comment says.
+ */
+   std::optional<char> escapePythonWouldRefuse(std::string_view text) {
+      constexpr std::string_view known = R"(\'"abfnrtv01234567xNuU)";
+      for (std::size_t at = 0; at + 1 < text.size(); ++at) {
+         if (text[at] != '\\') {
+            continue;
+         }
+         if (known.find(text[at + 1]) == std::string_view::npos) {
+            return text[at + 1];
+         }
+         ++at;   //an escaped character cannot begin an escape of its own
+      }
+      return std::nullopt;
+   }
+
+/**
+ * The escape python would call truncated or malformed, if the text holds one.
+ *
+ * `\\x` wants two hex digits after it, `\\u` four and `\\U` eight, and `\\N` wants a name in
+ * braces. python refuses the file outright when one of them is short. c++ reads as many
+ * hex digits as it finds, so the same literal is different text in the two languages -
+ * and for `\\x` it is worse than that, c++ reading an unbounded run of them.
+ *
+ * The wording follows python's, which names the shape it wanted.
+ */
+   std::optional<std::string> truncatedEscape(std::string_view text) {
+      for (std::size_t at = 0; at + 1 < text.size(); ++at) {
+         if (text[at] != '\\') {
+            continue;
+         }
+         const char letter = text[at + 1];
+         if (letter == 'N' && (at + 2 >= text.size() || text[at + 2] != '{')) {
+            return R"(malformed \N character escape: it names a character, as in '\N{BULLET}')";
+         }
+         const std::size_t wanted = letter == 'x' ? 2 : (letter == 'u' ? 4 : (letter == 'U' ? 8 : 0));
+         if (wanted != 0) {
+            std::size_t digits = 0;
+            while (digits < wanted && at + 2 + digits < text.size()
+                   && std::isxdigit(static_cast<unsigned char>(text[at + 2 + digits])) != 0) {
+               ++digits;
+            }
+            if (digits < wanted) {
+               return std::string("truncated \\") + letter + std::string(wanted, 'X')
+                    + " escape: " + std::to_string(wanted) + " hex digits must follow";
+            }
+         }
+         ++at;   //an escaped character cannot begin an escape of its own
+      }
+      return std::nullopt;
+   }
+
+   /** Whether the text holds '\\0' spelling a NUL, rather than '\\07' spelling a bell. */
+   bool holdsOctalNul(std::string_view text) {
+      for (std::size_t at = text.find("\\0"); at != std::string_view::npos; at = text.find("\\0", at + 2)) {
+         std::size_t after = at + 2;
+         while (after < text.size() && text[after] == '0') {
+            ++after;
+         }
+         //'\\0', '\\00' and '\\000' are all a NUL; '\\012' is an octal escape of its own
+         if (after >= text.size() || text[after] < '1' || text[after] > '7') {
+            return true;
+         }
+      }
+      return false;
+   }
+
+}
+
+/**
+ * Refuses an escape sequence python does not know, in a string or an f-string alike.
+ *
+ * Reported from both, because the text of an f-string reaches the generated c++ by its
+ * own route - a rule written for one of them would leave the other saying something
+ * else entirely, which is how `\?` came to mean a question mark on one side and a
+ * backslash and a question mark on the other.
+ */
+bool SemanticValidator::refuseUnknownEscape(const std::string& text, const yy::location& where) {
+   const std::optional<char> refused = escapePythonWouldRefuse(text);
+   if (!refused.has_value()) {
+      return false;
+   }
+   report_error(where, unknownEscapeComplaint(*refused));
+   return true;
+}
+
+/**
+ * Refuses an escape python reads as truncated, in a string or an f-string alike.
+ *
+ * Reported from both for the same reason the unknown-escape rule is: the text of an
+ * f-string reaches the generated c++ by its own route.
+ */
+bool SemanticValidator::refuseTruncatedEscape(const std::string& text, const yy::location& where) {
+   const std::optional<std::string> refused = truncatedEscape(text);
+   if (!refused.has_value()) {
+      return false;
+   }
+   report_error(where, *refused);
+   return true;
+}
+
+/**
+ * Refuses a backslash standing at the end of an f-string's literal text.
+ *
+ * What it escapes is the '{' of the placeholder after it, which python reads as the
+ * unknown escape '\{' and warns will stop working. The generated c++ is worse than
+ * merely different: the backslash escapes the literal's own closing quote, so the
+ * source does not compile.
+ */
+void SemanticValidator::refuseLooseBackslash(const std::string& text, const yy::location& where) {
+   if (endsInALooseBackslash(text)) {
+      report_error(where, unknownEscapeComplaint('{'));
+   }
+}
+
+void SemanticValidator::visit(const StringExpr* node) {
+   //python counts characters and keeps going past a NUL; c++ writes the literal into a
+   //'const char[]', where a NUL is where the string ends. So 'a\\0b' is three characters
+   //in python and one in the generated program - a silent wrong answer rather than a
+   //file that will not compile, which is the worse of the two
+   const std::string& text = node->getString();
+   if (refuseUnknownEscape(text, node->getLocation()) || refuseTruncatedEscape(text, node->getLocation())) {
+      return;
+   }
+   if (text.find("\\x00") == std::string::npos && !holdsOctalNul(text)) {
+      return;
+   }
+   report_error(node->getLocation(), "a string cannot hold a null character");
+}
+
+void SemanticValidator::visit(const TupleExpr* te) {
+   te->getElements()->accept(this);
+}
+
+void SemanticValidator::visit(const UnaryExpr* ue) {
+   ue->getExpression()->accept(this);
+}
+
+void SemanticValidator::visit(const WhileStatement* ws) {
+   ws->getExpression()->accept(this);
+   refuseBlockWithNoStatement(ws->getStatements(), ws->getLocation(), "while");
+   SymbolTable* const enclosing = current_symbol_table;   //see visit(ForStatementNode)
+   current_symbol_table = ws->getStatements()->getSymbolTable();
+   ++loopDepth;
+   ws->getStatements()->accept(this);
+   --loopDepth;
+   current_symbol_table = enclosing;
+}
+
+void SemanticValidator::visit(const WithStatement* ws) {
+   validateWith(*ws);
+   const CallExpr* const enclosing = withResourceCall;
+   withResourceCall = ws->getOpenCall();
+   ws->getExpression()->accept(this);
+   withResourceCall = enclosing;
+   refuseBlockWithNoStatement(ws->getStatements(), ws->getLocation(), "with");
+   SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
+   current_symbol_table = ws->getStatements()->getSymbolTable();
+   ws->getStatements()->accept(this);
+   current_symbol_table = enclosingScope;
+}
+
+/**
+ * @brief What a with statement may open: a file, or a context manager of the author's own.
+ *
+ * c++ needs no __exit__ for either: a stream's destructor closes the file however the
+ * block is left, and a manager's own destructor is what '__exit__' becomes.
+ */
+void SemanticValidator::validateWith(const WithStatement& ws) {
+   if (ws.getOpenCall() == nullptr) {
+      validateManagedWith(ws);
+      return;
+   }
+   if (ws.getFileNameArgument() == nullptr) {
+      report_error(ws.getLocation(), "open() needs the name of the file to open");
+      return;
+   }
+   if (ws.getPositionalArgumentCount() > 2) {
+      //buffering and the error/newline policies are the arguments after the mode, and
+      //none of them has anything a std::ifstream can be told
+      report_error(ws.getLocation(),
+                   "open() takes a name and a mode here, and nothing else positionally. "
+                   "Buffering and the error policy have no equivalent to pass on to a c++ stream");
+      return;
+   }
+   //two different complaints, because they ask the author for different things: one
+   //for a mode that cannot be worked out here, one for a mode that can and is not
+   //implemented. python's mode string also carries 'b' for binary, '+' for both
+   //directions and 'x' for refusing to overwrite, and each is a different c++ stream
+   //or open flag
+   const std::optional<std::string> mode = ws.writtenMode();
+   if (!mode.has_value()) {
+      report_error(ws.getModeArgument()->getLocation(),
+                   "the mode has to be known here: write 'r', 'w' or 'a', or a name bound once "
+                   "to one of them");
+      return;
+   }
+   //python refuses binary mode and an encoding together, bytes being handed over with
+   //nothing done to them, so this pair stays refused whatever of the mode string is
+   //understood later. It is worth its own sentence because the one below tells the
+   //author to wait, and waiting would not help here
+   const auto& arguments = ws.getOpenCall()->getArguments()->getArguments();
+   const bool hasEncoding = std::ranges::any_of(arguments, [](const auto& argument) {
+      const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get());
+      return keyword != nullptr && keyword->getKeyword() == "encoding";
+   });
+   if (mode->contains('b') && hasEncoding) {
+      report_error(ws.getModeArgument()->getLocation(),
+                   "binary mode hands back bytes, which nothing has decoded, so it cannot be given "
+                   "an encoding as well - drop one of the two");
+      return;
+   }
+   if (*mode != "r" && *mode != "w" && *mode != "a") {
+      report_error(ws.getModeArgument()->getLocation(),
+                   "the mode has to be 'r', 'w' or 'a' - read, write or append. Binary mode, the "
+                   "'+' modes and 'x' are not implemented yet");
+   }
+}

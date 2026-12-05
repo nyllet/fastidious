@@ -1,0 +1,1 @@
+tests/negative/syntax/lone_brace_in_an_fstring.py:18.27 [ERROR] f-string: single '}' is not allowed: write '}}' where the text is meant to hold one

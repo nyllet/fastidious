@@ -1,0 +1,44 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(range_counts_with_a_wide_enough_counter LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(range_counts_with_a_wide_enough_counter ${SOURCES})
+
+==== src/range_counts_with_a_wide_enough_counter.cpp
+#include <iostream>
+/** @brief a counted loop counts in whatever width its bounds need ... */
+/** @brief count four ranges, three of them past what an int holds ... */
+int main() {
+for (int small = 0; small < 3; ++small) {
+std::cout << small << '\n';
+}
+
+for (long long stepped = 2; stepped < 10; stepped += 77211594172) {
+std::cout << stepped << '\n';
+}
+
+for (long long high = 77211594172; high < 77211594175; ++high) {
+std::cout << high << '\n';
+}
+
+constexpr long long stop = 2147483650;
+for (long long crossing = 2147483647; crossing < stop; ++crossing) {
+std::cout << crossing << '\n';
+}
+
+
+}

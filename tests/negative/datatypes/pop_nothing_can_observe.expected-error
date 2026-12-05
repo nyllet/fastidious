@@ -1,0 +1,2 @@
+tests/negative/datatypes/pop_nothing_can_observe.py:27.5-17 [ERROR] this pop() changes a list nothing holds and answers an element nothing reads, so nothing of it survives the line: give the list a name, or read what it answers
+tests/negative/datatypes/pop_nothing_can_observe.py:28.5-25 [ERROR] this pop() changes a list nothing holds and answers an element nothing reads, so nothing of it survives the line: give the list a name, or read what it answers

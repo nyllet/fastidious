@@ -1,0 +1,8 @@
+tests/negative/syntax/keyword_with_no_space_beside_it.py:31.18-19 [ERROR] missing whitespace around 'is'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:32.17-18 [ERROR] missing whitespace around 'is'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:33.18-23 [ERROR] missing whitespace around 'is not'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:34.17-22 [ERROR] missing whitespace around 'is not'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:35.20-21 [ERROR] missing whitespace around 'in'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:36.18-23 [ERROR] missing whitespace around 'not in'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:38.44-45 [ERROR] missing whitespace around 'as'
+tests/negative/syntax/keyword_with_no_space_beside_it.py:40.14-15 [ERROR] missing whitespace around 'in'

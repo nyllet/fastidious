@@ -1,0 +1,1 @@
+tests/negative/main_function/statement_in_a_guard_beside_main.py:23.5-23 [ERROR] this module declares a 'main()', which is where it starts, so the main guard can only call it. Move this into 'main()'

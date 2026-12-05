@@ -1,0 +1,1 @@
+tests/negative/encoding/source_that_is_not_utf8.py:17.13 [ERROR] this byte is not utf-8: fastidious reads source as utf-8, so save the file that way

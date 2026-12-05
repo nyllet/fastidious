@@ -1,0 +1,44 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(pop_answers_the_element LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(pop_answers_the_element ${SOURCES})
+
+==== src/pop_answers_the_element.cpp
+#include "fastidious/element.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <string>
+#include <vector>
+/** @brief Reading what a list's pop() answered ... */
+/** @brief Pop in each position, from a name and from a list written out ... */
+int main() {
+auto values = std::vector<int>{1, 2, 3, 4};
+auto got = fastidious::pop(values);
+std::cout << got << '\n';
+std::cout << fastidious::pop(values) << '\n';
+values.pop_back();
+std::cout << fastidious::to_string(values) << '\n';
+auto words = std::vector<std::string>{"alpha", "beta"};
+std::string last = fastidious::pop(words);
+std::cout << last << '\n';
+std::cout << fastidious::to_string(words) << '\n';
+std::cout << fastidious::pop(fastidious::sorted(std::vector<int>{3, 1, 2})) << '\n';
+auto spare = fastidious::pop(std::vector<int>{5, 6});
+std::cout << spare << '\n';
+
+}
