@@ -27,16 +27,23 @@ first.
 
 ## Supported platforms
 
-**Linux is the only platform fastidious is tested on.** Development happens
-there, and it is where the test suite is run.
+**Linux is where development happens**, and the only platform the suite is run
+on by hand, under valgrind.
 
-**macOS is built, not tested.** There is a GitHub workflow per platform —
-[`linux.yml`](.github/workflows/linux.yml) and
-[`macos.yml`](.github/workflows/macos.yml), one badge each — and all either of
-them does is configure and compile fastidious, its final step being `Build`.
-No test runs in CI on any platform. So a green badge means "it compiles with
-this compiler on this OS", and nothing more. Whether fastidious *works* on
-macOS is genuinely unknown; nobody has checked.
+**CI runs a build and a test run for each platform, each in a file of its
+own.** The builds — [`linux.yml`](.github/workflows/linux.yml) and
+[`macos.yml`](.github/workflows/macos.yml) — configure and compile fastidious
+in Debug and in Release. The test runs —
+[`linux-tests.yml`](.github/workflows/linux-tests.yml) and
+[`macos-tests.yml`](.github/workflows/macos-tests.yml) — run `tools/status.sh`
+and then `tools/pre-commit.sh`, which is the whole suite.
+
+They are separate files because a badge points at a workflow file: a failing
+test would otherwise turn the build badge red and say nothing about which of
+the two broke.
+
+**valgrind does not run in CI.** `tools/pre-commit.sh` uses it where it finds
+it, and CI deliberately does not install it — it is run locally instead.
 
 The aim is for fastidious to work on anything calling itself unix, but the
 further you get from Linux the more likely you are to be the first person

@@ -1,12 +1,21 @@
 # fastidious
 
+Builds, in Debug and Release:
 [![Linux build][linux-badge]][linux-ci]
 [![macOS build][macos-badge]][macos-ci]
+
+The test suite, `tools/status.sh` and then `tools/pre-commit.sh`:
+[![Linux tests][linux-tests-badge]][linux-tests-ci]
+[![macOS tests][macos-tests-badge]][macos-tests-ci]
 
 [linux-badge]: https://github.com/nyllet/fastidious/actions/workflows/linux.yml/badge.svg?branch=main
 [linux-ci]: https://github.com/nyllet/fastidious/actions/workflows/linux.yml
 [macos-badge]: https://github.com/nyllet/fastidious/actions/workflows/macos.yml/badge.svg?branch=main
 [macos-ci]: https://github.com/nyllet/fastidious/actions/workflows/macos.yml
+[linux-tests-badge]: https://github.com/nyllet/fastidious/actions/workflows/linux-tests.yml/badge.svg?branch=main
+[linux-tests-ci]: https://github.com/nyllet/fastidious/actions/workflows/linux-tests.yml
+[macos-tests-badge]: https://github.com/nyllet/fastidious/actions/workflows/macos-tests.yml/badge.svg?branch=main
+[macos-tests-ci]: https://github.com/nyllet/fastidious/actions/workflows/macos-tests.yml
 
 A transpiler from a restricted subset of Python to modern, idiomatic C++26.
 

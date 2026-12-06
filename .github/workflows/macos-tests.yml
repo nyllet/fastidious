@@ -1,0 +1,87 @@
+name: macOS tests
+# The suite, kept apart from the build so that the badges say which one broke. A badge
+# points at a workflow FILE, so a build and a test run sharing one could only say
+# "something, somewhere, broke" - and a failing test would make the build look broken.
+#
+# valgrind is deliberately NOT installed. tools/pre-commit.sh runs fastidious under it
+# where it finds it and warns and carries on where it does not, and it is run locally
+# instead - under valgrind every transpile in the suite is a slow one.
+#
+# .github/workflows/linux-tests.yml is this file's twin. A change here almost certainly
+# belongs there too.
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: suite
+    runs-on: macos-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # bison for the reason the build workflow gives; flex is the system one. boost is
+      # for the generated projects that use a dict.
+      #
+      # bash, coreutils and findutils are what docs/setup.md asks for on macOS: the
+      # scripts want bash 4, and tools/status.sh wants 'timeout', which macOS does not
+      # ship. Narrowing this to 'timeout' alone would also test that the scripts really
+      # are POSIX about the rest, which they are written to be - worth doing once this
+      # job is green rather than while it is being got there.
+      - name: Install build tools
+        run: |
+          brew install bison boost bash coreutils findutils
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix findutils)/libexec/gnubin" >> "$GITHUB_PATH"
+
+      # llvm is keg-only and only its linters are wanted here: putting its bin on
+      # PATH would put its clang++ there too, and what this job is for is what Apple's
+      # clang and libc++ make of the code.
+      - name: Install the checks the suite requires
+        run: |
+          brew install cppcheck shellcheck llvm
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$(brew --prefix llvm)/bin/clang-format" "$HOME/.local/bin/clang-format"
+          ln -s "$(brew --prefix llvm)/bin/clang-tidy" "$HOME/.local/bin/clang-tidy"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '>=3.14.4'
+
+      - name: Install the python checks
+        run: python3 -m pip install mypy pylint pyflakes vulture
+
+      - name: Report the toolchain
+        run: |
+          cmake --version
+          bison --version | head -1
+          command -v bison flex bash timeout clang-format clang-tidy
+          flex --version
+          bash --version | head -1
+          python3 --version
+          c++ --version | head -1
+          clang-tidy --version | head -2 | tail -1
+          cppcheck --version
+
+      - name: Configure and build
+        run: |
+          cmake -B build_debug -S . -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build_debug --parallel
+
+      - name: Categories
+        run: tools/status.sh
+
+      - name: The suite
+        run: tools/pre-commit.sh

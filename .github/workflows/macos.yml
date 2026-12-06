@@ -1,14 +1,13 @@
 name: macOS build
-
-# One workflow per platform rather than one workflow with an OS matrix, and the reason
-# is the badge: a badge points at a workflow FILE and is red when anything in it failed,
-# so a matrix workflow can only ever say "something, somewhere, broke". Split, each
-# platform has a badge that names it. It also keeps one platform's failure from hiding
-# the other's result, which the matrix needed `fail-fast: false` to do.
+# One workflow per platform AND per kind of check, rather than one workflow doing
+# everything. A badge points at a workflow FILE and is red when anything in it failed,
+# so a build and a test run sharing a file could only ever produce one badge saying
+# "something, somewhere, broke" - and a failing test would make the build look broken.
+# Split, each badge names what it is about, and the build badges stay green while the
+# suite is red.
 #
-# .github/workflows/linux.yml is this file's twin and differs only in the runner it asks
-# for and in how the build tools are installed. A change here almost certainly belongs
-# there too.
+# .github/workflows/linux.yml and macos-tests.yml are this file's twins. A change
+# here almost certainly belongs there too.
 
 on:
   push:
@@ -19,19 +18,22 @@ on:
 # A new push to the same pull request makes the previous run pointless, so that one is
 # cancelled. A push to main is NOT cancelled: every commit that lands there should end
 # up with a verdict of its own, or a bisect later has gaps exactly where the breakage
-# is. The two never cancel each other anyway - github.ref is refs/pull/N/merge for a
-# pull request and refs/heads/main for a push, so they are separate groups. The group
-# names the workflow as well, so the two platforms cannot cancel each other either.
+# is. The group names the workflow, so no two of these cancel each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
-    name: build on macos-26
-    # 'macos-26' is the newest GA macOS image; the 'xcode-27' image is newer still but
-    # is preview, and CI wants an image that will not change underneath it.
-    runs-on: macos-26
+    name: ${{ matrix.build_type }}
+    # 'macos-latest' is the newest stable image, macOS 26 on arm64 today. Preview
+    # images are not what it points at, which is what the pin here used to be for.
+    runs-on: macos-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [ Debug, Release ]
 
     steps:
       - uses: actions/checkout@v4
@@ -43,24 +45,17 @@ jobs:
       #
       # flex is deliberately the system one. Homebrew's is 2.7, whose C skeleton is
       # reentrant-only - yylex and the start-condition stack take a scanner handle
-      # where src/fastidious.ll passes none, and YY_FATAL_ERROR, which
-      # cmake/patch_flex_lexer.py inserts, no longer exists. The toolchain report
-      # below prints the version that was used.
+      # where src/fastidious.ll passes none - and the configure step refuses it.
       - name: Install build tools
         run: |
           brew install bison cmake
           echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
 
-      # the same floor CMakeLists asks for. A range rather than a pinned patch
-      # release, so the job does not break when GitHub retires one; setup-python
-      # takes semver ranges and installs the newest version that satisfies this.
       - name: Install python
         uses: actions/setup-python@v5
         with:
           python-version: '>=3.14.4'
 
-      # printed before the build so that a version mismatch is obvious in the log
-      # rather than something to work out from a confusing cmake error
       - name: Report the toolchain
         run: |
           cmake --version
@@ -70,10 +65,8 @@ jobs:
           python3 --version
           c++ --version | head -1
 
-      # Debug on purpose: it adds -Wconversion and -Wshadow, and keeps the
-      # assertions that the code relies on to catch its own internal errors
       - name: Configure
-        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Debug
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBUILD_TOKENIZER=ON
 
       - name: Build
         run: cmake --build build --parallel

@@ -1,14 +1,13 @@
 name: Linux build
-
-# One workflow per platform rather than one workflow with an OS matrix, and the reason
-# is the badge: a badge points at a workflow FILE and is red when anything in it failed,
-# so a matrix workflow can only ever say "something, somewhere, broke". Split, each
-# platform has a badge that names it. It also keeps one platform's failure from hiding
-# the other's result, which the matrix needed `fail-fast: false` to do.
+# One workflow per platform AND per kind of check, rather than one workflow doing
+# everything. A badge points at a workflow FILE and is red when anything in it failed,
+# so a build and a test run sharing a file could only ever produce one badge saying
+# "something, somewhere, broke" - and a failing test would make the build look broken.
+# Split, each badge names what it is about, and the build badges stay green while the
+# suite is red.
 #
-# .github/workflows/macos.yml is this file's twin and differs only in the runner it asks
-# for and in how the build tools are installed. A change here almost certainly belongs
-# there too.
+# .github/workflows/macos.yml and linux-tests.yml are this file's twins. A change
+# here almost certainly belongs there too.
 
 on:
   push:
@@ -19,19 +18,25 @@ on:
 # A new push to the same pull request makes the previous run pointless, so that one is
 # cancelled. A push to main is NOT cancelled: every commit that lands there should end
 # up with a verdict of its own, or a bisect later has gaps exactly where the breakage
-# is. The two never cancel each other anyway - github.ref is refs/pull/N/merge for a
-# pull request and refs/heads/main for a push, so they are separate groups. The group
-# names the workflow as well, so the two platforms cannot cancel each other either.
+# is. The group names the workflow, so no two of these cancel each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
-    name: build on ubuntu-26.04
-    # 'ubuntu-26.04' rather than 'ubuntu-latest', which still tracks the latest *LTS*
-    # and so is 24.04.
-    runs-on: ubuntu-26.04
+    name: ${{ matrix.build_type }}
+    # 'ubuntu-latest' is the newest LTS image. It moves on its own when
+    # github promotes the next one, which is the point: what a contributor's machine
+    # will be is also the newest thing, not a version pinned here two years ago.
+    runs-on: ubuntu-latest
+
+    strategy:
+      # Both configurations are reported. Without this a Debug failure would cancel the
+      # Release job, and the log would not say whether Release was broken as well.
+      fail-fast: false
+      matrix:
+        build_type: [ Debug, Release ]
 
     steps:
       - uses: actions/checkout@v4
@@ -62,10 +67,11 @@ jobs:
           python3 --version
           c++ --version | head -1
 
-      # Debug on purpose: it adds -Wconversion and -Wshadow, and keeps the
-      # assertions that the code relies on to catch its own internal errors
+      # BUILD_TOKENIZER defaults ON for Debug and OFF otherwise, so without asking for
+      # it here tools/tokenizer.cpp would never be compiled in a Release build anywhere.
+      # tools/pre-push.sh passes it for the same reason.
       - name: Configure
-        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Debug
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBUILD_TOKENIZER=ON
 
       - name: Build
         run: cmake --build build --parallel

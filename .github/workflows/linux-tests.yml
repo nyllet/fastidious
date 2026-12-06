@@ -1,0 +1,86 @@
+name: Linux tests
+# The suite, kept apart from the build so that the badges say which one broke. A badge
+# points at a workflow FILE, so a build and a test run sharing one could only say
+# "something, somewhere, broke" - and a failing test would make the build look broken.
+#
+# valgrind is deliberately NOT installed. tools/pre-commit.sh runs fastidious under it
+# where it finds it and warns and carries on where it does not, and it is run locally
+# instead - under valgrind every transpile in the suite is a slow one.
+#
+# .github/workflows/macos-tests.yml is this file's twin. A change here almost certainly
+# belongs there too.
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: suite
+    runs-on: ubuntu-latest
+    # The per-test loop is serial, and each file in it is configured, built and run
+    # on its own - so this is long rather than wide, and --parallel buys little.
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # libboost-dev is for the generated projects rather than for fastidious: a
+      # program using a dict is written a CMakeLists asking for Boost, and some of
+      # the tests use one.
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex cmake g++ libboost-dev
+
+      # tools/pre-commit.sh REQUIRES clang-format, clang-tidy, cppcheck, mypy and
+      # pylint and exits 1 without any one of them. pyflakes, vulture, shellcheck and
+      # mdl are used where found and warned about where not.
+      - name: Install the checks the suite requires
+        run: sudo apt-get install -y clang-format clang-tidy cppcheck shellcheck
+
+      - name: Install python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '>=3.14.4'
+
+      - name: Install the python checks
+        run: python3 -m pip install mypy pylint pyflakes vulture
+
+      # mdl reads the markdown, which cannot differ between platforms, so it is
+      # installed here and left to warn on macOS.
+      - name: Install mdl
+        run: gem install mdl
+
+      - name: Report the toolchain
+        run: |
+          cmake --version
+          bison --version | head -1
+          command -v bison flex
+          flex --version
+          python3 --version
+          c++ --version | head -1
+          clang-tidy --version | head -2 | tail -1
+          cppcheck --version
+
+      # tools/status.sh reads ./build_debug by name, and tools/pre-commit.sh prefers a
+      # Debug build over a newer one of any other kind - a Release build defines NDEBUG,
+      # which compiles out the assert()s the suite leans on.
+      - name: Configure and build
+        run: |
+          cmake -B build_debug -S . -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build_debug --parallel
+
+      # First, because it is minutes rather than an hour and it says whether every test
+      # is in the category it claims to be in.
+      - name: Categories
+        run: tools/status.sh
+
+      - name: The suite
+        run: tools/pre-commit.sh
