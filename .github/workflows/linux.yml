@@ -57,6 +57,7 @@ jobs:
         run: |
           cmake --version
           bison --version | head -1
+          command -v bison flex
           flex --version
           python3 --version
           c++ --version | head -1
