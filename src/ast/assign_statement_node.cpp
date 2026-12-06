@@ -136,12 +136,6 @@ namespace {
       return symbol != nullptr && symbol->isAssignedOnce();
    }
 
-   bool nameValueWasConsumed(const ExpressionNode* target) {
-      const auto* const named = dynamic_cast<const NameExpr*>(target);
-      const Symbol* const symbol = named == nullptr ? nullptr : named->getSymbol();
-      return symbol != nullptr && symbol->wasTextConsumed();
-   }
-
    std::unique_ptr<ir::ExpressionNode> storedValue(const ExpressionNode* expression, const Type& declared) {
       if (expression == nullptr) {
          throw std::runtime_error("AssignStatementNode:: precondition violated: an assignment needs both sides");
@@ -164,7 +158,7 @@ namespace ir {
            myDeclaredType.is(BuiltinType::Unknown) && re != nullptr ? re->getType() : myDeclaredType, re)),
         //asked here for the same reason: the symbol is reachable from the python-facing
         //node and from nothing the ir keeps
-        myBindsTheNameOnce(nameIsBoundOnce(le)), myValueWasConsumed(nameValueWasConsumed(le)) {
+        myBindsTheNameOnce(nameIsBoundOnce(le)) {
       //python's 'd[k] = v' puts the entry there when it is absent, where at() raises -
       //so the target of an assignment into a dict is the one subscript still written
       //with '[]'. Everything else reads, and reading a key or an index that is not
@@ -198,10 +192,6 @@ namespace ir {
 
    bool AssignStatementNode::bindsTheNameOnce() const {
       return myBindsTheNameOnce;
-   }
-
-   bool AssignStatementNode::valueWasConsumed() const {
-      return myValueWasConsumed;
    }
 
    bool AssignStatementNode::isCompileTimeConstant() const {

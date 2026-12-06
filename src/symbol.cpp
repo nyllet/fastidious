@@ -54,12 +54,16 @@ void Symbol::bindText(const std::string* text) {
    }
 }
 
-bool Symbol::wasTextConsumed() const {
-   return myTextWasConsumed;
+bool Symbol::everyReadWasConsumed() const {
+   return myTextConsumptions > 0 && myReads == myTextConsumptions;
+}
+
+void Symbol::noteRead() {
+   ++myReads;
 }
 
 void Symbol::markTextConsumed() {
-   myTextWasConsumed = true;
+   ++myTextConsumptions;
 }
 
 bool Symbol::isAssignedOnce() const {

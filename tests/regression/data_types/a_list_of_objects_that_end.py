@@ -16,9 +16,10 @@ not announce anything. That is the line this test would gain if the flag guardin
 destructor stopped being written.
 
 **Only one object is in the list when main ends**, and that is deliberate: python tears
-a list down from the back where c++ destroys from the front, so a list holding two at
-the end prints them in the other order. tests/extensions/list_torn_down_from_the_front.py
-documents that, and this file stays a test of the list rather than of the order.
+a list down from the back, and c++ does not say in which order a vector destroys what
+it holds - the implementations disagree, so a list holding two at the end prints them
+in an order no test could pin. With one there is no order to disagree about, and this
+file stays a test of the list.
 
 The two objects alive at the end are `got` and the one left in `kept`, and both
 languages end them in the reverse of the order they were named in.

@@ -81,7 +81,6 @@ namespace ir {
       /** Whether this statement is the only one that binds the name. */
       bool bindsTheNameOnce() const;
       /** Whether a lowering took this value, leaving the declaration read by nothing. */
-      bool valueWasConsumed() const;
 
    private:
       std::unique_ptr<ExpressionNode> leftExpression;
@@ -90,7 +89,6 @@ namespace ir {
       Type myDeclaredType;
       bool myIsCompileTimeConstant;
       bool myBindsTheNameOnce;
-      bool myValueWasConsumed;
    };
 
    /**

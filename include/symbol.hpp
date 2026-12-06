@@ -193,14 +193,15 @@ public:
    const std::optional<std::string>& getBoundText() const;
 
    /**
-    * @brief Whether a lowering read this name's text and wrote it nowhere.
+    * @brief Whether every read of this name was one a lowering took.
     *
-    * An open mode decides the TYPE of the stream and then vanishes, so the generated
-    * declaration is read by nothing although the python reads it. What is true of the
-    * python decides whether the name is refused; this is what the generated c++ needs
-    * to be told instead.
+    * An open mode decides the TYPE of the stream and then vanishes, so a name that
+    * carried one and nothing else is declared in the generated c++ for no reader at
+    * all. Both halves have to be counted: the python may read the name somewhere a
+    * lowering did not take, and then the declaration is wanted after all.
     */
-   bool wasTextConsumed() const;
+   bool everyReadWasConsumed() const;
+   void noteRead();
    void markTextConsumed();
 
    //asked as each assignment to the name is parsed, so that a second one takes the
@@ -227,5 +228,6 @@ private:
    bool myIsChangedInPlace {false};
    bool myIsReadBesidesChanging {false};
    bool mySawAnAssignment {false};
-   bool myTextWasConsumed {false};
+   std::size_t myReads {0};
+   std::size_t myTextConsumptions {0};
 };

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include "ast/assign_statement_node.hpp"
 #include "ast/break_statement.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/expression_statement.hpp"
@@ -30,6 +31,8 @@
 #include "ast/with_statement.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
+#include "symbol.hpp"
+#include "symbol_table.hpp"
 #include "semantic_validator.hpp"
 #include "type_comment.hpp"
 #include "type_inference_visitor.hpp"
@@ -76,11 +79,35 @@ void StatementList::append(std::unique_ptr<StatementNode> sn) {
    }
 }
 
+namespace {
+   //An open mode is read into the stream's TYPE and written nowhere, so a name that
+   //carried one and was read for nothing else is a declaration the generated c++ has
+   //no reader for. It is dropped rather than marked: a variable that exists only to
+   //be ignored is not what a person would write. A module keeps its constants, which
+   //'inline' already keeps quiet, and are worth reading even where nothing uses them.
+   bool lowersToNothing(const StatementNode& statement, const SymbolTable* scope) {
+      if (scope == nullptr || scope->getParent() == nullptr) {
+         return false;
+      }
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(&statement);
+      const auto* const named
+         = assignment == nullptr ? nullptr : dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
+      if (named == nullptr || named->getSubscript() != nullptr) {
+         return false;
+      }
+      const Symbol* const symbol = named->getSymbol();
+      return symbol != nullptr && symbol->everyReadWasConsumed();
+   }
+}
+
 std::unique_ptr<ir::StatementList> StatementList::cloneAsIr() const {
    std::unique_ptr<ir::StatementList> res = std::make_unique<ir::StatementList>();
    //the ir nodes point into the same symbol table tree that was built while parsing
    res->setSymbolTable(mySymbolTable);
    for (const auto& i : myStatements) {
+      if (lowersToNothing(*i, mySymbolTable)) {
+         continue;
+      }
       std::unique_ptr<ir::StatementNode> lowered = i->cloneAsIr();
       if (type_comment::hintOf(i->getComment()).empty()) {
          lowered->setComment(i->getComment());

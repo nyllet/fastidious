@@ -258,13 +258,15 @@ few places:
   index that turns out negative is the exception and throws, because nothing while
   transpiling can tell that it will be negative. A dict is untouched either way —
   `scores[-1]` asks for the key `-1` rather than for a position.
-- **A list of objects that end is torn down from the front.** Python frees a list's
-  elements from the last to the first; the `std::vector` fastidious generates destroys
-  them from the first to the last. So a class with a `__del__`, or an
-  `__enter__`/`__exit__` pair, that prints as it ends announces two objects left in a
-  list in the other order. No standard C++ container avoids it — a `std::deque` tears
-  down the same way — and a destructor that releases something rather than printing
-  still runs exactly once on exactly the same objects. Such a list is also **built one
+- **The order a list's objects end in is the C++ standard library's choice.** Python
+  frees a list's elements from the last to the first. C++ does not say in which order
+  `~vector` destroys them, and the two implementations this has been run on disagree:
+  libstdc++ destroys from the first to the last, where libc++ goes from the last to
+  the first and so happens to agree with Python. So a class with a `__del__`, or an
+  `__enter__`/`__exit__` pair, that **prints** as it ends may announce two objects left
+  in a list in either order, and fastidious cannot promise which. A destructor that
+  releases something rather than printing is unaffected: it runs exactly once on
+  exactly the same objects whichever end is taken first. Such a list is also **built one
   object at a time**, a `reserve` and a `push_back` apiece, because a braced literal
   copies its elements out of an `std::initializer_list` and a class that ends has no
   copies to give: the literal is written where the list is given its name and nowhere

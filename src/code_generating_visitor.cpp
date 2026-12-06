@@ -227,13 +227,8 @@ void CodeGeneratingVisitor::visit(const ir::AssignStatementNode* asn) {
       if (asn->hasTypeDeclaration()) {
          //a leading underscore is how python says a name is there to be ignored, and
          //pylint reads it that way - so the declaration says the same rather than
-         //drawing -Wunused-variable, which the author could do nothing about.
-         //
-         //A value a lowering already took says the same thing for a different reason:
-         //the python reads the name and the generated c++ cannot, the read having been
-         //spent deciding something the declaration states instead. Module level needs
-         //no such help, 'inline' being enough to keep an unread constant quiet
-         if (target->getName().starts_with('_') || (!writingModuleLevel && asn->valueWasConsumed())) {
+         //drawing -Wunused-variable, which the author could do nothing about
+         if (target->getName().starts_with('_')) {
             *currentStream.top() << "[[maybe_unused]] ";
          }
          //c++ deduces the type unless the author asked for a particular one

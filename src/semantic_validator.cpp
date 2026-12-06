@@ -115,6 +115,13 @@ namespace {
       return nullptr;
    }
 
+   /** Count a read of this symbol, there being none to count for a name nothing declares. */
+   void noteReadOf(Symbol* symbol) {
+      if (symbol != nullptr) {
+         symbol->noteRead();
+      }
+   }
+
    /** The name this statement declares, or nothing where it declares none. */
    std::string nameDeclaredBy(const AssignStatementNode& assignment) {
       const auto* const target = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
@@ -2267,6 +2274,10 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //the declaration check below having to see them all anyway
    namesUsed.insert(ne->getName());
    namesUsedAnywhere.insert(ne->getName());
+   //counted here because this is the one place every read passes through. What it is
+   //for is the other half of the question a lowering answers when it takes a name's
+   //text: whether anything was left to read it
+   noteReadOf(current_symbol_table->lookup(ne->getName()));
    //no naming convention is enforced from here, and a use is the wrong place for one
    //anyway: a name used ten times would be reported ten times. A class name is already
    //checked where it is declared, by SymbolTable::classNameProblem.
