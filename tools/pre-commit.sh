@@ -697,10 +697,16 @@ tidy_every_file() {
 }
 
 # misc-include-cleaner, portability- and readability-function-cognitive-complexity are
-# ENFORCED rather than merely reported: clang-tidy exits 0 on a warning, so without
-# --warnings-as-errors a check names a problem on every run and fails on none of them,
-# which is how a finding accumulates unnoticed. The rest of what clang-tidy says here is
-# read rather than obeyed.
+# WHAT IS ENABLED IS WHAT IS ENFORCED, and the two lists are written to be read
+# together. clang-tidy exits 0 on a warning, so a check that is enabled and not in
+# --warnings-as-errors names a problem on every run and fails on none of them - which
+# is how a finding accumulates unnoticed, and is what kept misc-include-cleaner quiet
+# while it had hundreds of them to report. Turning the rest on without obeying it is
+# the same mistake wearing a larger number.
+#
+# Growing this list is deliberate work, in the order that one was added: measure what
+# a check says across the tree, answer or dismiss each finding, and only then enable
+# and enforce it.
 #
 # The complexity check is the one about this code rather than about where it runs, and
 # it earns its place from history: recognising which python construct a CallExpr is had
@@ -715,11 +721,12 @@ tidy_every_file() {
 # arrives next.
 #
 # portability-avoid-pragma-once is excluded because every header here uses
-# '#pragma once', which is a decision rather than an oversight. It reports nothing
-# today, a header's diagnostics being suppressed unless -header-filter asks for them,
-# so enforcing the family without naming it would arm a trap rather than add a check.
+# '#pragma once', which is a decision rather than an oversight. Whether a header's
+# diagnostics are reported at all is the clang-tidy default, and that default is not
+# the same everywhere - so the family has to be asked for with this one named out, or
+# the check passes on the machine it was written on and fails on somebody else's.
 export TIDY_ENFORCED='--warnings-as-errors=misc-include-cleaner,portability-*,readability-function-cognitive-complexity'
-export TIDY_CHECKS='--checks=*,-altera-unroll-loops,-bugprone-easily-swappable-parameters,-cert-env33-c,-fuchsia-default-arguments-calls,-llvm-include-order,-llvmlibc-callee-namespace,-llvmlibc-implementation-in-namespace,-llvmlibc-restrict-system-libc-headers,-llvm-prefer-static-over-anonymous-namespace,-misc-no-recursion,-modernize-use-trailing-return-type,-portability-avoid-pragma-once,-readability-identifier-length'
+export TIDY_CHECKS='--checks=-*,misc-include-cleaner,portability-*,-portability-avoid-pragma-once,readability-function-cognitive-complexity'
 if ! tidy_every_file "${tidy_sources[@]}" "$BUILD_DIR"/builtins.cpp; then
     echo "clang-tidy reported errors. bailing out" >&2
     exit 1
@@ -740,8 +747,15 @@ fi
 # an opinion about a style neither bison nor flex is going to change. misc-include-
 # cleaner is the same again: bison names a grammar's semantic types without including
 # what declares them, reaching those headers through parser.patched.hpp instead.
+#
+# portability-avoid-pragma-once is excluded by name, as it is over this project's own
+# sources: every header here opens with '#pragma once', which is a decision rather than
+# an oversight, and the generated parser reaches most of them. Whether a header's
+# diagnostics are reported at all is the clang-tidy default, and the default is not the
+# same everywhere - so asking for the family without naming this one is a check that
+# passes on the machine it was written on and fails on somebody else's.
 export TIDY_ENFORCED='--warnings-as-errors=*'
-export TIDY_CHECKS='--checks=-*,clang-analyzer-*,portability-*'
+export TIDY_CHECKS='--checks=-*,clang-analyzer-*,portability-*,-portability-avoid-pragma-once'
 if ! tidy_every_file "$BUILD_DIR"/parser.patched.cpp "$BUILD_DIR"/lexer.patched.cpp; then
     echo "clang-tidy reported problems in the generated parser or lexer. bailing out" >&2
     exit 1

@@ -707,7 +707,7 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
    if (base == nullptr || field == nullptr || base->getName() != "self") {
       return;
    }
-   SymbolTable* const class_table = current_symbol_table->getClosestClass();
+   const SymbolTable* const class_table = current_symbol_table->getClosestClass();
    if (class_table == nullptr) {
       return;
    }
