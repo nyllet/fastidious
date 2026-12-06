@@ -82,5 +82,9 @@ jobs:
       - name: Categories
         run: tools/status.sh
 
+      # Run even when the step above failed. status.sh reports only which file is in
+      # the wrong category; pre-commit.sh is the one that prints the difference, and
+      # stopping at the first of the two leaves a failure with nothing to read.
       - name: The suite
+        if: ${{ !cancelled() }}
         run: tools/pre-commit.sh
