@@ -26,6 +26,19 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(BISON 3.8.2 REQUIRED)
 find_package(FLEX 2.6.4 REQUIRED)
+
+# A floor alone would let flex 2.7 through, and the lexer it writes is a different
+# language: yylex and the start-condition stack take a scanner handle, which
+# src/fastidious.ll does not pass, and YY_FATAL_ERROR no longer exists. Without this
+# the build fails much further on, inside cmake/patch_flex_lexer.py, complaining about
+# a patch point - which says nothing a reader can act on.
+if(FLEX_VERSION VERSION_GREATER_EQUAL 2.7)
+    message(FATAL_ERROR "flex ${FLEX_VERSION} (${FLEX_EXECUTABLE}) generates a reentrant \
+scanner, which fastidious does not use: its yylex takes a scanner handle where \
+src/fastidious.ll passes none. Use a flex 2.6.x, or point this build at one:
+    cmake -B <dir> -S . -DFLEX_EXECUTABLE=/path/to/flex-2.6
+and then configure a fresh build directory, since this one has the version cached.")
+endif()
 # 3.14.4 is what ubuntu 26.04 ships, so this is the floor a user can actually meet
 # from their distribution rather than one that forces a hand-built interpreter.
 find_package(Python3 3.14.4 REQUIRED COMPONENTS Interpreter)
