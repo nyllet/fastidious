@@ -12,7 +12,9 @@ a starting point rather than a recipe that is known to work.
 - **A C++26 compiler**: g++ 14 or later, or clang++ 19 or later
 - **make**, which CMake uses as its default build tool
 - **bison 3.8.2** or later
-- **flex 2.6.4** or later
+- **flex 2.6.4** or later, but not 2.7. Its C scanner is reentrant - `yylex` takes
+  a scanner handle, which this project's lexer does not pass - so the configure step
+  refuses it rather than letting the build fail further on.
 - **Python 3.14.4** or later
 - **Boost headers**, for building generated programs that use a `dict`.
   Boost.MultiIndex is header-only, so there is nothing to link. fastidious only

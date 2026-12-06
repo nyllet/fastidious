@@ -297,7 +297,8 @@ the `global` statement are rejected.
 
 ### Requirements
 
-- bison 3.8.2 or later, cmake, flex 2.6.4 or later, and python3 **3.14.4 or later**
+- bison 3.8.2 or later, cmake, flex **2.6.4 or later in the 2.6 series**, and python3
+  **3.14.4 or later**
 - **a C++26 compiler**: g++ 14 or later, or clang++ 19 or later
 - **Boost headers** (`libboost-dev`), but only to build generated code that uses a
   dictionary. `fastidious::dict` is built on Boost.MultiIndex, which is header-only —

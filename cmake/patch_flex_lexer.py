@@ -149,26 +149,6 @@ def main() -> int:
         "yy_top_state declaration",
     )
 
-    #
-    # Narrow to yyleng's own type rather than to int
-    #
-    # flex declares yyleng as a plain int on some installations and as an unsigned
-    # yy_size_t on others, and narrows to int here either way - which -Wconversion
-    # refuses wherever the two differ. decltype says the width without naming it.
-    #
-    source = replace_once(
-        source,
-        "\tyyleng = (int) (yy_cp - yy_bp); \\",
-        "\tyyleng = static_cast<decltype(yyleng)>(yy_cp - yy_bp); \\",
-        "YY_DO_BEFORE_ACTION length assignment",
-    )
-
-    source = replace_once(
-        source,
-        "int yyget_leng  (void)\n{\n        return yyleng;\n}",
-        "int yyget_leng  (void)\n{\n        return static_cast<int>(yyleng);\n}",
-        "yyget_leng narrowing",
-    )
 
 
     output_file.write_text(

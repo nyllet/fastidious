@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # bison and flex are not optional: the parser and lexer are generated at
-      # build time, and CMakeLists requires bison >= 3.8.2 and flex >= 2.6.4
+      # build time, and CMakeLists requires bison >= 3.8.2 and a flex 2.6.x
       - name: Install build tools
         run: |
           sudo apt-get update
