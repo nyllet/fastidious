@@ -279,14 +279,16 @@ add_library(
     ${BUILTINS}
 )
 
-# flex narrows a buffer offset to its own yyleng, which it declares as a signed int in
-# its own release and as an unsigned yy_size_t on macOS - so -Wconversion refuses the
-# generated lexer on one machine and not another. The narrowing is flex's, in a file
-# nothing here writes; the actions this project does write take the length through
-# MATCHED_LENGTH, which says the width rather than assuming it.
+# Which warnings the generated lexer draws is flex's to decide, not this project's.
+# flex declares its own lengths and buffer counts as a signed int in its own release
+# and as an unsigned yy_size_t on macOS, so each build warns about different lines of
+# code nothing here wrote - and the set cannot be enumerated from any one machine. The
+# warnings are still reported; they just do not fail the build for this one file, the
+# way its includes are already left to flex. What this project writes into it takes
+# the match length through MATCHED_LENGTH rather than assuming a width.
 set_source_files_properties(
     ${PATCHED_LEXER}
-    PROPERTIES COMPILE_OPTIONS -Wno-conversion
+    PROPERTIES COMPILE_OPTIONS -Wno-error
 )
 
 # PUBLIC throughout: this is not an installed library's usage requirements but the
