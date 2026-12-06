@@ -20,6 +20,28 @@ from pathlib import Path
 import sys
 
 
+def replace_once(source: str, old: str, new: str, what: str, already: str | None = None) -> str:
+    """Apply one patch to flex's output, failing loudly when neither form is there.
+
+    What is checked is the result rather than the edit, so that a flex already writing
+    what a patch is trying to produce is not an error. Pass 'already' where flex's own
+    spelling is not character for character the one written here.
+
+    A patch that DELETES has no result to look for, so it raises whenever its target is
+    missing: there is no telling a line already gone from a line that moved.
+
+    The case this refuses to let pass quietly is neither form being present: a patch
+    whose target has moved does nothing at all, and the build carries on with a lexer
+    that was never patched.
+    """
+    if old in source:
+        return source.replace(old, new)
+    settled = new if already is None else already
+    if settled and settled in source:
+        return source
+    raise RuntimeError(f"Could not locate the {what} patch point in flex's output")
+
+
 def main() -> int:
     """Patch the generated lexer and create a new file to be used by cmake"""
     if len(sys.argv) not in [3, 4]:
@@ -100,11 +122,7 @@ def main() -> int:
 	int oerrno = errno;
 """
 
-    if old not in source:
-        print(f"old is {old}")
-        raise RuntimeError("Could not locate yy_init_buffer patch point")
-
-    source = source.replace(old, new)
+    source = replace_once(source, old, new, "yy_init_buffer null guard", already=new)
 
     if debug_mode:
         old = r"""    static int yy_top_state  (void)
@@ -122,21 +140,35 @@ def main() -> int:
 }
 """
 
-    new = r""""""
+    source = replace_once(source, old, "", "yy_top_state definition")
 
-    if old not in source:
-        raise RuntimeError("Could not locate yy_init_buffer patch point")
+    source = replace_once(
+        source,
+        r"""    static int yy_top_state ( void );""",
+        "",
+        "yy_top_state declaration",
+    )
 
-    source = source.replace(old, new)
+    #
+    # Narrow to yyleng's own type rather than to int
+    #
+    # flex declares yyleng as a plain int on some installations and as an unsigned
+    # yy_size_t on others, and narrows to int here either way - which -Wconversion
+    # refuses wherever the two differ. decltype says the width without naming it.
+    #
+    source = replace_once(
+        source,
+        "\tyyleng = (int) (yy_cp - yy_bp); \\",
+        "\tyyleng = static_cast<decltype(yyleng)>(yy_cp - yy_bp); \\",
+        "YY_DO_BEFORE_ACTION length assignment",
+    )
 
-    old = r"""    static int yy_top_state ( void );"""
-
-    new = r""""""
-
-    if old not in source:
-        raise RuntimeError("Could not locate yy_init_buffer patch point")
-
-    source = source.replace(old, new)
+    source = replace_once(
+        source,
+        "int yyget_leng  (void)\n{\n        return yyleng;\n}",
+        "int yyget_leng  (void)\n{\n        return static_cast<int>(yyleng);\n}",
+        "yyget_leng narrowing",
+    )
 
 
     output_file.write_text(

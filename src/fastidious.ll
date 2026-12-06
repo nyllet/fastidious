@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-%option nodefault nounput noinput noyywrap yylineno stack
+%option nodefault nounput noinput noyywrap stack
 
 %{
 
@@ -28,9 +28,13 @@
 #include "builtins.hpp"
 
 #define YYLTYPE yyltype   // Use Flex's built-in location type
+// flex declares yyleng as a plain int on some installations and as an unsigned
+// yy_size_t on others, so the length is narrowed here rather than at each use.
+#define MATCHED_LENGTH (static_cast<int>(yyleng))
+
 #define YY_USER_ACTION                                      \
     driver.location.step();                                 \
-    driver.location.columns(yyleng);
+    driver.location.columns(MATCHED_LENGTH);
 
 #define YY_DECL yy::parser::symbol_type yylex(Driver& driver)
 
@@ -507,7 +511,7 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 <BOL>[ ]+ {
-    int current_indent = yyleng;
+    int current_indent = MATCHED_LENGTH;
     int previous_indent = driver.lexer_state.indent_stack.top();
     if (current_indent % 4 != 0) {
        driver.report_error("Use 4 spaces per indentation level");
@@ -793,7 +797,7 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 <*>.|\n {
-   if (yyleng < 0) {
+   if (MATCHED_LENGTH < 0) {
       //not sure this could happen. if it does, we are in trouble.
       driver.report_error("Unexpected input: '" + std::string(yytext) +  "'");
       return yy::parser::make_YYerror(driver.location);
