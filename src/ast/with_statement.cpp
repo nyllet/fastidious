@@ -167,16 +167,20 @@ std::unique_ptr<ir::StatementNode> WithStatement::cloneAsIr() const {
    }
    const ExpressionNode* fileName = getFileNameArgument();
    //everything else was refused by SemanticValidator, so by here this is open(name)
-   std::unique_ptr<ir::ExpressionNode> resource = fileName->cloneAsIr();
+   //
+   //A stream is given a path and the message is built by joining one, so both are
+   //positions that store the characters: a name bound to a str constant is spelled
+   //as a view, and a view converts to neither by itself
+   std::unique_ptr<ir::ExpressionNode> resource = loweredAsAnOwnedString(*fileName);
    //python raises FileNotFoundError; a stream only sets failbit, so the throw has to be
    //generated. The message reads better as one literal when the name is one, which it
    //nearly always is
    const auto* const literal = dynamic_cast<const StringExpr*>(fileName);
    std::unique_ptr<ir::ExpressionNode> message
-      = literal != nullptr
-         ? std::make_unique<ir::StringExpr>("cannot open " + literal->getString())
-         : std::unique_ptr<ir::ExpressionNode>(std::make_unique<ir::BinaryExpr>(
-              std::make_unique<ir::StringExpr>("cannot open "), BinaryOperation::Plus, fileName->cloneAsIr()));
+      = literal != nullptr ? std::make_unique<ir::StringExpr>("cannot open " + literal->getString())
+                           : std::unique_ptr<ir::ExpressionNode>(std::make_unique<ir::BinaryExpr>(
+                                std::make_unique<ir::StringExpr>("cannot open "), BinaryOperation::Plus,
+                                loweredAsAnOwnedString(*fileName)));
    const std::string mode = getMode();
    std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
    arguments->append(std::move(resource));

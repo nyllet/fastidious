@@ -1,0 +1,94 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(opening_a_file_named_by_a_constant LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(opening_a_file_named_by_a_constant ${SOURCES})
+
+==== src/opening_a_file_named_by_a_constant.cpp
+#include "fastidious/filesystem.hpp"
+#include "fastidious/str.hpp"
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+/** @brief Open a file whose name is a constant rather than a literal ... */
+void fill();
+void add_more();
+int count_lines();
+
+
+inline constexpr std::string_view WHERE = "/tmp/fastidious_named_by_a_constant.txt";
+/** @brief Write the first line, with the module's constant naming the file ... */
+void fill() {
+{
+std::ofstream handle{std::string(WHERE)};
+if (!handle) {
+throw std::runtime_error("cannot open " + std::string(WHERE));
+}
+handle << "alpha\n";
+}
+
+
+}
+
+
+/** @brief Add a second line, which opens the same file for appending ... */
+void add_more() {
+{
+std::ofstream handle{std::string(WHERE), std::ios::app};
+if (!handle) {
+throw std::runtime_error("cannot open " + std::string(WHERE));
+}
+handle << "beta\n";
+}
+
+
+}
+
+
+/** @brief Count what is in the file, with a local constant naming it ... */
+int count_lines() {
+constexpr std::string_view here = "/tmp/fastidious_named_by_a_constant.txt";
+auto lines = 0;
+{
+std::ifstream handle{std::string(here)};
+if (!handle) {
+throw std::runtime_error("cannot open " + std::string(here));
+}
+for (std::string line; std::getline(handle, line);) {
+if (!fastidious::strip(line).empty()) {
+lines = lines + 1;
+}
+
+}
+
+}
+
+return lines;
+
+}
+
+
+/** @brief Write a file through one constant and read it back through another ... */
+int main() {
+fill();
+add_more();
+std::cout << count_lines() << '\n';
+fastidious::remove(std::string(WHERE));
+
+}

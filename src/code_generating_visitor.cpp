@@ -1704,15 +1704,19 @@ void CodeGeneratingVisitor::visit(const ir::WithStatement* ws) {
    writeTrailingComment(ws->getComment());
    *currentStream.top() << type_to_string(ws->getType()) << " " << ws->getVariableName();
    //'Guard guard();' would declare a function rather than build anything, so a manager
-   //whose constructor takes nothing is handed no parentheses at all
+   //whose constructor takes nothing is handed nothing at all - and braces rather than
+   //parentheses for the same reason one step further on: a lone 'std::ofstream
+   //handle(std::string(name))' declares a function taking a std::string called name.
+   //Nothing opened here has a constructor taking an initializer_list, so the braces
+   //choose what the parentheses chose
    if (!ws->getArguments()->getArguments().empty() || ws->appends()) {
-      *currentStream.top() << "(";
+      *currentStream.top() << "{";
       ws->getArguments()->accept(this);
       if (ws->appends()) {
          //'a' adds to the file; without the flag an ofstream would truncate it
          *currentStream.top() << ", std::ios::app";
       }
-      *currentStream.top() << ")";
+      *currentStream.top() << "}";
    }
    *currentStream.top() << ";\n";
    if (ws->getErrorMessage() != nullptr) {

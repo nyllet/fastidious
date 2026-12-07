@@ -102,7 +102,7 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expre
  *
  * Every position that holds a std::string has to ask. Missing one is not visible
  * until somebody writes that shape, which is why they are written out together in
- * tests/regression/hello_worlds/module_constants.
+ * tests/regression/hello_worlds/constant_str_conversions.
  */
 std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode& expression) {
    return expression.getType().isAStringView() ? loweredAsAString(expression) : expression.cloneAsIr();
