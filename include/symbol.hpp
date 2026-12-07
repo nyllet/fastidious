@@ -170,6 +170,14 @@ public:
    bool isFunction() const;
 
    void markAsFunction();
+   /**
+    * Whether '@staticmethod' declared this method.
+    *
+    * It is reached through the class name, where a method is reached through an
+    * object - so the rule that refuses the one has to let the other past.
+    */
+   bool isStaticMethod() const;
+   void markAsStaticMethod();
 
    /**
     * @brief The module 'from <module> import <this name>' brought it in from.
@@ -218,6 +226,7 @@ private:
    std::set<std::size_t> myParametersRead;
    std::size_t myRequiredParameterCount {0};
    bool myIsFunction {false};
+   bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myChangesItsInstance {false};
    std::set<std::string> myCalledSiblings;

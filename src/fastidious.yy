@@ -175,7 +175,7 @@
 %type <std::unique_ptr<IfStatement>> elif_clause
 %type <std::string> optional_leading_comments
 %type <std::unique_ptr<StatementList>> statements optional_program_statements
-%type <std::string> optional_docstring end_of_line
+%type <std::string> optional_docstring end_of_line optional_decorator
 %type <std::unique_ptr<TupleExpr>> tuple_literal
 
 
@@ -660,11 +660,24 @@ statement:
 ;
 
 function_def:
-   DEF NAME LPAR optional_parameter_list RPAR optional_type_hint COLON end_of_line INDENT optional_docstring statements DEDENT {
-      std::string func_name(std::move($2));
-      driver.getCurrentSymbolTable()->insert(@1, func_name);
-      $$ = std::make_unique<FunctionDefNode>(this, @1, func_name, std::move($4), $6, $9, std::move($10), std::move($11));
-      $$->add_comment(std::move($8));
+   optional_decorator DEF NAME LPAR optional_parameter_list RPAR optional_type_hint COLON end_of_line INDENT optional_docstring statements DEDENT {
+      std::string func_name(std::move($3));
+      driver.getCurrentSymbolTable()->insert(@2, func_name);
+      $$ = std::make_unique<FunctionDefNode>(this, @2, func_name, std::move($5), $7, $10, std::move($11), std::move($12), $1);
+      $$->add_comment(std::move($9));
+   }
+;
+
+//the decorator is part of the def rather than a statement of its own, so every
+//position that takes a function takes a decorated one and the rules about what a
+//decorator may say are made in one place. The def line is what every diagnostic
+//still points at, whether or not a decorator stands above it
+optional_decorator:
+   %empty {
+      $$ = "";
+   }
+   | AT NAME end_of_line {
+      $$ = std::move($2);
    }
 ;
 

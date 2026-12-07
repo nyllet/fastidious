@@ -350,25 +350,26 @@ The result is an executable named after the input file.
 
 The project is young, and a lot of what makes Python pleasant is still missing.
 
-**Works today:** classes with methods and attributes, functions with type
-annotations, `if`/`elif`/`else`, `while`, `break`, `continue`, `pass`, f-strings with
-format specifications, lists, sets, tuples, dicts (`.items()`, `.keys()`, `.values()`,
-`del d[k]`), `for` over any of them as well as over strings, `range` and an open file,
-`in` and `not in`, `is`, keyword arguments that name the parameter they already stand
-in front of, `with` — over a file for reading or writing, and over a context manager of
-your own, whose `__enter__` becomes the constructor and `__exit__` the destructor —
-`startswith`/`endswith`/`strip`, an empty container being false, `str | None` as
-`std::optional` with `is None` and a `None` default, `import` (fastidious
-follows the import graph and transpiles the whole project), comments carried through to
-the output, and generated code that compiles cleanly under `-Wall -Wextra -Werror`
-and passes cppcheck.
+**Works today:** classes with methods, attributes and `@staticmethod`,
+functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
+`continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
+dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
+as well as over strings, `range` and an open file, `in` and `not in`, `is`,
+keyword arguments that name the parameter they already stand in front of,
+`with` — over a file for reading or writing, and over a context manager of
+your own, whose `__enter__` becomes the constructor and `__exit__` the
+destructor — `startswith`/`endswith`/`strip`, an empty container being false,
+`str | None` as `std::optional` with `is None` and a `None` default, `import`
+(fastidious follows the import graph and transpiles the whole project),
+comments carried through to the output, and generated code that compiles
+cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 
-**Not yet:** `f.read()` and the rest of the file methods, binary and `+` file modes,
-an `__exit__` that reads or swallows the exception, exceptions, generators,
-decorators, slicing, the ordering comparison operators (`<`, `>`, `<=`, `>=` — only
-`==` and `!=` are lexed), augmented assignment (`+=`), joining two lists or two
-tuples, repeating a tuple, the difference of two sets, and most of the standard
-library.
+**Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
+modes, an `__exit__` that reads or swallows the exception, exceptions,
+generators, every decorator but `@staticmethod`, slicing, the ordering
+comparison operators (`<`, `>`, `<=`, `>=` — only `==` and `!=` are lexed),
+augmented assignment (`+=`), joining two lists or two tuples, repeating a
+tuple, the difference of two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —
 see below.

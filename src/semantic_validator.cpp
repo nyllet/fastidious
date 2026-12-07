@@ -512,8 +512,15 @@ void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
    const auto* const throughSomething = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
    if (throughSomething != nullptr) {
       const auto* const receiver = dynamic_cast<const NameExpr*>(throughSomething->getLeftExpression());
-      if (receiver != nullptr && current_symbol_table != nullptr
-          && current_symbol_table->findClass(receiver->getName()) != nullptr) {
+      const SymbolTable* const declaring = receiver == nullptr || current_symbol_table == nullptr
+                                            ? nullptr
+                                            : current_symbol_table->findClass(receiver->getName());
+      //a '@staticmethod' belongs to the class rather than to an object, so the class
+      //name is how it is reached - in python as much as in the c++ this generates
+      const auto* const field = dynamic_cast<const NameExpr*>(throughSomething->getRightExpression());
+      const Symbol* const member
+         = declaring == nullptr || field == nullptr ? nullptr : declaring->lookupInThisScope(field->getName());
+      if (declaring != nullptr && (member == nullptr || !member->isStaticMethod())) {
          report_error(call.getLocation(),
                       "'" + receiver->getName()
                           + "' is a class, and a method is called on an instance of one rather than on the class "
@@ -1922,7 +1929,7 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    //report every method alike. Remove this when cppcheck follows a visitor callback, and
    //check the warning really has gone rather than assuming it has.
    //cppcheck-suppress knownConditionTrueFalse
-   if (isMethod && !selfWasUsed && !fdn->getName().starts_with("__")) {
+   if (isMethod && !selfWasUsed && !fdn->isStatic() && !fdn->getName().starts_with("__")) {
       report_error(fdn->getLocation(),
                    "method '" + fdn->getName()
                        + "' never uses 'self', so it is a function rather than a method. Write it with the "

@@ -1,0 +1,1 @@
+tests/negative/decorators/staticmethod_that_takes_self.py:23.5-7 [ERROR] a '@staticmethod' is called without an instance, so it cannot take 'self'

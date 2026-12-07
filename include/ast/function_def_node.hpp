@@ -65,6 +65,14 @@ namespace ir {
       bool isMain() const;
       bool isPrivate() const;
       /**
+       * Whether this is a '@staticmethod', which c++ writes as a `static` member.
+       *
+       * It belongs to the class rather than to an object, so it takes no instance and
+       * cannot be `const` - there is nothing for either word to be about.
+       */
+      bool isStatic() const;
+      void setStatic(bool);
+      /**
        * Whether this method writes nothing of its instance, so is written `const`.
        *
        * A class instance is passed by const reference, and a const reference can call
@@ -81,6 +89,7 @@ namespace ir {
 
    private:
       bool myIsPrivate {false};
+      bool myIsStatic {false};
       bool myOnlyReads {false};
       std::string myInertFlag;
       std::string name;
@@ -95,7 +104,7 @@ class FunctionDefNode : public StatementNode {
 public:
    FunctionDefNode();
    FunctionDefNode(yy::parser* const, const yy::location&, const std::string&, std::unique_ptr<ParameterList>,
-                   const Type&, SymbolTable*, const std::string&, std::unique_ptr<StatementList>);
+                   const Type&, SymbolTable*, const std::string&, std::unique_ptr<StatementList>, const std::string&);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::StatementNode> cloneAsIr() const override;
@@ -109,10 +118,13 @@ public:
    const StatementList* getStatements() const;
    bool isMain() const;
    bool isMemberFunction() const;
+   /** Whether '@staticmethod' was written above the def. */
+   bool isStatic() const;
    void setClassMember(bool);
 
 private:
    bool isClassMember;
+   bool myIsStatic {false};
    std::string name;
    std::unique_ptr<ParameterList> parameterList;
    Type myReturnType;

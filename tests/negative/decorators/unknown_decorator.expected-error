@@ -1,0 +1,1 @@
+tests/negative/decorators/unknown_decorator.py:31.5-7 [ERROR] unknown decorator '@classmethod'

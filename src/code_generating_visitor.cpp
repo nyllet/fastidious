@@ -1249,6 +1249,9 @@ void CodeGeneratingVisitor::writeFunctionSignature(const ir::FunctionDefNode* fd
       }
       *currentStream.top() << qualifier << currentClassName;
    } else {
+      if (fdn->isStatic() && !writingOutOfLine) {
+         *currentStream.top() << "static ";
+      }
       *currentStream.top() << type_to_string(fdn->isMain() ? BuiltinType::Int : fdn->getReturnType()) << " "
                            << qualifier << fdn->getName();
    }
@@ -1265,7 +1268,9 @@ void CodeGeneratingVisitor::writeFunctionSignature(const ir::FunctionDefNode* fd
    *currentStream.top() << ")";
    //a method that writes nothing of its instance is const, which is what lets a const
    //reference call it - and an instance is passed by const reference. A constructor is
-   //building the instance and a destructor is ending it, so neither can promise it
+   //building the instance and a destructor is ending it, so neither can promise it;
+   //a static member function has no instance at all. Lowering answers the last of
+   //those, so onlyReads is already false for one
    if (fdn->onlyReads() && !fdn->isMain() && !fdn->isConstructor()) {
       *currentStream.top() << " const";
    }

@@ -92,11 +92,66 @@ namespace {
       }
    }
 
+/**
+ * @brief Whether '@staticmethod' is what stands above this def, reporting what else is.
+ *
+ * It is the only decorator fastidious reads. python builds the rest by calling
+ * something with the function written below it and binding the name to whatever comes
+ * back, where the generated c++ holds a member function and there is nothing to
+ * rebind - and what '@staticmethod' says is something c++ has a word of its own for.
+ *
+ * It says it about a method, which is why the second rule is here: at namespace scope
+ * c++'s `static` means something else entirely, keeping the name out of every other
+ * translation unit.
+ */
+   bool readsAsAStaticMethod(yy::parser* const parser, const std::string& decorator, const std::string& name,
+                             bool insideAClass, const yy::location& loc) {
+      if (decorator.empty()) {
+         return false;
+      }
+      if (decorator != "staticmethod") {
+         //which decorators are read is the project's state rather than anything the
+         //author can act on, so the message names the one in front of them and stops
+         parser->error(loc, "unknown decorator '@" + decorator + "'");
+         return false;
+      }
+      if (!insideAClass) {
+         //mypy's own words for it, '"staticmethod" used with a non-method'
+         parser->error(loc, "'@staticmethod' used with a non-method: write '" + name + "' without it");
+         return false;
+      }
+      return true;
+   }
+
+/**
+ * @brief The instance a method is called on, which it declares and a static one does not.
+ *
+ * python spells it 'self'. mypy refuses a method that does not take one, as '"self"
+ * parameter missing for a non-static method' - and a body with no 'self' to use is a
+ * function, so the message points at '@staticmethod' rather than at adding a parameter
+ * nothing would read. A static method is called with no instance at either end, so the
+ * name would promise what nothing passes; pylint says so too, as 'W0211
+ * bad-staticmethod-argument'.
+ */
+   void validateSelfParameter(yy::parser* const parser, const std::string& name, const ParameterList* parameters,
+                              bool isStatic, const yy::location& loc) {
+      const bool takesSelf
+         = parameters != nullptr && !parameters->isEmpty() && parameters->getParameters().front()->getName() == "self";
+      if (isStatic && takesSelf) {
+         parser->error(loc, "a '@staticmethod' is called without an instance, so it cannot take 'self'");
+      } else if (!isStatic && !takesSelf) {
+         parser->error(loc, std::string("method '") + name
+                               + "' takes no 'self', so it is a function rather than a method. Write it with the "
+                                 "'@staticmethod' decorator, or give it 'self' and use it");
+      }
+   }
+
 }
 
 FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location& loc, const std::string& nm,
                                  std::unique_ptr<ParameterList> pl, const Type& type_hint, SymbolTable* st,
-                                 const std::string& doc, std::unique_ptr<StatementList> sl)
+                                 const std::string& doc, std::unique_ptr<StatementList> sl,
+                                 const std::string& decorator)
    : StatementNode(loc), isClassMember(false), name(nm), parameterList(std::move(pl)), myReturnType(type_hint),
      mySymbolTable(st), docstring(doc), myStatements(std::move(sl)) {
    if (python::builtins::is_builtin_function(name)) {
@@ -110,23 +165,17 @@ FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location&
    if (docstring.empty() && !name.starts_with("__")) {
       myparser->error(loc, std::string("Syntax error. Missing docstring for '") + name + "'.");
    }
-   //a method takes the instance it is called on as its first parameter, which python
-   //spells 'self'. mypy refuses one that does not, as '"self" parameter missing for a
-   //non-static method' - and a body with no 'self' to use is a function, so the message
-   //points at '@staticmethod' rather than at adding a parameter nothing would read.
-   //Whether this is a method at all is a question for the enclosing
-   //scope: the lexer marks a class's symbol table as it opens the body, well before any
-   //member is inserted into it
-   if (mySymbolTable != nullptr && mySymbolTable->getParent() != nullptr
-       && mySymbolTable->getParent()->isClassScope()) {
-      const bool takesSelf = parameterList != nullptr && !parameterList->isEmpty()
-                          && parameterList->getParameters().front()->getName() == "self";
-      if (!takesSelf) {
-         myparser->error(loc,
-                         std::string("method '") + name
-                             + "' takes no 'self', so it is a function rather than a method. Write it with the "
-                               "'@staticmethod' decorator, or give it 'self' and use it");
-      }
+   //Whether this is a method at all is a question for the enclosing scope: the lexer
+   //marks a class's symbol table as it opens the body, well before any member is
+   //inserted into it
+   const bool insideAClass
+      = mySymbolTable != nullptr && mySymbolTable->getParent() != nullptr && mySymbolTable->getParent()->isClassScope();
+   myIsStatic = readsAsAStaticMethod(myparser, decorator, name, insideAClass, loc);
+   //a decorator that was written and not read says what the first parameter is, so
+   //there is nothing left to ask about it: '@classmethod' takes the class, and
+   //reporting a missing 'self' would be a second message about the one mistake
+   if (insideAClass && (decorator.empty() || myIsStatic)) {
+      validateSelfParameter(myparser, name, parameterList.get(), myIsStatic, loc);
    }
    //the parameter names and the return type go on the symbol in the ENCLOSING scope,
    //which is where the grammar just inserted the function's name; mySymbolTable is the
@@ -138,6 +187,10 @@ FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location&
       if (symbol != nullptr) {
          symbol->setType(type_hint);
          symbol->markAsFunction();
+         if (myIsStatic) {
+            //a call reaches it through the class name, which is refused for a method
+            symbol->markAsStaticMethod();
+         }
          if (parameterList != nullptr) {
             std::vector<std::string> names;
             names.reserve(parameterList->getParameters().size());
@@ -222,13 +275,16 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
       docstring, myStatements->cloneAsIr());
    retval->setComment(getComment()); //whatever was written above the def
    retval->setPrivate(SymbolTable::isPrivateName(name));
+   retval->setStatic(myIsStatic);
    //whether the body writes anything of the instance is the symbol's to answer: it was
    //settled across the whole class while the types were worked out, and the ir carries
    //no table at all
    const SymbolTable* const declaring = mySymbolTable == nullptr ? nullptr : mySymbolTable->getParent();
    const Symbol* const method
       = declaring != nullptr && declaring->isClassScope() ? declaring->lookupInThisScope(name) : nullptr;
-   retval->setOnlyReads(method != nullptr && !method->changesItsInstance());
+   //a static member function has no instance to promise anything about, so the const
+   //that says it writes none of it is not a thing c++ lets it say
+   retval->setOnlyReads(!myIsStatic && method != nullptr && !method->changesItsInstance());
    return retval;
 }
 
@@ -350,6 +406,14 @@ namespace ir {
       return myIsPrivate;
    }
 
+   bool FunctionDefNode::isStatic() const {
+      return myIsStatic;
+   }
+
+   void FunctionDefNode::setStatic(bool shared) {
+      myIsStatic = shared;
+   }
+
    /**
     * Whether anything in the body reached for the command line. main() is the only
     * function that can answer it - it is the one that would be given argc and argv.
@@ -375,6 +439,10 @@ bool FunctionDefNode::isMain() const {
 
 bool FunctionDefNode::isMemberFunction() const {
    return isClassMember;
+}
+
+bool FunctionDefNode::isStatic() const {
+   return myIsStatic;
 }
 
 void FunctionDefNode::setClassMember(bool mem) {

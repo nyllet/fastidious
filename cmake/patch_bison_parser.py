@@ -25,8 +25,10 @@ def replace_once(source: str, old: str, new: str, what: str, already: str = "") 
     What is checked is the result rather than the edit: bison may already write what a
     patch is trying to produce, as it does for the yydefgoto_ table type, whose entries
     it types from their own range - and then there is nothing for the patch to do. Pass
-    'already' where bison's own spelling is not character for character the one written
-    here, which it is not when the two differ only in where the line breaks fall.
+    'already' for what says the patch is not needed, which is not always the text it
+    would have written: a table bison has typed wider than this widens it to is one
+    such, and so is its own spelling where the two differ only in where the line
+    breaks fall.
 
     The case this refuses to let pass quietly is neither form being present. A patch
     whose target has moved does nothing at all, and the build would carry on with a
@@ -57,7 +59,9 @@ def patch_source(input_file: Path, output_file: Path, debug_mode: bool) -> int:
         "const signed char\n  parser::yydefgoto_[] =",
         "const unsigned char parser::yydefgoto_[] =",
         "yydefgoto_ table type",
-        already="const unsigned char\n  parser::yydefgoto_[] =",
+        #bison types the table from the range of its own entries, so a grammar that has
+        #grown gets something wider than this patch writes and wants no widening
+        already="parser::yydefgoto_[] =",
     )
 
     #This is added to avoid issue with yynerrs_ mistakenly being reported as unused by some compilers
@@ -175,6 +179,7 @@ def patch_header(input_file: Path, output_file: Path) -> int:
         "static const signed char yydefgoto_[];",
         "static const unsigned char yydefgoto_[];",
         "yydefgoto_ declaration",
+        already="yydefgoto_[];",
     )
 
     output_file.write_text(source, encoding="utf-8")

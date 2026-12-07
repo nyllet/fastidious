@@ -30,6 +30,14 @@ first.
 **Linux is where development happens**, and the only platform the suite is run
 on by hand, under valgrind.
 
+**The suite passes on macOS too, on every push.** Every test program is
+transpiled, built with Apple's clang against libc++, run, and compared against
+what `python3` prints; every negative test is refused, and the pinned ones
+against the exact diagnostic they expect. That is the only evidence this
+project has that it works anywhere but the machine it was written on, and it
+is what the macOS job is for — a compiler and a standard library that disagree
+with the ones here are the cheapest way to find out what was never portable.
+
 **CI runs a build and a test run for each platform, each in a file of its
 own.** The builds — [`linux.yml`](.github/workflows/linux.yml) and
 [`macos.yml`](.github/workflows/macos.yml) — configure and compile fastidious
@@ -45,9 +53,9 @@ the two broke.
 **valgrind does not run in CI.** `tools/pre-commit.sh` uses it where it finds
 it, and CI deliberately does not install it — it is run locally instead.
 
-The aim is for fastidious to work on anything calling itself unix, but the
-further you get from Linux the more likely you are to be the first person
-there. If you try it on macOS, \*BSD, illumos or anything else, we would like
+The aim is for fastidious to work on anything calling itself unix, and the
+further you get from the two CI runs the more likely you are to be the first
+person there. If you try it on \*BSD, illumos or anything else, we would like
 to hear how it went — a bug report is welcome, and a pull request with a fix
 more so.
 

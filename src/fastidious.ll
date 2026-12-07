@@ -47,6 +47,7 @@
 %x FSTRING_FORMAT
 %x FSTRING_SINGLE_QUOTED
 %x BOL
+%x DECORATOR_NAME
 
 STRING       \"([^"\\\n\r]|\\.)*\"|\'([^'\\\n\r]|\\.)*\'
 NAME         [a-zA-Z_][a-zA-Z0-9_]*
@@ -230,7 +231,29 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 "@" {
+   //what follows is the name of a decorator rather than anything to evaluate, and the
+   //state is what says so: the bare word 'staticmethod' is refused as the builtin it
+   //is, and '@staticmethod' is not that call. CPython reads the two as '@' and a name
+   //as well, which is what keeps the token streams the same
+   yy_push_state(DECORATOR_NAME);
    return yy::parser::make_AT(driver.location);
+}
+
+<DECORATOR_NAME>{WHITESPACE}+ {
+}
+
+<DECORATOR_NAME>{NAME} {
+   yy_pop_state();
+   return yy::parser::make_NAME(yytext, driver.location);
+}
+
+<DECORATOR_NAME>.|\n {
+   //no name is here, so the state has nothing left to do. The match is given back for
+   //the ordinary rules to read, and its columns with it - YY_USER_ACTION has counted
+   //them already and the rescan counts them again
+   yy_pop_state();
+   driver.location.end = driver.location.begin;
+   yyless(0);
 }
 
 "["  {

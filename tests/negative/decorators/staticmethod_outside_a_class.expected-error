@@ -1,0 +1,1 @@
+tests/negative/decorators/staticmethod_outside_a_class.py:15.1-3 [ERROR] '@staticmethod' used with a non-method: write 'greet' without it

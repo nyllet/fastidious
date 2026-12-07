@@ -150,6 +150,14 @@ void Symbol::markAsFunction() {
    myIsFunction = true;
 }
 
+bool Symbol::isStaticMethod() const {
+   return myIsStaticMethod;
+}
+
+void Symbol::markAsStaticMethod() {
+   myIsStaticMethod = true;
+}
+
 std::size_t Symbol::getRequiredParameterCount() const {
    return myRequiredParameterCount;
 }
