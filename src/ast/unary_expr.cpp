@@ -97,9 +97,13 @@ namespace ir {
 }
 
 std::unique_ptr<ir::ExpressionNode> UnaryExpr::cloneAsIr() const {
-   if (const auto* const binary = dynamic_cast<const BinaryExpr*>(myExpression.get());
-       myOperation == UnaryOperation::Not && binary != nullptr && isBooleanOperation(binary->getOperation())) {
-      //'not (a or b)' negates the truth of the two, never an emptiness test of one
+   const auto* const binary = dynamic_cast<const BinaryExpr*>(myExpression.get());
+   const bool combined = binary != nullptr && isBooleanOperation(binary->getOperation());
+   const Type tested = myExpression->getType();
+   const bool optionalCanBeFalse = tested.is(BuiltinType::Optional) && canBeFalseWhilePresent(tested);
+   if (myOperation == UnaryOperation::Not && (combined || optionalCanBeFalse)) {
+      //'not (a or b)' negates the truth of the two, never an emptiness test of one, and
+      //'not text' for an optional asks about what it holds as well as whether it holds it
       return std::make_unique<ir::UnaryExpr>(myOperation, cloneAsIrCondition(*myExpression));
    }
    if (myOperation == UnaryOperation::Not && needsEmptinessTest(myExpression->getType())) {

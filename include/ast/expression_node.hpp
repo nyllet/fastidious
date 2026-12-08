@@ -62,6 +62,9 @@ public:
  */
 bool needsEmptinessTest(const Type& type);
 
+/** Whether an optional can hold a value python calls false: "", 0, False or an empty container. */
+bool canBeFalseWhilePresent(const Type& optional);
+
 /**
  * @brief An expression lowered for use where c++ wants a bool.
  *

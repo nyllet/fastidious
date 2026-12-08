@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace ir {
    bool ExpressionNode::isUsingCommandLineArguments() const {
@@ -121,12 +122,54 @@ std::unique_ptr<ir::ExpressionNode> loweredForDeclaration(const ExpressionNode& 
    return declared.isAStringView() ? value.cloneAsIr() : loweredAsAnOwnedString(value);
 }
 
+namespace {
+   /** `<receiver>.<method>()`, a call taking nothing. */
+   std::unique_ptr<ir::ExpressionNode> calledOn(std::unique_ptr<ir::ExpressionNode> receiver, const std::string& method,
+                                                const Type& answer) {
+      std::unique_ptr<ir::ExpressionNode> asked = std::make_unique<ir::MemberAccessExpr>(
+         std::move(receiver), std::make_unique<ir::NameExpr>(method, answer), answer);
+      return std::make_unique<ir::CallExpr>("", std::move(asked), std::make_unique<ir::ArgumentListNode>());
+   }
+}
+
 std::unique_ptr<ir::ExpressionNode> cloneAsIrEmptinessTest(const ExpressionNode& expression) {
    //x.empty(), built the way len(x) -> x.size() is built: no new node type, just ir
    //that codegen already knows how to print
-   std::unique_ptr<ir::ExpressionNode> asked = std::make_unique<ir::MemberAccessExpr>(
-      loweredAsAString(expression), std::make_unique<ir::NameExpr>("empty", BuiltinType::Bool), BuiltinType::Bool);
-   return std::make_unique<ir::CallExpr>("", std::move(asked), std::make_unique<ir::ArgumentListNode>());
+   return calledOn(loweredAsAString(expression), "empty", BuiltinType::Bool);
+}
+
+bool canBeFalseWhilePresent(const Type& optional) {
+   const Type held = optional.getValueType();
+   return needsEmptinessTest(held) || held.is(BuiltinType::Int) || held.is(BuiltinType::Float)
+       || held.is(BuiltinType::Bool);
+}
+
+namespace {
+   /**
+    * What python's truth test asks of an optional: that it holds a value, and that the
+    * value is itself true. `has_value()` alone answers the first half, so a `str | None`
+    * holding "" would be true where python calls it false.
+    */
+   std::unique_ptr<ir::ExpressionNode> optionalTruthTest(const ExpressionNode& expression) {
+      std::unique_ptr<ir::ExpressionNode> present = cloneAsIrPresenceTest(expression);
+      if (!canBeFalseWhilePresent(expression.getType())) {
+         return present;
+      }
+      const Type held = expression.getType().getValueType();
+      std::unique_ptr<ir::ExpressionNode> value = calledOn(expression.cloneAsIr(), "value", held);
+      std::unique_ptr<ir::ExpressionNode> isTrue;
+      if (needsEmptinessTest(held)) {
+         isTrue = std::make_unique<ir::UnaryExpr>(UnaryOperation::Not,
+                                                  calledOn(std::move(value), "empty", BuiltinType::Bool));
+      } else if (held.is(BuiltinType::Bool)) {
+         isTrue = std::move(value);
+      } else {
+         isTrue = std::make_unique<ir::BinaryExpr>(
+            std::move(value), BinaryOperation::NotEqual,
+            std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {0}));
+      }
+      return std::make_unique<ir::BinaryExpr>(std::move(present), BinaryOperation::And, std::move(isTrue));
+   }
 }
 
 std::unique_ptr<ir::ExpressionNode> cloneAsIrPresenceTest(const ExpressionNode& expression) {
@@ -143,8 +186,7 @@ std::unique_ptr<ir::ExpressionNode> cloneAsIrCondition(const ExpressionNode& exp
       return expression.cloneAsIr();
    }
    if (expression.getType().is(BuiltinType::Optional)) {
-      //python calls an absent optional false, which is what has_value() answers
-      return cloneAsIrPresenceTest(expression);
+      return optionalTruthTest(expression);
    }
    if (!needsEmptinessTest(expression.getType())) {
       return expression.cloneAsIr();

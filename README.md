@@ -204,7 +204,7 @@ few places:
 - **A keyword needs a space on each side.** `(count)is one` and `"alpha"not in words`
   run two words together, so fastidious refuses them and says which keyword it is. It
   asks this of every keyword that can stand beside an expression — `is`, `is not`, `in`,
-  `not in` and `as`. Punctuation is a separate question and is left alone, so
+  `not in`, `and`, `or` and `as`. Punctuation is a separate question and is left alone, so
   `count==one` is accepted. flake8 reports most of these as `E225`/`E275`; mypy and
   pylint say nothing at all, so this one is fastidious's own call.
 - **Exceptions will never work the same way.**
@@ -355,10 +355,12 @@ functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `in` and `not in`, `is`,
+`and` and `or` as a condition or between two bools,
 keyword arguments that name the parameter they already stand in front of,
 `with` — over a file for reading or writing, and over a context manager of
 your own, whose `__enter__` becomes the constructor and `__exit__` the
-destructor — `startswith`/`endswith`/`strip`, an empty container being false,
+destructor — `startswith`/`endswith`/`strip`, an empty container being false
+(an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
 (fastidious follows the import graph and transpiles the whole project),
 comments carried through to the output, and generated code that compiles
@@ -368,7 +370,8 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 modes, an `__exit__` that reads or swallows the exception, exceptions,
 generators, every decorator but `@staticmethod`, slicing, the ordering
 comparison operators (`<`, `>`, `<=`, `>=` — only `==` and `!=` are lexed),
-augmented assignment (`+=`), joining two lists or two tuples, repeating a
+augmented assignment (`+=`), `and` and `or` used as a value (`name or
+"stranger"`), joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —
