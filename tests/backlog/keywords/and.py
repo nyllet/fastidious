@@ -1,4 +1,11 @@
-"""Some basic tests of the 'and' keyword"""
+"""Some basic tests of the 'and' keyword
+
+NOT SUPPORTED YET, for two reasons. `>` and `>=` do not parse, and several of these
+functions compare with them. And `and` used as a value answers one of its operands -
+`"hello" and "world"` is `"world"` - which waits on what
+tests/backlog/keywords/or_operator.py waits on. Used as a condition it already works;
+see tests/regression/keywords/and_or_as_conditions.py.
+"""
 
 
 def basic_usage() -> None:

@@ -116,6 +116,13 @@ namespace {
 }
 
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
+   //'||' and '&&' answer a bool where python answers an operand. The two agree only
+   //where both operands are bools or nothing but the truth of the answer is asked,
+   //which are the only places an 'and' or an 'or' is accepted
+   if (isBooleanOperation(myOperation)) {
+      return std::make_unique<ir::BinaryExpr>(cloneAsIrCondition(*leftExpression), myOperation,
+                                              cloneAsIrCondition(*rightExpression));
+   }
    if (const ExpressionNode* const asked = optionalComparedWithNone(); asked != nullptr) {
       //'x is None' asks whether the optional is empty, which c++ spells has_value().
       //Nothing about addresses applies: None is not an object with storage here, it
@@ -456,13 +463,19 @@ bool isAComparison(BinaryOperation operation) {
       case BinaryOperation::NotEqual:
       case BinaryOperation::NotIn:
          return true;
+      case BinaryOperation::And:
       case BinaryOperation::Minus:
+      case BinaryOperation::Or:
       case BinaryOperation::Plus:
       case BinaryOperation::Star:
       case BinaryOperation::StreamInsertion:
          return false;
    }
    throw std::logic_error("unknown binary operation");
+}
+
+bool isBooleanOperation(BinaryOperation operation) {
+   return operation == BinaryOperation::And || operation == BinaryOperation::Or;
 }
 
 namespace {
@@ -562,6 +575,11 @@ namespace {
             //second time, the first '+' having answered that it was still a view
             return held.isAStringView() ? Type(BuiltinType::Str) : held;
          }
+         case BinaryOperation::And:
+         case BinaryOperation::Or:
+            //python answers one of the two operands, so only two of one type have a
+            //type to answer. Two that differ make a union, which is Unknown here
+            return left == right ? left : Type(BuiltinType::Unknown);
       }
       throw std::logic_error("unknown binary operation");
    }

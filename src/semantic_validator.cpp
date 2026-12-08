@@ -395,10 +395,10 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
  * answer rather than a failure. -Werror=parentheses happens to catch today's spelling,
  * but a warning is not what should stand between an author and a different program.
  *
- * Saying what python means is out of reach anyway: it is 'a == b and b == c', and
- * 'and' does not parse. Brackets cannot be told apart from the absence of them, the
- * grammar handing back what they held - so '(a == b) == c' written out is refused too,
- * which is the conservative half of a choice that has to be made one way.
+ * Rewriting it as 'a == b && b == c' is not what python means either: python reads
+ * 'b' once and that reads it twice. Brackets cannot be told apart from the absence of
+ * them, the grammar handing back what they held - so '(a == b) == c' written out is
+ * refused too, which is the conservative half of a choice that has to be made one way.
  */
 void SemanticValidator::refuseChainedComparison(const BinaryExpr& be) {
    if (!isAComparison(be.getOperation())) {

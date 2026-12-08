@@ -68,7 +68,7 @@ public:
    explicit TypeInferenceVisitor(SymbolTable*);
    bool has_errors() const;
    void report_error(const yy::location& loc, const std::string&);
-   void validateCondition(const ExpressionNode&, const std::string& keyword);
+   void validateCondition(const ExpressionNode&, const std::string& role);
    void validateFileMethod(const CallExpr&);
    void validateStringMethod(const CallExpr&);
    //set while walking the body of 'for <dictLoopVariable> in <dictBeingIterated>:',
@@ -184,6 +184,8 @@ private:
                                  const std::string& named);
    void refuseUnprovenOptional(const ExpressionNode& used);
    void refuseUnprintableOptional(const ExpressionNode& printed);
+   void noteTestedForTruth(const ExpressionNode& tested);
+   void visitBooleanOperation(const BinaryExpr& be);
    void refuseUnprovenOperands(const BinaryExpr& be);
    void refuseWrongRepetitionCount(const BinaryExpr& be);
    void refuseOperandsThatDoNotFit(const BinaryExpr& be);
@@ -191,6 +193,8 @@ private:
    //the optionals a condition has proved hold a value, for as long as that proof
    //lasts. A name here may be read as what it holds; one that is not, may not
    std::set<std::string> optionalsProvenPresent;
+   //the 'and's and 'or's whose answer is asked only whether it is true
+   std::set<const BinaryExpr*> testedForTruth;
    void refuseWrongArguments(const CallExpr& call, const Symbol& declared, std::size_t carried,
                              const std::string& named);
    void refuseAppendingWhatEnds(const MemberAccessExpr& method, const ArgumentListNode* arguments);

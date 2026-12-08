@@ -321,7 +321,18 @@ void CodeGeneratingVisitor::writeOperandOf(BinaryOperation operation, const ir::
       writeUnwrapped(en);
       return;
    }
+   //'||' and '&&' bind looser than anything else an operand can be, and an 'and' inside
+   //an 'or' is bracketed although c++ would read it the same: -Wparentheses asks for it
+   const auto* const nested = dynamic_cast<const ir::BinaryExpr*>(en);
+   const bool needsBrackets
+      = nested != nullptr && isBooleanOperation(nested->getOperation()) && nested->getOperation() != operation;
+   if (needsBrackets) {
+      *currentStream.top() << '(';
+   }
    en->accept(this);
+   if (needsBrackets) {
+      *currentStream.top() << ')';
+   }
 }
 
 void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
@@ -379,6 +390,12 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
          break;
       case BinaryOperation::StreamInsertion:
          *currentStream.top() << " << ";
+         break;
+      case BinaryOperation::And:
+         *currentStream.top() << " && ";
+         break;
+      case BinaryOperation::Or:
+         *currentStream.top() << " || ";
          break;
       case BinaryOperation::Minus:
          *currentStream.top() << " - ";
@@ -1482,7 +1499,7 @@ namespace {
  */
    bool bindsLooserThanStreaming(BinaryOperation operation) {
       return operation == BinaryOperation::EqEqual || operation == BinaryOperation::NotEqual
-          || operation == BinaryOperation::Is || operation == BinaryOperation::IsNot;
+          || operation == BinaryOperation::Is || operation == BinaryOperation::IsNot || isBooleanOperation(operation);
    }
 } // namespace
 

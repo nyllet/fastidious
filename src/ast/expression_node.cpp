@@ -136,6 +136,12 @@ std::unique_ptr<ir::ExpressionNode> cloneAsIrPresenceTest(const ExpressionNode& 
 }
 
 std::unique_ptr<ir::ExpressionNode> cloneAsIrCondition(const ExpressionNode& expression) {
+   //'a or b' is true when either is, whatever the two of them hold: it is asked about
+   //its operands rather than about the one it would answer
+   if (const auto* const binary = dynamic_cast<const BinaryExpr*>(&expression);
+       binary != nullptr && isBooleanOperation(binary->getOperation())) {
+      return expression.cloneAsIr();
+   }
    if (expression.getType().is(BuiltinType::Optional)) {
       //python calls an absent optional false, which is what has_value() answers
       return cloneAsIrPresenceTest(expression);

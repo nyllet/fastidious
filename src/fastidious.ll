@@ -392,6 +392,11 @@ if (!driver.lexer_state.indent_stack.size())
    return yy::parser::make_STRING(yytext, driver.location);
 }
 
+"and" {
+   static_assert(python::builtins::is_keyword("and"), std::string("'and' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_AND(driver.location);
+}
+
 "as" {
    static_assert(python::builtins::is_keyword("as"), std::string("'as' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
     return yy::parser::make_AS(driver.location);

@@ -53,7 +53,9 @@
 #include "location.hh"
 #include "symbol.hpp"
 #include <optional>
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -197,29 +199,45 @@ namespace {
    }
 
    /**
-    * The optional this condition proves holds a value, in the branch asked about.
+    * The optionals this condition proves hold a value, in the branch asked about.
     *
     * `a is not None` and a bare `a` prove it where the condition holds; `a is None`
-    * and `not a` prove it where it does not. There is no other shape to weigh:
-    * neither `and` nor `or` parses, so a condition is a single test.
+    * and `not a` prove it where it does not. 'and' holds only where both of its
+    * operands do, so either one's proof stands there; 'or' fails only where both fail.
+    * The other two halves prove what both operands prove.
     */
-   std::string optionalProvenPresent(const ExpressionNode& condition, bool whereTheConditionHolds) {
+   std::set<std::string> optionalsProven(const ExpressionNode& condition, bool whereTheConditionHolds) {
       const auto* const comparison = dynamic_cast<const BinaryExpr*>(&condition);
+      if (comparison != nullptr && isBooleanOperation(comparison->getOperation())) {
+         const std::set<std::string> left = optionalsProven(*comparison->getLeftExpression(), whereTheConditionHolds);
+         const std::set<std::string> right = optionalsProven(*comparison->getRightExpression(), whereTheConditionHolds);
+         const bool eitherProves = (comparison->getOperation() == BinaryOperation::And) == whereTheConditionHolds;
+         std::set<std::string> proven;
+         if (eitherProves) {
+            std::ranges::set_union(left, right, std::inserter(proven, proven.end()));
+         } else {
+            std::ranges::set_intersection(left, right, std::inserter(proven, proven.end()));
+         }
+         return proven;
+      }
       const ExpressionNode* const asked = comparison == nullptr ? nullptr : comparison->optionalComparedWithNone();
       if (asked != nullptr) {
          const bool provenWhenTrue = comparison->getOperation() == BinaryOperation::IsNot;
          const auto* const tested = dynamic_cast<const NameExpr*>(asked);
-         return tested != nullptr && provenWhenTrue == whereTheConditionHolds ? tested->getName() : std::string();
+         if (tested != nullptr && provenWhenTrue == whereTheConditionHolds) {
+            return {tested->getName()};
+         }
+         return {};
       }
       const auto* const negation = dynamic_cast<const UnaryExpr*>(&condition);
       if (negation != nullptr && negation->getOperation() == UnaryOperation::Not) {
-         const auto* const negated = dynamic_cast<const NameExpr*>(negation->getExpression());
-         const bool isOptional = negated != nullptr && negated->getType().is(BuiltinType::Optional);
-         return isOptional && !whereTheConditionHolds ? negated->getName() : std::string();
+         return optionalsProven(*negation->getExpression(), !whereTheConditionHolds);
       }
       const auto* const bare = dynamic_cast<const NameExpr*>(&condition);
-      const bool isOptional = bare != nullptr && bare->getType().is(BuiltinType::Optional);
-      return isOptional && whereTheConditionHolds ? bare->getName() : std::string();
+      if (bare != nullptr && bare->getType().is(BuiltinType::Optional) && whereTheConditionHolds) {
+         return {bare->getName()};
+      }
+      return {};
    }
 
    /**
@@ -1069,7 +1087,52 @@ void TypeInferenceVisitor::validateIdentityComparison(const BinaryExpr& comparis
    }
 }
 
+/** Notes an 'and' or an 'or' whose answer is asked only whether it is true. */
+void TypeInferenceVisitor::noteTestedForTruth(const ExpressionNode& tested) {
+   if (const auto* const binary = dynamic_cast<const BinaryExpr*>(&tested);
+       binary != nullptr && isBooleanOperation(binary->getOperation())) {
+      testedForTruth.insert(binary);
+   }
+}
+
+/**
+ * @brief Walks an 'and' or an 'or', whose operands c++ evaluates in the order python does.
+ *
+ * The right operand runs only where the left one has decided nothing, so what the left
+ * one proves about an optional holds while the right one is walked: 'a is not None and
+ * a + 1' is as safe as the same test written as an if.
+ *
+ * **Only the truth of the answer is supported yet.** python answers one of the operands
+ * rather than True or False, and '||' answers a bool - the same thing exactly where
+ * both operands are bools, or where nothing but the truth of the answer is asked.
+ */
+void TypeInferenceVisitor::visitBooleanOperation(const BinaryExpr& be) {
+   const bool isAnd = be.getOperation() == BinaryOperation::And;
+   const std::string spelled = isAnd ? "and" : "or";
+   noteTestedForTruth(*be.getLeftExpression());
+   noteTestedForTruth(*be.getRightExpression());
+   be.getLeftExpression()->accept(this);
+   validateCondition(*be.getLeftExpression(), "an operand of '" + spelled + "'");
+   const std::set<std::string> enclosingProven = optionalsProvenPresent;
+   const std::set<std::string> provenByTheLeft = optionalsProven(*be.getLeftExpression(), isAnd);
+   optionalsProvenPresent.insert(provenByTheLeft.begin(), provenByTheLeft.end());
+   be.getRightExpression()->accept(this);
+   optionalsProvenPresent = enclosingProven;
+   validateCondition(*be.getRightExpression(), "an operand of '" + spelled + "'");
+   const bool bothBools = be.getLeftExpression()->getType().is(BuiltinType::Bool)
+                       && be.getRightExpression()->getType().is(BuiltinType::Bool);
+   if (!bothBools && !testedForTruth.contains(&be)) {
+      report_error(be.getLocation(), "'" + spelled + "' answers one of its operands rather than True or False, and "
+                                        "using that answer as a value is not supported yet: only as a condition, or "
+                                        "between two bools");
+   }
+}
+
 void TypeInferenceVisitor::visit(const BinaryExpr* be) {
+   if (isBooleanOperation(be->getOperation())) {
+      visitBooleanOperation(*be);
+      return;
+   }
    const bool enclosingOrder = orderIsUnspecified;
    orderIsUnspecified = true;
    be->getLeftExpression()->accept(this);
@@ -1164,19 +1227,24 @@ void TypeInferenceVisitor::visit([[maybe_unused]] const BoolExpr* node) {
  * rather than left to the c++ compiler, which would complain about a conversion the
  * author never wrote.
  */
-void TypeInferenceVisitor::validateCondition(const ExpressionNode& condition, const std::string& keyword) {
+void TypeInferenceVisitor::validateCondition(const ExpressionNode& condition, const std::string& role) {
+   //'a or b' is asked about its operands, and visit(BinaryExpr) has validated each
+   if (const auto* const binary = dynamic_cast<const BinaryExpr*>(&condition);
+       binary != nullptr && isBooleanOperation(binary->getOperation())) {
+      return;
+   }
    const Type type = condition.getType();
    if (type.is(BuiltinType::Tuple)) {
       //a tuple has a fixed width, so python already knows the answer while compiling -
       //and std::tuple has no empty() to ask in any case
       report_error(condition.getLocation(),
-         "a tuple cannot stand on its own as an " + keyword + " condition. Its width is "
+         "a tuple cannot stand on its own as " + role + ". Its width is "
          "fixed, so the answer is the same every time the program runs - ask about what "
          "it holds instead");
    } else if (type.is(BuiltinType::Instance)) {
       report_error(condition.getLocation(),
-         "an object of class '" + describe(type) + "' cannot stand on its own as an "
-         + keyword + " condition. python calls one true unless it says otherwise with "
+         "an object of class '" + describe(type) + "' cannot stand on its own as "
+         + role + ". python calls one true unless it says otherwise with "
          "__bool__ or __len__, and neither is understood yet - compare it with "
          "something instead");
    }
@@ -2320,18 +2388,17 @@ void TypeInferenceVisitor::visit(const IfStatement* is) {
    }
    if (is->isMain()) {
    } else {
+      noteTestedForTruth(*is->getExpression());
       is->getExpression()->accept(this);
-      validateCondition(*is->getExpression(), "if");
+      validateCondition(*is->getExpression(), "an if condition");
    }
    const StatementList* thenStatements = is->getThenStatements();
    current_symbol_table = thenStatements->getSymbolTable();
    //what the condition proves holds for the branch it proves it in and no further -
    //the save-and-restore shape the rest of this pass's state already uses
    const std::set<std::string> enclosingProven = optionalsProvenPresent;
-   const std::string provenWhenTrue = optionalProvenPresent(*is->getExpression(), true);
-   if (!provenWhenTrue.empty()) {
-      optionalsProvenPresent.insert(provenWhenTrue);
-   }
+   const std::set<std::string> provenWhenTrue = optionalsProven(*is->getExpression(), true);
+   optionalsProvenPresent.insert(provenWhenTrue.begin(), provenWhenTrue.end());
    for (const auto& i : thenStatements->getStatements()) {
       i->accept(this);
    }
@@ -2341,12 +2408,10 @@ void TypeInferenceVisitor::visit(const IfStatement* is) {
       is->getElseIf()->accept(this);
    }
    const StatementList* elseStatements = is->getElseStatements();
-   const std::string provenWhenFalse = optionalProvenPresent(*is->getExpression(), false);
+   const std::set<std::string> provenWhenFalse = optionalsProven(*is->getExpression(), false);
    if (elseStatements != nullptr) {
       current_symbol_table = elseStatements->getSymbolTable();
-      if (!provenWhenFalse.empty()) {
-         optionalsProvenPresent.insert(provenWhenFalse);
-      }
+      optionalsProvenPresent.insert(provenWhenFalse.begin(), provenWhenFalse.end());
       for (const auto& i : elseStatements->getStatements()) {
          i->accept(this);
       }
@@ -2354,8 +2419,8 @@ void TypeInferenceVisitor::visit(const IfStatement* is) {
    }
    //'if a is None: return' leaves what follows reachable only where 'a' holds a value,
    //so that branch's proof outlives it - the guard most python is written with
-   if (!provenWhenFalse.empty() && certainlyLeaves(thenStatements)) {
-      optionalsProvenPresent.insert(provenWhenFalse);
+   if (certainlyLeaves(thenStatements)) {
+      optionalsProvenPresent.insert(provenWhenFalse.begin(), provenWhenFalse.end());
    }
    isInsideMain = false;
    current_symbol_table = thenStatements->getSymbolTable()->getParent();
@@ -2584,6 +2649,9 @@ void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
       //nothing to resolve for the operator itself - UnaryExpr::getType() already
       //answers (minus keeps its operand's type, not is a bool) - but the operand
       //may be a name that still needs looking up
+   if (ue->getOperation() == UnaryOperation::Not) {
+      noteTestedForTruth(*ue->getExpression());
+   }
    ue->getExpression()->accept(this);
    //'-a' needs the value where 'not a' asks only whether there is one
    if (ue->getOperation() == UnaryOperation::Minus) {
@@ -2601,8 +2669,9 @@ void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
    }
 }
 void TypeInferenceVisitor::visit(const WhileStatement* ws) {
+   noteTestedForTruth(*ws->getExpression());
    ws->getExpression()->accept(this);
-   validateCondition(*ws->getExpression(), "while");
+   validateCondition(*ws->getExpression(), "a while condition");
    SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
    current_symbol_table = ws->getStatements()->getSymbolTable();
    for (const auto& i : ws->getStatements()->getStatements()) {

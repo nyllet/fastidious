@@ -97,6 +97,11 @@ namespace ir {
 }
 
 std::unique_ptr<ir::ExpressionNode> UnaryExpr::cloneAsIr() const {
+   if (const auto* const binary = dynamic_cast<const BinaryExpr*>(myExpression.get());
+       myOperation == UnaryOperation::Not && binary != nullptr && isBooleanOperation(binary->getOperation())) {
+      //'not (a or b)' negates the truth of the two, never an emptiness test of one
+      return std::make_unique<ir::UnaryExpr>(myOperation, cloneAsIrCondition(*myExpression));
+   }
    if (myOperation == UnaryOperation::Not && needsEmptinessTest(myExpression->getType())) {
       //'not text' asks whether it is empty, which is the whole of what python means.
       //Recognising it here rather than in codegen is what lets codegen print a plain

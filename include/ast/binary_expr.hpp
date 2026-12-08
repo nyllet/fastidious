@@ -24,6 +24,7 @@
 #include "ast/expression_node.hpp"
 
 enum class BinaryOperation {
+   And,
    EqEqual,
    //ir only: nothing in python parses to this. Lowering builds it for f.write(x),
    //c++ writing to a stream with << where python calls a method
@@ -34,6 +35,7 @@ enum class BinaryOperation {
    Minus,
    NotEqual,
    NotIn,
+   Or,
    Plus,
    Star
 };
@@ -45,6 +47,9 @@ enum class BinaryOperation {
  * worth asking: a switch keeps -Werror=switch enumerating a new operation here.
  */
 bool isAComparison(BinaryOperation operation);
+
+/** Whether this is python's 'and' or 'or', which answer one of their operands. */
+bool isBooleanOperation(BinaryOperation operation);
 
 /**
  * @brief What two operand kinds mean together, for arithmetic and joining.

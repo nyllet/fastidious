@@ -129,7 +129,7 @@
 %token <std::variant<double, int, long long>> NUMBER
 %token <std::string> STRING
 
-%token AS AT
+%token AND AS AT
 %token BREAK
 %token CLASS COLON COMMA CONTINUE
 %token DEL
@@ -157,7 +157,7 @@
 %type <std::unique_ptr<DictEntryList>> dict_entry_list optional_dict_entry_list
 %type <std::unique_ptr<DictExpr>> dict_literal
 %type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
-%type <std::unique_ptr<ExpressionNode>> argument expression not_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression
+%type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
 %type <std::unique_ptr<ExpressionNode>> fstring_expression
 %type <std::unique_ptr<FstringMiddleNode>> fstring_middle
@@ -332,8 +332,32 @@ import_statement:
 ;
 
 expression:
+     or_expression {
+        $$ = std::move($1);
+     }
+;
+
+/**
+ * 'or' binds looser than 'and', which binds looser than 'not' - the order c++ gives
+ * '||', '&&' and '!' as well. Each is left associative.
+ */
+or_expression:
+     and_expression {
+        $$ = std::move($1);
+     }
+   | or_expression OR and_expression {
+        requireSpaceAround(*this, @1, @2, "or", @3);
+        $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Or, std::move($3));
+     }
+;
+
+and_expression:
      not_expression {
         $$ = std::move($1);
+     }
+   | and_expression AND not_expression {
+        requireSpaceAround(*this, @1, @2, "and", @3);
+        $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::And, std::move($3));
      }
 ;
 

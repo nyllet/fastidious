@@ -1,0 +1,1 @@
+tests/negative/datatypes/a_tuple_as_an_operand_of_or.py:14.30-33 [ERROR] a tuple cannot stand on its own as an operand of 'or'. Its width is fixed, so the answer is the same every time the program runs - ask about what it holds instead

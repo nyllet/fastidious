@@ -1,0 +1,4 @@
+tests/negative/syntax/and_or_with_no_space_beside_it.py:19.15-17 [ERROR] missing whitespace around 'and'
+tests/negative/syntax/and_or_with_no_space_beside_it.py:21.14-16 [ERROR] missing whitespace around 'and'
+tests/negative/syntax/and_or_with_no_space_beside_it.py:23.15-16 [ERROR] missing whitespace around 'or'
+tests/negative/syntax/and_or_with_no_space_beside_it.py:25.14-15 [ERROR] missing whitespace around 'or'
