@@ -350,6 +350,10 @@ namespace {
  * them although c++ would read it the same, because -Wparentheses asks for them.
  */
    bool needsBracketsAsOperand(BinaryOperation outer, const ir::ExpressionNode* operand, bool isRightOperand) {
+      //'?:' binds looser than every binary operator
+      if (dynamic_cast<const ir::ConditionalExpr*>(operand) != nullptr) {
+         return true;
+      }
       const auto* const nested = dynamic_cast<const ir::BinaryExpr*>(operand);
       if (nested == nullptr) {
          return false;
@@ -385,6 +389,29 @@ void CodeGeneratingVisitor::writeOperandOf(BinaryOperation operation, const ir::
    if (needsBrackets) {
       *currentStream.top() << ')';
    }
+}
+
+/**
+ * A nested conditional is bracketed where it is the condition or the answer when true.
+ * c++ reads it right either way, '?:' grouping to the right, but only the one on the
+ * right reads as a chain to a person.
+ */
+void CodeGeneratingVisitor::visit(const ir::ConditionalExpr* ce) {
+   const auto writeBracketedIfConditional = [this](const ir::ExpressionNode* part) {
+      const bool bracketed = dynamic_cast<const ir::ConditionalExpr*>(part) != nullptr;
+      if (bracketed) {
+         *currentStream.top() << '(';
+      }
+      part->accept(this);
+      if (bracketed) {
+         *currentStream.top() << ')';
+      }
+   };
+   writeBracketedIfConditional(ce->getCondition());
+   *currentStream.top() << " ? ";
+   writeBracketedIfConditional(ce->getWhenTrue());
+   *currentStream.top() << " : ";
+   ce->getWhenFalse()->accept(this);
 }
 
 void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
@@ -1423,7 +1450,16 @@ void CodeGeneratingVisitor::visit(const ir::MemberAccessExpr* mae) {
       mae->getRightExpression()->accept(this);
       return;
    }
+   //a member binds tighter than any operator, so an expression is bracketed to be asked
+   const bool bracketed = dynamic_cast<const ir::BinaryExpr*>(mae->getLeftExpression()) != nullptr
+                       || dynamic_cast<const ir::ConditionalExpr*>(mae->getLeftExpression()) != nullptr;
+   if (bracketed) {
+      *currentStream.top() << '(';
+   }
    mae->getLeftExpression()->accept(this);
+   if (bracketed) {
+      *currentStream.top() << ')';
+   }
    *currentStream.top() << '.';
    mae->getRightExpression()->accept(this);
 }
@@ -1737,7 +1773,8 @@ void CodeGeneratingVisitor::visit(const ir::UnaryExpr* ue) {
    //A unary operand needs them for a plainer reason: '- -75197' written without them is
    //'--75197', which c++ reads as a decrement of something that cannot be decremented
    const bool needsBrackets = dynamic_cast<const ir::BinaryExpr*>(ue->getExpression()) != nullptr
-                           || dynamic_cast<const ir::UnaryExpr*>(ue->getExpression()) != nullptr;
+                           || dynamic_cast<const ir::UnaryExpr*>(ue->getExpression()) != nullptr
+                           || dynamic_cast<const ir::ConditionalExpr*>(ue->getExpression()) != nullptr;
    if (needsBrackets) {
       *currentStream.top() << '(';
    }

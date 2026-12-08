@@ -27,6 +27,7 @@ namespace ir {
    class ClassDef;
    class ClassSource;
    class CommentNode;
+   class ConditionalExpr;
    class ConstructStatement;
    class PushedListStatement;
    class DelStatement;
@@ -82,6 +83,7 @@ protected:
    virtual void visit(const ir::ClassDef*) = 0;
    virtual void visit(const ir::ClassSource*) = 0;
    virtual void visit(const ir::CommentNode*) = 0;
+   virtual void visit(const ir::ConditionalExpr*) = 0;
    virtual void visit(const ir::ConstructStatement*) = 0;
    virtual void visit(const ir::PushedListStatement*) = 0;
    virtual void visit(const ir::DelStatement*) = 0;

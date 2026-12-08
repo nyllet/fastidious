@@ -20,6 +20,7 @@
 #include "ast/assign_statement_node.hpp"
 #include "builtins.hpp"
 #include "ast/binary_expr.hpp"
+#include "ast/bool_expr.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/class_def.hpp"
 #include "ast/expression_node.hpp"
@@ -43,6 +44,7 @@
 
 #include "ast/return_statement.hpp"
 #include "ast/set_expr.hpp"
+#include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "ast/while_statement.hpp"
@@ -1119,13 +1121,70 @@ void TypeInferenceVisitor::visitBooleanOperation(const BinaryExpr& be) {
    be.getRightExpression()->accept(this);
    optionalsProvenPresent = enclosingProven;
    validateCondition(*be.getRightExpression(), "an operand of '" + spelled + "'");
-   const bool bothBools = be.getLeftExpression()->getType().is(BuiltinType::Bool)
-                       && be.getRightExpression()->getType().is(BuiltinType::Bool);
-   if (!bothBools && !testedForTruth.contains(&be)) {
-      report_error(be.getLocation(), "'" + spelled + "' answers one of its operands rather than True or False, and "
-                                        "using that answer as a value is not supported yet: only as a condition, or "
-                                        "between two bools");
+   if (testedForTruth.contains(&be)) {
+      return;
    }
+   const Type left = be.getLeftExpression()->getType();
+   const Type right = be.getRightExpression()->getType();
+   if (!typeOfBooleanOperation(be.getOperation(), left, right).has_value()) {
+      report_error(be.getLocation(), "this '" + spelled + "' answers either " + describeWithArticle(left) + " or "
+                                        + describeWithArticle(right) + ", and c++ has to give it one type");
+      return;
+   }
+   if (left.is(BuiltinType::Bool) && right.is(BuiltinType::Bool)) {
+      return;   //'||' and '&&' answer exactly what python does
+   }
+   refuseOperandReadTwice(be);
+}
+
+namespace {
+   /** Whether reading this a second time reads the same thing and does nothing else. */
+   bool isOnlyAName(const ExpressionNode& operand) {
+      if (const auto* const name = dynamic_cast<const NameExpr*>(&operand); name != nullptr) {
+         return name->getSubscript() == nullptr;
+      }
+      const auto* const member = dynamic_cast<const MemberAccessExpr*>(&operand);
+      return member != nullptr && isOnlyAName(*member->getLeftExpression())
+          && isOnlyAName(*member->getRightExpression());
+   }
+
+   /**
+    * The operand of a chain that is read twice and is not tested yet: the last of the
+    * left side's. Every other one belongs to an 'and' or an 'or' further in, which
+    * asks about it itself.
+    */
+   const ExpressionNode& lastOperandOf(const ExpressionNode& side, BinaryOperation operation) {
+      const auto* const chained = dynamic_cast<const BinaryExpr*>(&side);
+      if (chained != nullptr && chained->getOperation() == operation) {
+         return lastOperandOf(*chained->getRightExpression(), operation);
+      }
+      return side;
+   }
+}
+
+/**
+ * @brief Refuses a left operand that the c++ would read twice and python reads once.
+ *
+ * `a or b` is written `a ? a : b`, which reads `a` once to test it and again to answer
+ * it. That is the same thing for a name and something else for a call, which would run
+ * twice. Naming the value first is what python programs do anyway when it is used again.
+ */
+void TypeInferenceVisitor::refuseOperandReadTwice(const BinaryExpr& be) {
+   const ExpressionNode& readTwice = lastOperandOf(*be.getLeftExpression(), be.getOperation());
+   if (isOnlyAName(readTwice)) {
+      return;
+   }
+   const std::string spelled = be.getOperation() == BinaryOperation::And ? "and" : "or";
+   //reading a literal twice is harmless, and asking it anything is pointless
+   if (dynamic_cast<const NumberExpr*>(&readTwice) != nullptr || dynamic_cast<const StringExpr*>(&readTwice) != nullptr
+       || dynamic_cast<const BoolExpr*>(&readTwice) != nullptr || dynamic_cast<const NoneExpr*>(&readTwice) != nullptr
+       || dynamic_cast<const ListExpr*>(&readTwice) != nullptr) {
+      report_error(readTwice.getLocation(), "this operand of '" + spelled + "' is written out, so it decides the "
+                                            "answer the same way every run: write the operand it answers instead");
+      return;
+   }
+   report_error(readTwice.getLocation(), "the c++ for '" + spelled + "' reads this operand twice, where python reads "
+                                         "it once: give it a name first and use the name here");
 }
 
 void TypeInferenceVisitor::visit(const BinaryExpr* be) {

@@ -38,6 +38,8 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
+#include <iterator>
 
 namespace ir {
    //cppcheck 2.22 reports uninitMemberVar here although the initialiser list below is
@@ -67,6 +69,48 @@ BinaryExpr::BinaryExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> 
 namespace ir {
    void BinaryExpr::accept(CodeGeneratingVisitor* cv) const {
       cv->visit(this);
+   }
+}
+
+namespace ir {
+   ConditionalExpr::ConditionalExpr(std::unique_ptr<ExpressionNode> condition, std::unique_ptr<ExpressionNode> whenTrue,
+                                    std::unique_ptr<ExpressionNode> whenFalse, Type answer)
+      : myCondition(std::move(condition)), myWhenTrue(std::move(whenTrue)), myWhenFalse(std::move(whenFalse)),
+        myType(std::move(answer)) {
+   }
+
+   void ConditionalExpr::accept(CodeGeneratingVisitor* cv) const {
+      cv->visit(this);
+   }
+
+   const ExpressionNode* ConditionalExpr::getCondition() const {
+      return myCondition.get();
+   }
+
+   const ExpressionNode* ConditionalExpr::getWhenTrue() const {
+      return myWhenTrue.get();
+   }
+
+   const ExpressionNode* ConditionalExpr::getWhenFalse() const {
+      return myWhenFalse.get();
+   }
+
+   std::set<std::string> ConditionalExpr::getSourceIncludes() const {
+      std::set<std::string> all = myCondition->getSourceIncludes();
+      for (const ExpressionNode* branch : {myWhenTrue.get(), myWhenFalse.get()}) {
+         const std::set<std::string> more = branch->getSourceIncludes();
+         all.insert(more.begin(), more.end());
+      }
+      return all;
+   }
+
+   Type ConditionalExpr::getType() const {
+      return myType;
+   }
+
+   bool ConditionalExpr::isUsingCommandLineArguments() const {
+      return myCondition->isUsingCommandLineArguments() || myWhenTrue->isUsingCommandLineArguments()
+          || myWhenFalse->isUsingCommandLineArguments();
    }
 }
 
@@ -115,13 +159,36 @@ namespace {
 
 }
 
+namespace {
+   /**
+    * Two str literals compared, as the answer, or nothing for anything else.
+    *
+    * They answer the same thing every run, so the answer is written where the
+    * comparison was. That is also what keeps them from being compared as two addresses
+    * - a question about where the linker put them rather than about what they spell,
+    * which gcc refuses outright (-Waddress).
+    */
+   std::unique_ptr<ir::ExpressionNode> textsCompared(BinaryOperation operation, const ir::ExpressionNode& left,
+                                                     const ir::ExpressionNode& right) {
+      if (operation != BinaryOperation::EqEqual && operation != BinaryOperation::NotEqual) {
+         return nullptr;
+      }
+      const auto* const leftText = dynamic_cast<const ir::StringExpr*>(&left);
+      const auto* const rightText = dynamic_cast<const ir::StringExpr*>(&right);
+      if (leftText == nullptr || rightText == nullptr) {
+         return nullptr;
+      }
+      const bool same = leftText->getString() == rightText->getString();
+      return std::make_unique<ir::BoolExpr>(operation == BinaryOperation::EqEqual ? same : !same);
+   }
+}
+
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
-   //'||' and '&&' answer a bool where python answers an operand. The two agree only
-   //where both operands are bools or nothing but the truth of the answer is asked,
-   //which are the only places an 'and' or an 'or' is accepted
+   //'||' and '&&' answer a bool where python answers an operand, which is the same
+   //thing where both operands are bools. Where only the truth of the answer is asked,
+   //cloneAsIrTruth is what is used instead
    if (isBooleanOperation(myOperation)) {
-      return std::make_unique<ir::BinaryExpr>(cloneAsIrCondition(*leftExpression), myOperation,
-                                              cloneAsIrCondition(*rightExpression));
+      return getType().is(BuiltinType::Bool) ? cloneAsIrTruth() : loweredAsAValue();
    }
    if (const ExpressionNode* const asked = optionalComparedWithNone(); asked != nullptr) {
       //'x is None' asks whether the optional is empty, which c++ spells has_value().
@@ -182,19 +249,62 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
        answered.isConstant && answered.exceededInt && !answered.overflowed) {
       return std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {answered.value});
    }
-   //two str literals answer the same thing every run, so the answer is written where
-   //the comparison was. That is also what keeps them from being compared as two
-   //addresses - a question about where the linker put them rather than about what
-   //they spell, which gcc refuses outright (-Waddress). Nothing is left to compare
-   if (myOperation == BinaryOperation::EqEqual || myOperation == BinaryOperation::NotEqual) {
-      const auto* const leftText = dynamic_cast<const ir::StringExpr*>(left.get());
-      const auto* const rightText = dynamic_cast<const ir::StringExpr*>(right.get());
-      if (leftText != nullptr && rightText != nullptr) {
-         const bool same = leftText->getString() == rightText->getString();
-         return std::make_unique<ir::BoolExpr>(myOperation == BinaryOperation::EqEqual ? same : !same);
-      }
+   if (std::unique_ptr<ir::ExpressionNode> answered = textsCompared(myOperation, *left, *right); answered != nullptr) {
+      return answered;
    }
    return std::make_unique<ir::BinaryExpr>(std::move(left), myOperation, std::move(right));
+}
+
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIrTruth() const {
+   return std::make_unique<ir::BinaryExpr>(cloneAsIrCondition(*leftExpression), myOperation,
+                                           cloneAsIrCondition(*rightExpression));
+}
+
+namespace {
+   /** The operands of a chain of one boolean operation, in the order python reads them. */
+   void collectOperands(const ExpressionNode& operand, BinaryOperation operation,
+                        std::vector<const ExpressionNode*>& found) {
+      const auto* const chained = dynamic_cast<const BinaryExpr*>(&operand);
+      if (chained != nullptr && chained->getOperation() == operation) {
+         collectOperands(*chained->getLeftExpression(), operation, found);
+         collectOperands(*chained->getRightExpression(), operation, found);
+         return;
+      }
+      found.push_back(&operand);
+   }
+
+   /** One operand as the value the whole expression answers. */
+   std::unique_ptr<ir::ExpressionNode> operandAsTheAnswer(const ExpressionNode& operand, const Type& answer) {
+      if (operand.getType().is(BuiltinType::Optional) && !answer.is(BuiltinType::Optional)) {
+         return cloneAsIrValueOf(operand);
+      }
+      return answer.is(BuiltinType::Str) ? loweredAsAnOwnedString(operand) : operand.cloneAsIr();
+   }
+}
+
+/**
+ * @brief An 'and' or an 'or' as the operand python would answer.
+ *
+ *     a or b or c       a ? a : (b ? b : c)        the first that is true, or the last
+ *     a and b and c     a ? (b ? c : b) : a        the first that is false, or the last
+ *
+ * Each condition is the test an if would make. A chain is one operation whichever
+ * way it was bracketed, python answering the same for both groupings. Every operand
+ * but the last is read twice, which is only allowed where each of those is a name.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredAsAValue() const {
+   std::vector<const ExpressionNode*> operands;
+   collectOperands(*this, myOperation, operands);
+   const Type answer = getType();
+   std::unique_ptr<ir::ExpressionNode> lowered = operandAsTheAnswer(*operands.back(), answer);
+   for (auto operand = std::next(operands.rbegin()); operand != operands.rend(); ++operand) {
+      std::unique_ptr<ir::ExpressionNode> itself = operandAsTheAnswer(**operand, answer);
+      const bool isOr = myOperation == BinaryOperation::Or;
+      lowered = std::make_unique<ir::ConditionalExpr>(cloneAsIrCondition(**operand),
+                                                      isOr ? std::move(itself) : std::move(lowered),
+                                                      isOr ? std::move(lowered) : std::move(itself), answer);
+   }
+   return lowered;
 }
 
 /**
@@ -577,13 +687,30 @@ namespace {
          }
          case BinaryOperation::And:
          case BinaryOperation::Or:
-            //python answers one of the two operands, so only two of one type have a
-            //type to answer. Two that differ make a union, which is Unknown here
-            return left == right ? left : Type(BuiltinType::Unknown);
+            return typeOfBooleanOperation(operation, left, right).value_or(Type(BuiltinType::Unknown));
       }
       throw std::logic_error("unknown binary operation");
    }
 
+}
+
+namespace {
+   /** A str as the one type it is to python, however c++ holds it. */
+   Type asPythonSeesIt(const Type& type) {
+      return type.isAStringView() ? Type(BuiltinType::Str) : type;
+   }
+}
+
+std::optional<Type> typeOfBooleanOperation(BinaryOperation operation, const Type& left, const Type& right) {
+   const Type answered = asPythonSeesIt(right);
+   if (asPythonSeesIt(left) == answered) {
+      return answered;
+   }
+   if (operation == BinaryOperation::Or && left.is(BuiltinType::Optional)
+       && asPythonSeesIt(left.getValueType()) == answered) {
+      return answered;
+   }
+   return std::nullopt;
 }
 
 namespace {

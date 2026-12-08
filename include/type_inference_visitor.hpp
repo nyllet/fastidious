@@ -186,6 +186,7 @@ private:
    void refuseUnprintableOptional(const ExpressionNode& printed);
    void noteTestedForTruth(const ExpressionNode& tested);
    void visitBooleanOperation(const BinaryExpr& be);
+   void refuseOperandReadTwice(const BinaryExpr& be);
    void refuseUnprovenOperands(const BinaryExpr& be);
    void refuseWrongRepetitionCount(const BinaryExpr& be);
    void refuseOperandsThatDoNotFit(const BinaryExpr& be);

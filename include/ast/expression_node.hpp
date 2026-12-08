@@ -83,6 +83,9 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode&
 std::unique_ptr<ir::ExpressionNode> loweredForDeclaration(const ExpressionNode& value, const Type& declared);
 std::unique_ptr<ir::ExpressionNode> cloneAsIrEmptinessTest(const ExpressionNode& expression);
 
+/** `<expression>.value()` - an optional known to hold something, as what it holds. */
+std::unique_ptr<ir::ExpressionNode> cloneAsIrValueOf(const ExpressionNode& optional);
+
 /** `<expression>.has_value()` - what `x is not None` asks of an optional. */
 std::unique_ptr<ir::ExpressionNode> cloneAsIrPresenceTest(const ExpressionNode& expression);
 

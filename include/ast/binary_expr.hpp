@@ -79,7 +79,43 @@ enum class OperandFit {
  */
 OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& right);
 
+/**
+ * @brief What an 'and' or an 'or' answers as a value, or nothing where python's answer
+ * would be one of two types.
+ *
+ * python answers one of the operands, so they have to agree. The one exception is an
+ * optional on the left of an 'or', which answers what it holds or the right operand -
+ * the shape `name or "stranger"` takes when `name` may be None.
+ */
+std::optional<Type> typeOfBooleanOperation(BinaryOperation operation, const Type& left, const Type& right);
+
 namespace ir {
+
+   /**
+    * @brief `condition ? whenTrue : whenFalse`.
+    *
+    * ir only: nothing in python parses to it. An 'and' or an 'or' whose answer is used
+    * as a value lowers to it, python answering one of the operands where '||' answers
+    * a bool.
+    */
+   class ConditionalExpr : public ExpressionNode {
+   public:
+      ConditionalExpr(std::unique_ptr<ExpressionNode> condition, std::unique_ptr<ExpressionNode> whenTrue,
+                      std::unique_ptr<ExpressionNode> whenFalse, Type answer);
+      void accept(CodeGeneratingVisitor*) const override;
+      const ExpressionNode* getCondition() const;
+      const ExpressionNode* getWhenTrue() const;
+      const ExpressionNode* getWhenFalse() const;
+      std::set<std::string> getSourceIncludes() const override;
+      Type getType() const override;
+      bool isUsingCommandLineArguments() const override;
+
+   private:
+      std::unique_ptr<ExpressionNode> myCondition;
+      std::unique_ptr<ExpressionNode> myWhenTrue;
+      std::unique_ptr<ExpressionNode> myWhenFalse;
+      Type myType;
+   };
 
    class BinaryExpr : public ExpressionNode {
    public:
@@ -121,6 +157,8 @@ public:
    const ExpressionNode* optionalComparedWithNone() const;
    /** The characters a repetition stands for, where they can be worked out here. */
    std::optional<std::string> repeatedTextWrittenOut() const;
+   /** An 'and' or an 'or' as '&&' or '||', for where only its truth is asked. */
+   std::unique_ptr<ir::ExpressionNode> cloneAsIrTruth() const;
 
    Type getType() const override;
 
@@ -128,4 +166,6 @@ private:
    std::unique_ptr<ExpressionNode> leftExpression;
    std::unique_ptr<ExpressionNode> rightExpression;
    BinaryOperation myOperation;
+
+   std::unique_ptr<ir::ExpressionNode> loweredAsAValue() const;
 };

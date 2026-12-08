@@ -138,6 +138,10 @@ std::unique_ptr<ir::ExpressionNode> cloneAsIrEmptinessTest(const ExpressionNode&
    return calledOn(loweredAsAString(expression), "empty", BuiltinType::Bool);
 }
 
+std::unique_ptr<ir::ExpressionNode> cloneAsIrValueOf(const ExpressionNode& optional) {
+   return calledOn(optional.cloneAsIr(), "value", optional.getType().getValueType());
+}
+
 bool canBeFalseWhilePresent(const Type& optional) {
    const Type held = optional.getValueType();
    return needsEmptinessTest(held) || held.is(BuiltinType::Int) || held.is(BuiltinType::Float)
@@ -156,7 +160,7 @@ namespace {
          return present;
       }
       const Type held = expression.getType().getValueType();
-      std::unique_ptr<ir::ExpressionNode> value = calledOn(expression.cloneAsIr(), "value", held);
+      std::unique_ptr<ir::ExpressionNode> value = cloneAsIrValueOf(expression);
       std::unique_ptr<ir::ExpressionNode> isTrue;
       if (needsEmptinessTest(held)) {
          isTrue = std::make_unique<ir::UnaryExpr>(UnaryOperation::Not,
@@ -183,7 +187,7 @@ std::unique_ptr<ir::ExpressionNode> cloneAsIrCondition(const ExpressionNode& exp
    //its operands rather than about the one it would answer
    if (const auto* const binary = dynamic_cast<const BinaryExpr*>(&expression);
        binary != nullptr && isBooleanOperation(binary->getOperation())) {
-      return expression.cloneAsIr();
+      return binary->cloneAsIrTruth();
    }
    if (expression.getType().is(BuiltinType::Optional)) {
       return optionalTruthTest(expression);

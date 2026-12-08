@@ -1,0 +1,3 @@
+tests/negative/keywords/and_or_between_two_types.py:19.11-23 [ERROR] this 'or' answers either an 'int' or a 'str', and c++ has to give it one type
+tests/negative/keywords/and_or_between_two_types.py:20.11-22 [ERROR] this 'or' answers either an 'int' or a 'float', and c++ has to give it one type
+tests/negative/keywords/and_or_between_two_types.py:21.11-22 [ERROR] this 'or' answers either a 'str' or a 'None', and c++ has to give it one type

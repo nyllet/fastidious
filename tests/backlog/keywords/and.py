@@ -1,10 +1,8 @@
 """Some basic tests of the 'and' keyword
 
-NOT SUPPORTED YET, for two reasons. `>` and `>=` do not parse, and several of these
-functions compare with them. And `and` used as a value answers one of its operands -
-`"hello" and "world"` is `"world"` - which waits on what
-tests/backlog/keywords/or_operator.py waits on. Used as a condition it already works;
-see tests/regression/keywords/and_or_as_conditions.py.
+NOT SUPPORTED YET: `>` and `>=` do not parse, and several of these functions compare
+with them. `and` itself works, as a condition and as a value - see
+tests/regression/keywords/and_or_as_conditions.py and and_or_as_values.py beside it.
 """
 
 
@@ -70,45 +68,6 @@ def using_and_with_lists() -> None:
         print("The fruit is red and 'apple' is in the list.")  # This will print
 
 
-def and_return_a_string() -> None:
-    """and returns a string"""
-    result = "hello" and "world"
-    print(result)  # Output: "world"
-
-
-def and_returns_a_list() -> None:
-    """and with lists"""
-    result = [] and [1, 2, 3]
-    print(result)  # Output: []
-
-
-def and_returns_an_integer() -> None:
-    """and with integers"""
-    result = 5 and 10
-    print(result)  # Output: 10
-
-
-def and_returns_none() -> None:
-    """and with None"""
-    result = None and "hello"
-    print(result)  # Output: None
-
-
-class MyClass:
-    """Simple class"""
-    def __str__(self) -> str:
-        return "Custom Object"
-
-
-def and_returns_a_custom_object() -> None:
-    """and with a custom object"""
-    obj = MyClass()
-    result = obj and "hello"
-    print(result)  # Output: "hello"
-    result = "hello" and obj
-    print(result)
-
-
 def main() -> None:
     """call all the above functions"""
     basic_usage()
@@ -119,11 +78,6 @@ def main() -> None:
     using_and_in_a_function(username, password)
     nested_and_conditions()
     using_and_with_lists()
-    and_return_a_string()
-    and_returns_a_list()
-    and_returns_an_integer()
-    and_returns_none()
-    and_returns_a_custom_object()
 
 
 if __name__ == '__main__':

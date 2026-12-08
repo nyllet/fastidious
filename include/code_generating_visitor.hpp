@@ -101,6 +101,7 @@ public:
    void visit(const ir::ClassDef*) override;
    void visit(const ir::ClassSource*) override;
    void visit(const ir::CommentNode*) override;
+   void visit(const ir::ConditionalExpr*) override;
    void visit(const ir::ConstructStatement*) override;
    void visit(const ir::PushedListStatement*) override;
    void visit(const ir::DelStatement*) override;
