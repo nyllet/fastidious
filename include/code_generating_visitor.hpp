@@ -94,7 +94,7 @@ public:
    void visit(const ir::ArgumentListNode*) override;
    void visit(const ir::AssignStatementNode*) override;
    void writeUnwrapped(const ir::ExpressionNode*);
-   void writeOperandOf(BinaryOperation, const ir::ExpressionNode*);
+   void writeOperandOf(BinaryOperation, const ir::ExpressionNode*, bool isRightOperand);
    void visit(const ir::BinaryExpr*) override;
    void visit(const ir::BoolExpr*) override;
    void visit(const ir::CallExpr*) override;

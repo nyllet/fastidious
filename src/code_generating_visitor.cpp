@@ -308,28 +308,80 @@ void CodeGeneratingVisitor::writeUnwrapped(const ir::ExpressionNode* en) {
    }
 }
 
+namespace {
 /**
- * @brief Writes one operand of a binary expression, unwrapping an optional where the
- * operator needs the value.
+ * @brief How tightly c++ binds the operator a binary expression is written with.
+ *
+ * Only the order matters. 'in' and 'not in' are written as a call, which binds tighter
+ * than any operator here.
+ */
+   int cppPrecedence(BinaryOperation operation) {
+      switch (operation) {
+         case BinaryOperation::Or:
+            return 0;
+         case BinaryOperation::And:
+            return 1;
+         case BinaryOperation::EqEqual:
+         case BinaryOperation::NotEqual:
+         case BinaryOperation::Is:
+         case BinaryOperation::IsNot:
+            return 2;
+         case BinaryOperation::StreamInsertion:
+            return 3;
+         case BinaryOperation::Minus:
+         case BinaryOperation::Plus:
+            return 4;
+         case BinaryOperation::Star:
+            return 5;
+         case BinaryOperation::In:
+         case BinaryOperation::NotIn:
+            return 6;
+      }
+      throw std::logic_error("unknown binary operation");
+   }
+
+/**
+ * @brief Whether a binary operand has to be bracketed to keep the grouping python gave it.
+ *
+ * The parser hands back what a pair of brackets held and keeps nothing of the brackets,
+ * so they are worked out again here. One binding looser than the operator around it
+ * needs them, and so does a right operand that binds the same: '(a - b) - c' is what
+ * c++ reads 'a - b - c' as, and 'a - (b - c)' is not. An 'and' inside an 'or' gets
+ * them although c++ would read it the same, because -Wparentheses asks for them.
+ */
+   bool needsBracketsAsOperand(BinaryOperation outer, const ir::ExpressionNode* operand, bool isRightOperand) {
+      const auto* const nested = dynamic_cast<const ir::BinaryExpr*>(operand);
+      if (nested == nullptr) {
+         return false;
+      }
+      const int inner = cppPrecedence(nested->getOperation());
+      const int around = cppPrecedence(outer);
+      if (inner < around || (inner == around && isRightOperand)) {
+         return true;
+      }
+      return isBooleanOperation(outer) && isBooleanOperation(nested->getOperation()) && nested->getOperation() != outer;
+   }
+} // namespace
+
+/**
+ * @brief Writes one operand of a binary expression, bracketed where c++ would group it
+ * differently and unwrapping an optional where the operator needs the value.
  *
  * Arithmetic and concatenation do; a comparison deliberately does not, `optional == int`
  * being valid c++ that answers false for an absent one - which is what python answers.
  */
-void CodeGeneratingVisitor::writeOperandOf(BinaryOperation operation, const ir::ExpressionNode* en) {
-   if (operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
-       || operation == BinaryOperation::Star) {
-      writeUnwrapped(en);
-      return;
-   }
-   //'||' and '&&' bind looser than anything else an operand can be, and an 'and' inside
-   //an 'or' is bracketed although c++ would read it the same: -Wparentheses asks for it
-   const auto* const nested = dynamic_cast<const ir::BinaryExpr*>(en);
-   const bool needsBrackets
-      = nested != nullptr && isBooleanOperation(nested->getOperation()) && nested->getOperation() != operation;
+void CodeGeneratingVisitor::writeOperandOf(BinaryOperation operation, const ir::ExpressionNode* en,
+                                           bool isRightOperand) {
+   const bool needsBrackets = needsBracketsAsOperand(operation, en, isRightOperand);
    if (needsBrackets) {
       *currentStream.top() << '(';
    }
-   en->accept(this);
+   if (operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
+       || operation == BinaryOperation::Star) {
+      writeUnwrapped(en);
+   } else {
+      en->accept(this);
+   }
    if (needsBrackets) {
       *currentStream.top() << ')';
    }
@@ -363,7 +415,14 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
          return;
       }
       //a dict, a set and a string all have a contains() member
+      const bool bracketed = dynamic_cast<const ir::BinaryExpr*>(be->getRightExpression()) != nullptr;
+      if (bracketed) {
+         *currentStream.top() << '(';
+      }
       be->getRightExpression()->accept(this);
+      if (bracketed) {
+         *currentStream.top() << ')';
+      }
       *currentStream.top() << ".contains(";
       be->getLeftExpression()->accept(this);
       *currentStream.top() << ')';
@@ -380,7 +439,7 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
       be->getRightExpression()->accept(this);
       return;
    }
-   writeOperandOf(be->getOperation(), be->getLeftExpression());
+   writeOperandOf(be->getOperation(), be->getLeftExpression(), false);
    switch (be->getOperation()) {
       case BinaryOperation::EqEqual:
          *currentStream.top() << " == ";
@@ -409,7 +468,7 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
       default:
          throw std::logic_error("unknown binary operation");
    }
-   writeOperandOf(be->getOperation(), be->getRightExpression());
+   writeOperandOf(be->getOperation(), be->getRightExpression(), true);
 }
 
 void CodeGeneratingVisitor::visit(const ir::BoolExpr* be) {
@@ -1491,18 +1550,6 @@ void CodeGeneratingVisitor::visit([[maybe_unused]] const ir::PassStatement* node
    //this is an empty statement
 }
 
-namespace {
-/**
- * Answers whether c++ binds the operation looser than <<, so that streaming it needs
- * brackets. In and NotIn are deliberately absent: both lower to a call, which binds
- * tighter than anything.
- */
-   bool bindsLooserThanStreaming(BinaryOperation operation) {
-      return operation == BinaryOperation::EqEqual || operation == BinaryOperation::NotEqual
-          || operation == BinaryOperation::Is || operation == BinaryOperation::IsNot || isBooleanOperation(operation);
-   }
-} // namespace
-
 void CodeGeneratingVisitor::streamExpression(const ir::ExpressionNode* expression, bool concatenated) {
    const auto* const binary = dynamic_cast<const ir::BinaryExpr*>(expression);
    if (binary != nullptr && binary->getOperation() == BinaryOperation::Plus && binary->getType().is(BuiltinType::Str)) {
@@ -1538,7 +1585,7 @@ void CodeGeneratingVisitor::streamExpression(const ir::ExpressionNode* expressio
    //c++ binds << tighter than a comparison, so 'std::cout << a == b' reads as
    //'(std::cout << a) == b' - which is not what python's print(a == b) asks, and does
    //not compile either. The same reasoning brackets a binary operand of ! and unary -
-   const bool needsBrackets = binary != nullptr && bindsLooserThanStreaming(binary->getOperation());
+   const bool needsBrackets = needsBracketsAsOperand(BinaryOperation::StreamInsertion, expression, true);
    if (needsBrackets) {
       *currentStream.top() << '(';
    }
