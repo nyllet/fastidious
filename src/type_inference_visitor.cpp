@@ -31,6 +31,8 @@
 #include "ast/fast_module_node.hpp"
 #include "ast/for_statement_node.hpp"
 #include "ast/function_def_node.hpp"
+#include "ast/if_statement.hpp"
+#include "ast/statement_list.hpp"
 #include "ast/joined_string_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
@@ -240,6 +242,58 @@ namespace {
          return {bare->getName()};
       }
       return {};
+   }
+
+   void collectAssignedNames(const StatementList* statements, std::set<std::string>& found);
+
+   void collectAssignedNames(const IfStatement* conditional, std::set<std::string>& found) {
+      if (conditional == nullptr) {
+         return;
+      }
+      collectAssignedNames(conditional->getThenStatements(), found);
+      collectAssignedNames(conditional->getElseIf(), found);
+      collectAssignedNames(conditional->getElseStatements(), found);
+   }
+
+   /** Every name a block gives a value to, in it or in any block inside it. */
+   void collectAssignedNames(const StatementList* statements, std::set<std::string>& found) {
+      if (statements == nullptr) {
+         return;
+      }
+      for (const auto& statement : statements->getStatements()) {
+         if (const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement.get());
+             assignment != nullptr) {
+            const auto* const target = dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
+            if (target != nullptr && target->getSubscript() == nullptr) {
+               found.insert(target->getName());
+            }
+         } else if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement.get());
+                    conditional != nullptr) {
+            collectAssignedNames(conditional, found);
+         } else if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement.get()); loop != nullptr) {
+            collectAssignedNames(loop->getStatements(), found);
+         } else if (const auto* const walk = dynamic_cast<const ForStatementNode*>(statement.get()); walk != nullptr) {
+            collectAssignedNames(walk->getStatements(), found);
+         } else if (const auto* const managed = dynamic_cast<const WithStatement*>(statement.get());
+                    managed != nullptr) {
+            collectAssignedNames(managed->getStatements(), found);
+         }
+      }
+   }
+
+   /**
+    * @brief What a loop body may start a turn assuming: what was proven before the
+    * loop, less every name the body gives a value to.
+    *
+    * The body is walked once, but every turn after the first begins where the last
+    * one ended - so a proof from outside the loop that a later statement undoes is
+    * no proof at the top of the next turn. A loop condition proves its names again on
+    * every turn, which is its caller's to add back.
+    */
+   void forgetWhatALoopReassigns(const StatementList* body, std::set<std::string>& proven) {
+      std::set<std::string> assigned;
+      collectAssignedNames(body, assigned);
+      std::erase_if(proven, [&](const std::string& name) { return assigned.contains(name); });
    }
 
    /**
@@ -754,6 +808,15 @@ void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
    literalBeingDeclared = enclosingDeclared;
    declarationSuppliesTheType = enclosing;
    noteDeclaredContainer(*asn->getRightExpression(), asn->getDeclaredType());
+   //a check proved something of the value the name held, and the name holds another
+   //one now - in a nested block, another variable altogether
+   if (const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
+       target != nullptr && target->getSubscript() == nullptr) {
+      optionalsProvenPresent.erase(target->getName());
+      if (const Symbol* const assigned = current_symbol_table->lookup(target->getName()); assigned != nullptr) {
+         reassignedInBlock.insert(assigned);
+      }
+   }
    //Whether the value fits the annotation belongs to this pass rather than to
    //SemanticValidator, which runs first. A right hand side that is a *name* has no type
    //until the lines below give it one, so a check asking there would answer for a
@@ -1087,6 +1150,32 @@ void TypeInferenceVisitor::validateIdentityComparison(const BinaryExpr& comparis
                                                 + describeWithArticle(comparison.getRightExpression()->getType())
                                                 + " can never be the same object, so comparing them asks nothing");
    }
+}
+
+/** Starts a block with nothing reassigned in it yet, answering what was before it. */
+std::set<const Symbol*> TypeInferenceVisitor::enterBlock() {
+   std::set<const Symbol*> before;
+   std::swap(before, reassignedInBlock);
+   return before;
+}
+
+/**
+ * @brief Puts back what was proven before a block, less every variable it reassigned.
+ *
+ * What a block proves ends with it, and so does a proof from outside of a variable the
+ * block gave another value - assigning to a name declared outside the block changes
+ * that variable, not a copy. A name the block declared for itself is another symbol
+ * and leaves the outside one proven. What was reassigned is handed on to the block
+ * around this one, which has the same question to answer.
+ */
+void TypeInferenceVisitor::leaveBlock(std::set<std::string> provenBefore, std::set<const Symbol*> reassignedBefore,
+                                      const SymbolTable& outside) {
+   std::erase_if(provenBefore, [&](const std::string& name) {
+      const Symbol* const variable = outside.lookup(name);
+      return variable != nullptr && reassignedInBlock.contains(variable);
+   });
+   optionalsProvenPresent = std::move(provenBefore);
+   reassignedInBlock.insert(reassignedBefore.begin(), reassignedBefore.end());
 }
 
 /** Notes an 'and' or an 'or' whose answer is asked only whether it is true. */
@@ -2371,9 +2460,13 @@ void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
       dictBeingIterated.clear();
       dictLoopVariable.clear();
    }
+   std::set<std::string> beforeTheLoop = optionalsProvenPresent;
+   std::set<const Symbol*> reassignedBefore = enterBlock();
+   forgetWhatALoopReassigns(fsn->getStatements(), optionalsProvenPresent);
    for (const auto& i : fsn->getStatements()->getStatements()) {
       i->accept(this);
    }
+   leaveBlock(std::move(beforeTheLoop), std::move(reassignedBefore), *enclosingScope);
    dictBeingIterated = outerDict;
    dictLoopVariable = outerVariable;
    current_symbol_table = enclosingScope;
@@ -2457,10 +2550,12 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    //next function's parameter of the same name is another optional altogether
    std::set<std::string> enclosingProven;
    std::swap(enclosingProven, optionalsProvenPresent);
+   const std::set<const Symbol*> enclosingReassigned = enterBlock();
    for (const auto& i : statements->getStatements()) {
       i->accept(this);
    }
    optionalsProvenPresent = std::move(enclosingProven);
+   reassignedInBlock = enclosingReassigned;
    currentReturnType = enclosingReturnType;
    methodBeingWalked = enclosingMethod;
    recordChangedParameters(*fdn);
@@ -2478,34 +2573,38 @@ void TypeInferenceVisitor::visit(const IfStatement* is) {
       validateCondition(*is->getExpression(), "an if condition");
    }
    const StatementList* thenStatements = is->getThenStatements();
+   const SymbolTable* const outside = thenStatements->getSymbolTable()->getParent();
    current_symbol_table = thenStatements->getSymbolTable();
-   //what the condition proves holds for the branch it proves it in and no further -
-   //the save-and-restore shape the rest of this pass's state already uses
-   const std::set<std::string> enclosingProven = optionalsProvenPresent;
+   //what the condition proves holds for the branch it proves it in and no further
+   std::set<std::string> beforeTheBranch = optionalsProvenPresent;
+   std::set<const Symbol*> reassignedBefore = enterBlock();
    const std::set<std::string> provenWhenTrue = optionalsProven(*is->getExpression(), true);
    optionalsProvenPresent.insert(provenWhenTrue.begin(), provenWhenTrue.end());
    for (const auto& i : thenStatements->getStatements()) {
       i->accept(this);
    }
-   optionalsProvenPresent = enclosingProven;
+   leaveBlock(std::move(beforeTheBranch), std::move(reassignedBefore), *outside);
+   //'if a is None: return' leaves what follows reachable only where 'a' holds a value,
+   //so that branch's proof outlives it - the guard most python is written with. An elif
+   //and an else are part of what follows
+   const std::set<std::string> provenWhenFalse = optionalsProven(*is->getExpression(), false);
+   if (certainlyLeaves(thenStatements)) {
+      optionalsProvenPresent.insert(provenWhenFalse.begin(), provenWhenFalse.end());
+   }
    //an elif hangs off the if as another if, and has to be walked like one
    if (is->getElseIf() != nullptr) {
       is->getElseIf()->accept(this);
    }
    const StatementList* elseStatements = is->getElseStatements();
-   const std::set<std::string> provenWhenFalse = optionalsProven(*is->getExpression(), false);
    if (elseStatements != nullptr) {
       current_symbol_table = elseStatements->getSymbolTable();
+      beforeTheBranch = optionalsProvenPresent;
+      reassignedBefore = enterBlock();
       optionalsProvenPresent.insert(provenWhenFalse.begin(), provenWhenFalse.end());
       for (const auto& i : elseStatements->getStatements()) {
          i->accept(this);
       }
-      optionalsProvenPresent = enclosingProven;
-   }
-   //'if a is None: return' leaves what follows reachable only where 'a' holds a value,
-   //so that branch's proof outlives it - the guard most python is written with
-   if (certainlyLeaves(thenStatements)) {
-      optionalsProvenPresent.insert(provenWhenFalse.begin(), provenWhenFalse.end());
+      leaveBlock(std::move(beforeTheBranch), std::move(reassignedBefore), *outside);
    }
    isInsideMain = false;
    current_symbol_table = thenStatements->getSymbolTable()->getParent();
@@ -2759,9 +2858,17 @@ void TypeInferenceVisitor::visit(const WhileStatement* ws) {
    validateCondition(*ws->getExpression(), "a while condition");
    SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
    current_symbol_table = ws->getStatements()->getSymbolTable();
+   //every turn of the body begins with the condition holding, so it proves what an if
+   //proves for its branch, and no further
+   std::set<std::string> beforeTheLoop = optionalsProvenPresent;
+   std::set<const Symbol*> reassignedBefore = enterBlock();
+   forgetWhatALoopReassigns(ws->getStatements(), optionalsProvenPresent);
+   const std::set<std::string> provenWhileItHolds = optionalsProven(*ws->getExpression(), true);
+   optionalsProvenPresent.insert(provenWhileItHolds.begin(), provenWhileItHolds.end());
    for (const auto& i : ws->getStatements()->getStatements()) {
       i->accept(this);
    }
+   leaveBlock(std::move(beforeTheLoop), std::move(reassignedBefore), *enclosingScope);
    current_symbol_table = enclosingScope;
 }
 void TypeInferenceVisitor::visit(const WithStatement* ws) {

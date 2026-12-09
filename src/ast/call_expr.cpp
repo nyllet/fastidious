@@ -441,7 +441,7 @@ namespace {
          //the list is the argument, so it has to be something with an address that
          //outlives the call - which is what TypeInferenceVisitor has already asked
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
-            argumentList->append(method.getLeftExpression()->cloneAsIr());
+            argumentList->append(loweredReceiver(*method.getLeftExpression()));
             return std::make_unique<ir::CallExpr>(
                "", runtimeFunction(listFunction, elementTypeOf(held), "fastidious/element.hpp"),
                std::move(argumentList));
@@ -651,10 +651,12 @@ namespace {
  * immutable in python as well, and a dict's three views only read.
  */
 bool changesItsReceiver(const Type& receiver, const std::string& method) {
-   if (receiver.is(BuiltinType::List)) {
+   //a method of an optional is a method of what it holds, and changes that
+   const Type held = heldByAnOptional(receiver);
+   if (held.is(BuiltinType::List)) {
       return method == "append" || method == "pop";
    }
-   if (receiver.is(BuiltinType::Set)) {
+   if (held.is(BuiltinType::Set)) {
       return method == "add" || method == "discard";
    }
    return false;

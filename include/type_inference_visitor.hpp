@@ -195,6 +195,11 @@ private:
    //the optionals a condition has proved hold a value, for as long as that proof
    //lasts. A name here may be read as what it holds; one that is not, may not
    std::set<std::string> optionalsProvenPresent;
+   //the variables the block being walked has given another value
+   std::set<const Symbol*> reassignedInBlock;
+   std::set<const Symbol*> enterBlock();
+   void leaveBlock(std::set<std::string> provenBefore, std::set<const Symbol*> reassignedBefore,
+                   const SymbolTable& outside);
    //the 'and's and 'or's whose answer is asked only whether it is true
    std::set<const BinaryExpr*> testedForTruth;
    void refuseWrongArguments(const CallExpr& call, const Symbol& declared, std::size_t carried,

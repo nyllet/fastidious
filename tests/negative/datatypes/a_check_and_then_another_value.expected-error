@@ -1,0 +1,3 @@
+tests/negative/datatypes/a_check_and_then_another_value.py:30.19-23 [ERROR] 'items' may be None, so it cannot be used as a 'list': check it first, as in 'if items is not None:'
+tests/negative/datatypes/a_check_and_then_another_value.py:37.19-23 [ERROR] 'items' may be None, so it cannot be used as a 'list': check it first, as in 'if items is not None:'
+tests/negative/datatypes/a_check_and_then_another_value.py:47.15-19 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'
