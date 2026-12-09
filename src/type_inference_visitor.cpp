@@ -1152,6 +1152,34 @@ void TypeInferenceVisitor::validateIdentityComparison(const BinaryExpr& comparis
    }
 }
 
+/**
+ * @brief Refuses a parameter that may be None and whose container the body changes.
+ *
+ * python hands the function the caller's own list, and `None` where there is none.
+ * c++ has no reference to an optional that binds to both: a `std::vector` passed as
+ * a `std::optional` is a converted copy, which a non-const reference will not take
+ * and which the caller would not see changed in any case, and `std::nullopt` is a
+ * temporary as well.
+ */
+void TypeInferenceVisitor::refuseChangedOptionalParameters(const FunctionDefNode& function) {
+   const SymbolTable* const own = function.getCurrentSymbolTable();
+   const ParameterList* const parameters = function.getParameters();
+   if (own == nullptr || parameters == nullptr) {
+      return;
+   }
+   for (const auto& parameter : parameters->getParameters()) {
+      const Symbol* const symbol = own->lookupInThisScope(parameter->getName());
+      if (symbol == nullptr || !symbol->isChangedInPlace() || !parameter->getType().is(BuiltinType::Optional)) {
+         continue;
+      }
+      report_error(parameter->getLocation(),
+                   "'" + function.getName() + "' changes what '" + parameter->getName()
+                      + "' holds, and changing a container through a parameter that may be None is not supported "
+                        "yet: check for None before the call and declare the parameter as "
+                      + describeWithArticle(parameter->getType().getValueType()));
+   }
+}
+
 /** Starts a block with nothing reassigned in it yet, answering what was before it. */
 std::set<const Symbol*> TypeInferenceVisitor::enterBlock() {
    std::set<const Symbol*> before;
@@ -1905,7 +1933,8 @@ void TypeInferenceVisitor::refuseWrongArgumentTypes(const CallExpr& call, const 
          continue;
       }
       noteDeclaredContainer(*given[position], wanted[parameter]);
-      if (declared.changesParameter(parameter)) {
+      //an optional one is refused where it is declared, which is the one mistake
+      if (declared.changesParameter(parameter) && !wanted[parameter].is(BuiltinType::Optional)) {
          refuseArgumentThatCannotBeChanged(*given[position], declared.readsParameter(parameter), named,
                                            names[parameter]);
       }
@@ -2559,6 +2588,7 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    currentReturnType = enclosingReturnType;
    methodBeingWalked = enclosingMethod;
    recordChangedParameters(*fdn);
+   refuseChangedOptionalParameters(*fdn);
    isInsideMain = false;
 }
 

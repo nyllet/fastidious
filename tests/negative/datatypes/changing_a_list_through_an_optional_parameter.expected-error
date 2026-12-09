@@ -1,0 +1,1 @@
+tests/negative/datatypes/changing_a_list_through_an_optional_parameter.py:18.11-15 [ERROR] 'drain' changes what 'items' holds, and changing a container through a parameter that may be None is not supported yet: check for None before the call and declare the parameter as a 'list'
