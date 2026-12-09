@@ -1655,7 +1655,9 @@ void CodeGeneratingVisitor::visit(const ir::ReturnStatement* rs) {
    //'return std::nullopt', visit(ir::NoneExpr) already spelling a None that way.
    const bool returnsAnOptional = currentReturnType.is(BuiltinType::Optional);
    if (en == nullptr || (dynamic_cast<const ir::NoneExpr*>(en) != nullptr && !returnsAnOptional)) {
-      *currentStream.top() << "return";
+      //main() is declared -> None in python and is 'int main' in c++, which has to
+      //answer something when it leaves early
+      *currentStream.top() << (isInsideMain ? "return 0" : "return");
       return;
    }
    //a constant str is held as a string_view, which does not convert to a std::string
