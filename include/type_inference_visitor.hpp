@@ -166,6 +166,7 @@ private:
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);
    void refuseWideRangeArgument(const ExpressionNode& iterable);
+   void refuseUncheckedWalk(const CallExpr& call);
    void refuseUnwalkableArgument(const CallExpr& call);
    void refuseWalkingClassInstances(const NameExpr& callee, const std::string& className, const yy::location& loc);
    void refuseMembershipOfAClass(const std::string& className, const yy::location& loc);

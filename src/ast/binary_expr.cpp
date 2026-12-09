@@ -591,13 +591,6 @@ bool isBooleanOperation(BinaryOperation operation) {
 namespace {
 
 /**
- * @brief What an optional holds, or the type itself where it holds nothing.
- */
-   Type heldByAnOptional(const Type& type) {
-      return type.is(BuiltinType::Optional) ? type.getValueType() : type;
-   }
-
-/**
  * @brief How wide a number is to python, or -1 for something that is not one.
  *
  * python's own order, which c++ promotes along as well: a bool is an int is a float.

@@ -280,6 +280,11 @@ inline bool parameterPassedByValue(const Type& type) {
        || type.is(BuiltinType::None) || type.is(BuiltinType::Unknown);
 }
 
+/** @brief What an optional holds, or the type itself where it is not one. */
+inline Type heldByAnOptional(const Type& type) {
+   return type.is(BuiltinType::Optional) ? type.getValueType() : type;
+}
+
 /**
  * @brief What one element of a container is, or Unknown where nothing says.
  *

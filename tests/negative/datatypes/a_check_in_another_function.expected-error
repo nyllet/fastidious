@@ -1,0 +1,1 @@
+tests/negative/datatypes/a_check_in_another_function.py:25.17-21 [ERROR] 'items' may be None, so it cannot be used as a 'list': check it first, as in 'if items is not None:'

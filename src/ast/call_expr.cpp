@@ -310,7 +310,7 @@ namespace {
    /** What one element of the container this call was handed is, where that is known. */
    Type elementTypeOfTheArgument(const ArgumentListNode* arguments) {
       const ExpressionNode* argument = singleArgumentOf(arguments);
-      return elementTypeOf(argument == nullptr ? Type() : argument->getType());
+      return elementTypeOf(argument == nullptr ? Type() : heldByAnOptional(argument->getType()));
    }
 
    /**
@@ -479,11 +479,23 @@ namespace {
       return nullptr;
    }
 
+/**
+ * What len(), sorted(), set() or a loop goes over: an optional's value, which is the
+ * container python means, and a str literal as the std::string the python means.
+ *
+ * A std::optional is a range of its own, of no element or one, so walking one
+ * compiles - and walks the optional rather than what it holds.
+ */
+   std::unique_ptr<ir::ExpressionNode> loweredWalked(const ExpressionNode& argument) {
+      return argument.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(argument) : loweredAsAString(argument);
+   }
+
 /** The argument of len(), in the form std::ssize counts the way python does. */
    std::unique_ptr<ir::ExpressionNode> countableText(const ExpressionNode& argument) {
    //the argument is lowered first and the result inspected, as the fold of two literals
    //is what leaves a single one behind: 'a' + 'b' is an addition until then
-      std::unique_ptr<ir::ExpressionNode> lowered = argument.cloneAsIr();
+      std::unique_ptr<ir::ExpressionNode> lowered
+         = argument.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(argument) : argument.cloneAsIr();
       if (dynamic_cast<const ir::StringExpr*>(lowered.get()) == nullptr) {
          return lowered;
       }
@@ -536,7 +548,7 @@ namespace {
    /** One end of a walk over the argument, as `c.begin()` or `c.end()`. */
    std::unique_ptr<ir::ExpressionNode> walkEnd(const ExpressionNode& argument, const std::string& which) {
       std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
-         argument.cloneAsIr(), std::make_unique<ir::NameExpr>(which, Type()), Type());
+         loweredWalked(argument), std::make_unique<ir::NameExpr>(which, Type()), Type());
       return std::make_unique<ir::CallExpr>("", std::move(reached), std::make_unique<ir::ArgumentListNode>());
    }
 
@@ -548,9 +560,9 @@ namespace {
     * computed here, which cannot be walked twice.
     */
    std::unique_ptr<ir::ExpressionNode> loweredSetOf(const ExpressionNode& argument, const Type& callType) {
-      if (argument.getType().is(BuiltinType::Str) || !reachedTwiceOver(argument)) {
+      if (heldByAnOptional(argument.getType()).is(BuiltinType::Str) || !reachedTwiceOver(argument)) {
          std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
-         held->append(loweredAsAString(argument));
+         held->append(loweredWalked(argument));
          return std::make_unique<ir::CallExpr>(
             "", runtimeFunction("fastidious::to_set", callType, "fastidious/format.hpp"), std::move(held));
       }
@@ -611,7 +623,7 @@ namespace {
          //copy, so this goes through the runtime header - as python's sorted() does
          //too, always returning a new list rather than ordering what it was given
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
-            argumentList->append(loweredAsAString(*argument));
+            argumentList->append(loweredWalked(*argument));
             return std::make_unique<ir::CallExpr>(
                "", runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
          }

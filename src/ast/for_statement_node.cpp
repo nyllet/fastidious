@@ -179,7 +179,11 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
          std::make_unique<ir::CallExpr>("", std::move(entries), std::make_unique<ir::ArgumentListNode>()),
          myStatements->cloneAsIr());
    }
-   return std::make_unique<ir::ForStatementNode>(myLoopVariable, myExpression->cloneAsIr(), myStatements->cloneAsIr());
+   //a std::optional is a range of its own, of no element or one, so the loop has to be
+   //over what it holds or it walks the optional
+   std::unique_ptr<ir::ExpressionNode> walked
+      = myExpression->getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(*myExpression) : myExpression->cloneAsIr();
+   return std::make_unique<ir::ForStatementNode>(myLoopVariable, std::move(walked), myStatements->cloneAsIr());
 }
 
 Type ForStatementNode::getLoopVariableType() const {
@@ -193,7 +197,7 @@ Type ForStatementNode::getLoopVariableType() const {
       const Type dict = method->getLeftExpression()->getType();
       return dict.getParameters().size() == 2 ? dict.getParameters().front() : Type();
    }
-   const Type iterated = myExpression->getType();
+   const Type iterated = heldByAnOptional(myExpression->getType());
    if (iterated.is(BuiltinType::File)) {
       return BuiltinType::Str; //each turn reads one line
    }

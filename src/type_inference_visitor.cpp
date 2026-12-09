@@ -1976,7 +1976,26 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    if (isEmptySetCall && !declarationSuppliesTheType) {
       refuseUntypedEmptyContainer(ce->getLocation(), "set", "set()", "seen: set[int] = set()");
    }
+   refuseUncheckedWalk(*ce);
    refuseUnwalkableArgument(*ce);
+}
+
+/**
+ * @brief Refuses len(), sorted() or set() of an optional not known to hold a value.
+ *
+ * python raises TypeError on None, and mypy refuses it before then. c++ is less
+ * helpful: a std::optional is a range of no element or one, so a walk over one
+ * compiles and walks the optional rather than the container python means.
+ */
+void TypeInferenceVisitor::refuseUncheckedWalk(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   const bool walks = callee != nullptr
+                   && (callee->getName() == "len" || callee->getName() == "sorted" || callee->getName() == "set");
+   const ArgumentListNode* const arguments = call.getArguments();
+   if (!walks || arguments == nullptr || arguments->getArguments().size() != 1) {
+      return;
+   }
+   refuseUnprovenOptional(*arguments->getArguments().front());
 }
 
 /**
@@ -2020,7 +2039,8 @@ void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    if (walked == nullptr) {
       return;
    }
-   const Type held = walked->getType();
+   //an unchecked optional is refuseUncheckedWalk's; what it holds is what is walked
+   const Type held = heldByAnOptional(walked->getType());
    if (held.is(BuiltinType::Unknown)) {
       return;
    }
@@ -2300,6 +2320,7 @@ void TypeInferenceVisitor::refuseWideRangeArgument(const ExpressionNode& iterabl
 
 void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
    fsn->getExpression()->accept(this);
+   refuseUnprovenOptional(*fsn->getExpression());
    refuseWideRangeArgument(*fsn->getExpression());
    //saved and put back, or everything AFTER the loop would be typed inside the loop's
    //scope. SemanticValidator has the same save; block scope is the reason for both
@@ -2432,9 +2453,14 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    const StatementList* statements = fdn->getStatements();
    const Type enclosingReturnType = currentReturnType;
    currentReturnType = fdn->getReturnType();
+   //what was proven about a name holds in the body that proved it and in no other: the
+   //next function's parameter of the same name is another optional altogether
+   std::set<std::string> enclosingProven;
+   std::swap(enclosingProven, optionalsProvenPresent);
    for (const auto& i : statements->getStatements()) {
       i->accept(this);
    }
+   optionalsProvenPresent = std::move(enclosingProven);
    currentReturnType = enclosingReturnType;
    methodBeingWalked = enclosingMethod;
    recordChangedParameters(*fdn);
