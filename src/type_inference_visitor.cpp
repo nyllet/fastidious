@@ -2034,6 +2034,20 @@ void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
    }
 }
 
+/** Refuses a call of a name that holds a value rather than a function or a class. */
+void TypeInferenceVisitor::refuseCallingAValue(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || callee->getSubscript() != nullptr) {
+      return;
+   }
+   const Symbol* const symbol = current_symbol_table->lookup(callee->getName());
+   if (symbol == nullptr || symbol->isFunction() || !symbol->getImportedFrom().empty()
+       || current_symbol_table->findClass(callee->getName()) != nullptr || symbol->getType().is(BuiltinType::Unknown)) {
+      return;
+   }
+   report_error(call.getLocation(), "'" + describe(symbol->getType()) + "' object is not callable");
+}
+
 void TypeInferenceVisitor::visit(const CallExpr* ce) {
    //the member access this call is about, while it is walked: a method's name means
    //the call everywhere else, and the two have to be told apart at the one node - the
@@ -2053,6 +2067,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
       orderIsUnspecified = enclosingOrder;
    }
    refuseWrongArity(*ce);
+   refuseCallingAValue(*ce);
    //printing reads the value too. python writes None for an absent one and the runtime
    //header can spell that, but a c++ program that prints the word "None" is pretending
    //to have something - so what may be absent has to be told apart first
