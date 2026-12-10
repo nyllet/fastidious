@@ -53,41 +53,15 @@ namespace {
  * python refuses it outright - *duplicate argument 'kind' in function definition* - and
  * the generated c++ would name the same parameter twice in one signature.
  *
- * The symbol table cannot answer this by itself. A body that gives a parameter a new
- * value reaches the table before the parameters are entered, so the name is already
- * there and is adopted rather than refused - and a second parameter of the same name
- * is adopted by that very line. Which parameter list a name came from is the question,
- * and only the list knows.
+ * The symbol table cannot answer this by itself: a second parameter of the same name
+ * finds the first one there and is adopted rather than refused. Which parameter list a
+ * name came from is the question, and only the list knows.
  */
    void refuseDuplicateParameters(yy::parser* const parser, const ParameterList& parameters, const yy::location& loc) {
       std::set<std::string> declared;
       for (auto const& i : parameters.getParameters()) {
          if (!declared.insert(i->getName()).second) {
             parser->error(loc, "duplicate argument '" + i->getName() + "' in function definition");
-         }
-      }
-   }
-
-/**
- * Enter a function's parameters into the table its body was parsed into.
- *
- * The parameters are entered once the whole function has been parsed, so a body that
- * gives one a new value reached the table first and the name is already there. It is
- * the same binding either way - what the parameter list declares - so the symbol is
- * adopted and moved back to the line that declares it.
- */
-   void declareParameters(SymbolTable* const st, const ParameterList& parameters, const yy::location& loc) {
-      for (auto const& i : parameters.getParameters()) {
-         const Type paramType = i->getType();
-         Symbol* symbol = st->lookupInThisScope(i->getName());
-         if (symbol == nullptr) {
-            symbol = st->insert(loc, i->getName());
-         } else {
-            symbol->markDeclaredAt(loc);
-         }
-         symbol->markAsParameter();
-         if (!paramType.is(BuiltinType::Unknown)) {
-            symbol->setType(paramType);
          }
       }
    }
@@ -225,7 +199,26 @@ FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location&
    st->setName(name);
    myStatements->setSymbolTable(st);
    refuseDuplicateParameters(myparser, *parameterList, loc);
-   declareParameters(st, *parameterList, loc);
+}
+
+/**
+ * The grammar calls this once the parameter list and the indentation that opens the body
+ * have been read, and before the body is. An assignment to a parameter anywhere in the
+ * body then finds it - in a nested block as much as at the top - rather than declaring
+ * a name of its own there that hides the parameter.
+ */
+void FunctionDefNode::declareParameters(SymbolTable* const table, const ParameterList& parameters,
+                                        const yy::location& loc) {
+   for (auto const& i : parameters.getParameters()) {
+      Symbol* symbol = table->lookupInThisScope(i->getName());
+      if (symbol == nullptr) {
+         symbol = table->insert(loc, i->getName());
+      }
+      symbol->markAsParameter();
+      if (const Type declared = i->getType(); !declared.is(BuiltinType::Unknown)) {
+         symbol->setType(declared);
+      }
+   }
 }
 
 namespace ir {

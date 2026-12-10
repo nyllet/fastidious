@@ -3,13 +3,11 @@
 What a check proves is about the value the name held when it was checked. Once the
 name is given another value, nothing has checked that one:
 
-    'items' may be None, so it cannot be used as a 'list': check it first, as in 'if
-    items is not None:'
+    'found' may be None, so it cannot be used as a 'list': check it first, as in 'if
+    found is not None:'
 
-Each of the three gives the name its new value a different way. In a branch and in a
-loop body, a parameter is declared again - the new value is a new variable. A local
-declared outside the branch is the same variable given a new value, and the branch
-ends the proof from before it as well, because whether the branch ran is not known
+In a branch and in a loop body the new value is used straight away. After a branch the
+proof from before it has ended as well, because whether the branch ran is not known
 after it.
 
 mypy refuses all three, as python would raise TypeError on the None.
@@ -23,18 +21,20 @@ def maybe(given: bool) -> list[int] | None:
     return None
 
 
-def in_a_branch(items: list[int] | None) -> None:
+def in_a_branch(given: bool) -> None:
     """Check, then replace and count"""
-    if items:
-        items = maybe(False)
-        print(len(items))
+    found = maybe(given)
+    if found:
+        found = maybe(False)
+        print(len(found))
 
 
-def in_a_loop(items: list[int] | None) -> None:
+def in_a_loop(given: bool) -> None:
     """Check on every turn, then replace and count"""
-    while items:
-        items = maybe(False)
-        print(len(items))
+    found = maybe(given)
+    while found:
+        found = maybe(False)
+        print(len(found))
 
 
 def after_a_branch(given: bool) -> None:
@@ -49,9 +49,8 @@ def after_a_branch(given: bool) -> None:
 
 def main() -> None:
     """Call all three with a list"""
-    numbers = [1]
-    in_a_branch(numbers)
-    in_a_loop(numbers)
+    in_a_branch(True)
+    in_a_loop(True)
     after_a_branch(True)
 
 

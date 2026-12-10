@@ -684,10 +684,19 @@ statement:
 ;
 
 function_def:
-   optional_decorator DEF NAME LPAR optional_parameter_list RPAR optional_type_hint COLON end_of_line INDENT optional_docstring statements DEDENT {
+   optional_decorator DEF NAME LPAR optional_parameter_list RPAR optional_type_hint COLON end_of_line INDENT
+   <std::unique_ptr<ParameterList>>{
+      //the parameters go into the table INDENT has just opened - the current one - before
+      //the body is read, so an assignment to one in a nested block finds it rather than
+      //declaring a name of its own. automove allows one mention of each value, so the
+      //list is handed on from here and the table asked of the driver
+      std::unique_ptr<ParameterList> parameters($5);
+      FunctionDefNode::declareParameters(driver.getCurrentSymbolTable(), *parameters, @2);
+      $$ = std::move(parameters);
+   } optional_docstring statements DEDENT {
       std::string func_name(std::move($3));
       driver.getCurrentSymbolTable()->insert(@2, func_name);
-      $$ = std::make_unique<FunctionDefNode>(this, @2, func_name, std::move($5), $7, $10, std::move($11), std::move($12), $1);
+      $$ = std::make_unique<FunctionDefNode>(this, @2, func_name, std::move($11), $7, $10, std::move($12), std::move($13), $1);
       $$->add_comment(std::move($9));
    }
 ;

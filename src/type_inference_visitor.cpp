@@ -809,7 +809,7 @@ void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
    declarationSuppliesTheType = enclosing;
    noteDeclaredContainer(*asn->getRightExpression(), asn->getDeclaredType());
    //a check proved something of the value the name held, and the name holds another
-   //one now - in a nested block, another variable altogether
+   //one now
    if (const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
        target != nullptr && target->getSubscript() == nullptr) {
       optionalsProvenPresent.erase(target->getName());

@@ -105,6 +105,8 @@ public:
    FunctionDefNode();
    FunctionDefNode(yy::parser* const, const yy::location&, const std::string&, std::unique_ptr<ParameterList>,
                    const Type&, SymbolTable*, const std::string&, std::unique_ptr<StatementList>, const std::string&);
+   /** Enters the parameters into the table the body is about to be parsed into. */
+   static void declareParameters(SymbolTable* table, const ParameterList& parameters, const yy::location& loc);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::StatementNode> cloneAsIr() const override;
