@@ -41,11 +41,14 @@ namespace ir {
       const ExpressionNode* getExpression() const;
       std::set<std::string> getSourceIncludes() const override;
       const StatementList* getThenStatements() const;
+      /** Whether this is the main guard, which the python side recognised. */
       bool isMain() const;
+      void markAsMain();
       bool isUsingCommandLineArguments() const override;
       bool needsStatementTerminator() const override;
 
    private:
+      bool myIsMain {false};
       std::unique_ptr<ExpressionNode> myExpression;
       std::unique_ptr<StatementList> thenStatements;
       std::unique_ptr<StatementList> elseStatements;
@@ -72,6 +75,9 @@ public:
    bool isMain() const;
 
 private:
+   /** The lowered if, told whether it is the main guard - which only this side can tell. */
+   std::unique_ptr<ir::IfStatement> markedIfMain(std::unique_ptr<ir::IfStatement> lowered) const;
+
    std::unique_ptr<ExpressionNode> myExpression;
    std::unique_ptr<StatementList> thenStatements;
    std::unique_ptr<StatementList> elseStatements;

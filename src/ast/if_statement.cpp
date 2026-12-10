@@ -93,14 +93,22 @@ std::unique_ptr<ir::StatementNode> IfStatement::cloneAsIr() const {
       //generic comment copying in StatementList::cloneAsIr never reaches it
       lowered->setComment(myElseIf->getComment());
       std::unique_ptr<ir::IfStatement> elif (dynamic_cast<ir::IfStatement*>(lowered.release()));
-      return std::make_unique<ir::IfStatement>(cloneAsIrCondition(*myExpression), thenStatements->cloneAsIr(),
-                                               std::move(elif));
+      return markedIfMain(std::make_unique<ir::IfStatement>(cloneAsIrCondition(*myExpression),
+                                                            thenStatements->cloneAsIr(), std::move(elif)));
    }
    if (elseStatements != nullptr) {
-      return std::make_unique<ir::IfStatement>(cloneAsIrCondition(*myExpression), thenStatements->cloneAsIr(),
-                                               elseStatements->cloneAsIr());
+      return markedIfMain(std::make_unique<ir::IfStatement>(cloneAsIrCondition(*myExpression),
+                                                            thenStatements->cloneAsIr(), elseStatements->cloneAsIr()));
    }
-   return std::make_unique<ir::IfStatement>(cloneAsIrCondition(*myExpression), thenStatements->cloneAsIr());
+   return markedIfMain(
+      std::make_unique<ir::IfStatement>(cloneAsIrCondition(*myExpression), thenStatements->cloneAsIr()));
+}
+
+std::unique_ptr<ir::IfStatement> IfStatement::markedIfMain(std::unique_ptr<ir::IfStatement> lowered) const {
+   if (isMain()) {
+      lowered->markAsMain();
+   }
+   return lowered;
 }
 
 namespace ir {
@@ -164,24 +172,14 @@ const StatementList* IfStatement::getThenStatements() const {
 }
 
 namespace ir {
+   //told rather than worked out from the condition: lowering writes '__name__' as the
+   //module's name, so by here the guard's condition is two literals compared
    bool IfStatement::isMain() const {
-      if (dynamic_cast<const BinaryExpr*>(myExpression.get()) != nullptr) {
-         const BinaryExpr* myCondition = dynamic_cast<const BinaryExpr*>(myExpression.get());
-         if (myCondition->getOperation() != BinaryOperation::EqEqual) {
-            return false;
-         }
-         if (dynamic_cast<const NameExpr*>(myCondition->getLeftExpression()) != nullptr
-             && dynamic_cast<const StringExpr*>(myCondition->getRightExpression()) != nullptr) {
-            return dynamic_cast<const NameExpr*>(myCondition->getLeftExpression())->getName() == "__name__"
-                && dynamic_cast<const StringExpr*>(myCondition->getRightExpression())->getString() == "__main__";
-         }
-         if (dynamic_cast<const NameExpr*>(myCondition->getRightExpression()) != nullptr
-             && dynamic_cast<const StringExpr*>(myCondition->getLeftExpression()) != nullptr) {
-            return dynamic_cast<const NameExpr*>(myCondition->getRightExpression())->getName() == "__name__"
-                && dynamic_cast<const StringExpr*>(myCondition->getLeftExpression())->getString() == "__main__";
-         }
-      }
-      return false;
+      return myIsMain;
+   }
+
+   void IfStatement::markAsMain() {
+      myIsMain = true;
    }
 }
 

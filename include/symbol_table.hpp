@@ -36,6 +36,10 @@ public:
    [[nodiscard]] const SymbolTable* getClosestClass() const;
    SymbolTable* getParent() const;
    const std::string& getName() const;
+   /** What python calls the module this scope belongs to - its `__name__`. */
+   [[nodiscard]] const std::string& getModuleName() const;
+   /** Set on a module's own table: `__main__` for the file being run, its name otherwise. */
+   void setModuleName(std::string name);
    static bool has_errors();
  /**
     * @brief Forgets every error reported so far.
@@ -115,5 +119,6 @@ private:
    SymbolTable* parent_ {};
    std::vector<std::unique_ptr<SymbolTable>> children_;
    std::string table_name_;
+   std::string module_name_;
    std::unordered_map<std::string, std::unique_ptr<Symbol> > symbols_;
 };

@@ -29,6 +29,7 @@
 #include "ast/unary_expr.hpp"
 #include "ast/argument_list_node.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/string_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
@@ -105,6 +106,11 @@ namespace {
 }
 
 std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
+   //which module this is, and so its name, is known while transpiling: the literal is
+   //what an author would have written, and two of them joined fold into one
+   if (isTheModuleName()) {
+      return std::make_unique<ir::StringExpr>(mySymbolTable->getModuleName());
+   }
    //a private member is written without its leading underscores in c++; a '__x'
    //anywhere else was rejected while it was declared, so this needs no context.
    //A name a function scope declares gives way to the class's own besides, c++ putting
@@ -236,10 +242,18 @@ namespace {
    }
 }
 
+/** Whether this is python's `__name__`, rather than a name the program declares. */
+bool NameExpr::isTheModuleName() const {
+   return myName == "__name__" && mySubscription == nullptr && mySymbolTable->lookup(myName) == nullptr;
+}
+
 Type NameExpr::getType() const {
+   if (isTheModuleName()) {
+      return BuiltinType::Str;
+   }
    const Symbol* sym = mySymbolTable->lookup(myName);
    if (sym == nullptr) {
-      //names that never enter the symbol table, such as builtins and __name__
+      //names that never enter the symbol table, such as builtins
       return BuiltinType::Unknown;
    }
    const Type held = sym->getType();

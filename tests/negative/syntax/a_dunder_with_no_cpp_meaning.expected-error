@@ -1,0 +1,1 @@
+tests/negative/syntax/a_dunder_with_no_cpp_meaning.py:14.11-17 [ERROR] fastidious has no c++ meaning for '__doc__' yet

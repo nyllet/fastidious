@@ -60,6 +60,14 @@ const std::string& SymbolTable::getName() const {
    return table_name_;
 }
 
+const std::string& SymbolTable::getModuleName() const {
+   return parent_ == nullptr ? module_name_ : parent_->getModuleName();
+}
+
+void SymbolTable::setModuleName(std::string name) {
+   module_name_ = std::move(name);
+}
+
 SymbolTable* SymbolTable::getParent() const {
    return parent_;
 }

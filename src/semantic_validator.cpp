@@ -2223,6 +2223,24 @@ void SemanticValidator::visit(const MemberAccessExpr* mae) {
    //it is asked in TypeInferenceVisitor, the receiver's type being what names the class
 }
 
+/**
+ * @brief Refuses a module dunder other than __name__, answering whether it did.
+ *
+ * python's builtins module carries a handful, and only __name__ has a c++ meaning here -
+ * lowering writes the module's name in its place. Nothing in the generated code would
+ * declare the others. One that is a function is the builtin-function rule's to report.
+ */
+bool SemanticValidator::refuseDunderWithNoCppMeaning(const NameExpr& name) {
+   const std::string& spelled = name.getName();
+   const bool isADunder = spelled.size() > 4 && spelled.starts_with("__") && spelled.ends_with("__");
+   if (!isADunder || spelled == "__name__" || !python::builtins::is_builtin_name(spelled)
+       || python::builtins::is_builtin_function(spelled) || current_symbol_table->lookup(spelled) != nullptr) {
+      return false;
+   }
+   report_error(name.getLocation(), "fastidious has no c++ meaning for '" + spelled + "' yet");
+   return true;
+}
+
 namespace {
 
    /**
@@ -2316,7 +2334,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //was imported. Exempting every module name instead let 'random(x)' through in a
    //program that imports nothing, and c's random() from <cstdlib> then took the call
    const bool namesAnImportedModule = importedModules.contains(ne->getName());
-   if (!python::builtins::is_builtin_function(ne->getName()) && !namesAnImportedModule) {
+   if (!refuseDunderWithNoCppMeaning(*ne) && !python::builtins::is_builtin_function(ne->getName())
+       && !namesAnImportedModule) {
       const Symbol* sym = current_symbol_table->lookup(ne->getName());
       if (sym == nullptr && !python::builtins::is_builtin_name(ne->getName())) {
          namesReportedUndeclared.insert(ne->getName());

@@ -81,6 +81,8 @@ public:
    Type getType() const override;
 
 private:
+   bool isTheModuleName() const;
+
    const SymbolTable* mySymbolTable;
    bool myIsAttribute {false};
    std::string myName;

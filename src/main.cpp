@@ -331,6 +331,7 @@ namespace {
          yyset_in(input.get());
          into.symbolTables.push_back(std::make_unique<SymbolTable>(current.string()));
          SymbolTable* const symbols = into.symbolTables.back().get();
+         symbols->setModuleName(module_name == main_file_name ? "__main__" : module_name);
          into.drivers.push_back(std::make_unique<Driver>(debug_level, symbols, current.string()));
          Driver* const driver = into.drivers.back().get();
 

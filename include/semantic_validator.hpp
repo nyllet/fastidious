@@ -80,6 +80,7 @@ public:
    bool has_errors() const;
    void report_error(const yy::location& loc, const std::string&);
    void validateType(const Type&, const yy::location&, BuiltinType storedBy = BuiltinType::Unknown);
+   bool refuseDunderWithNoCppMeaning(const NameExpr& name);
    void refuseInstanceBoundOverAnother(const AssignStatementNode& assignment, const NameExpr* target);
    void validateTrailingComment(const StatementNode&);
    void visit(const ArgumentListNode*) override;
