@@ -9,7 +9,7 @@ Past an `is None` guard an optional is known to hold a value, and `len()`, `sort
 **Leaving out the `.value()` is silent for a loop.** A `std::optional` is a range of
 its own, of no element or one, so the loop compiles and walks the optional:
 it runs once, with the whole list as its variable, and prints `[3, 1, 3]` where python
-prints each number. `len()` would not compile, and `sorted()` and `set()` were refused.
+prints each number.
 """
 
 

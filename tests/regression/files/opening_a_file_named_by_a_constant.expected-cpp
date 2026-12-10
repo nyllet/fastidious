@@ -31,8 +31,8 @@ void fill();
 void add_more();
 int count_lines();
 
-
 inline constexpr std::string_view WHERE = "/tmp/fastidious_named_by_a_constant.txt";
+
 /** @brief Write the first line, with the module's constant naming the file ... */
 void fill() {
 {

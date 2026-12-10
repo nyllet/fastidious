@@ -10,8 +10,7 @@ in a branch changes the same `count` the return reads. The generated c++ says th
 
 Declaring a second `count` inside the branch would hide the parameter, and the return
 would read the parameter's old value - which -Werror=shadow refuses to compile. A local
-declared outside the block was always reassigned this way, and a parameter is now no
-different.
+declared outside the block is reassigned the same way.
 
 tests/regression/keywords/reassigning_a_parameter.py is the same at the top of the
 body. A str, container or instance parameter is refused in a block exactly as it is

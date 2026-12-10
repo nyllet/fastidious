@@ -1,0 +1,39 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(comment_above_a_constant_moves_with_it LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(comment_above_a_constant_moves_with_it ${SOURCES})
+
+==== src/comment_above_a_constant_moves_with_it.cpp
+#include <iostream>
+/** @brief The comment above a module constant moves with it ... */
+void show();
+
+// the most there may be
+inline constexpr auto LIMIT = 10;
+/** @brief Read a constant declared below this function ... */
+void show() {
+std::cout << LIMIT << '\n';
+
+}
+
+
+/** @brief Call the reader ... */
+int main() {
+show();
+
+}

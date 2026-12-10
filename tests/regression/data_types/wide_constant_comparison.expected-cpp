@@ -21,8 +21,8 @@ add_executable(wide_constant_comparison ${SOURCES})
 ==== src/wide_constant_comparison.cpp
 #include <iostream>
 /** @brief A comparison between a wide constant and one that fits an int. ... */
-
 inline constexpr auto XI = false;
+
 /** @brief Compare the constant against something only a run can answer. ... */
 int main(int argc, [[maybe_unused]] char** argv) {
 auto asked = argc == 99;

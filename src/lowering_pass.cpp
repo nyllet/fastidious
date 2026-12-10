@@ -16,12 +16,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <cstddef>
 #include <iostream>
 #include "ast/assign_statement_node.hpp"
 #include "ast/class_def.hpp"
+#include "ast/comment_node.hpp"
 #include "ast/fast_module_node.hpp"
 #include "ast/function_def_node.hpp"
 #include "ast/statement_list.hpp"
+#include "ast/statement_node.hpp"
 #include "builtins.hpp"
 #include "lowering_pass.hpp"
 #include <memory>
@@ -47,6 +50,27 @@ namespace {
       return declarations;
    }
 
+}
+
+namespace {
+   /**
+    * Where the module's constants stand among its statements, each with the comment
+    * lines written directly above it - which describe it, and go where it goes.
+    */
+   std::set<std::size_t> constantsAndTheirComments(const std::vector<std::unique_ptr<StatementNode>>& written) {
+      std::set<std::size_t> found;
+      for (std::size_t at = 0; at < written.size(); ++at) {
+         if (dynamic_cast<const AssignStatementNode*>(written[at].get()) == nullptr) {
+            continue;
+         }
+         found.insert(at);
+         for (std::size_t above = at;
+              above > 0 && dynamic_cast<const CommentNode*>(written[above - 1].get()) != nullptr; --above) {
+            found.insert(above - 1);
+         }
+      }
+      return found;
+   }
 }
 
 LoweringPass::LoweringPass(std::string mainFileName, bool isRootModule)
@@ -77,7 +101,19 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
    //however many files include it; the root module needs none of this, nothing
    //including it
    std::unique_ptr<ir::StatementList> constants = std::make_unique<ir::StatementList>();
-   for (const auto& statement : fmn->getStatements()->getStatements()) {
+   //the root module's constants come first, in the order they were written, so that a
+   //function above one in the python can read it: python finds a module name when the
+   //function runs, and c++ where the function is written
+   const std::vector<std::unique_ptr<StatementNode>>& written = fmn->getStatements()->getStatements();
+   const std::set<std::size_t> hoisted = myIsRootModule ? constantsAndTheirComments(written) : std::set<std::size_t>();
+   for (const std::size_t at : hoisted) {
+      moduleStatements->append(written[at]->cloneAsIr());
+   }
+   for (std::size_t at = 0; at < written.size(); ++at) {
+      const auto& statement = written[at];
+      if (hoisted.contains(at)) {
+         continue;
+      }
       if (!myIsRootModule && dynamic_cast<const AssignStatementNode*>(statement.get()) != nullptr) {
          constants->append(statement->cloneAsIr());
          continue;
