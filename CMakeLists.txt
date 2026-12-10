@@ -219,6 +219,7 @@ endif()
 add_library(
     fastidious_common OBJECT
     src/driver.cpp
+    src/c_library_names.cpp
     src/cpp_keywords.cpp
     src/format_spec.cpp
     src/known_names.cpp

@@ -54,6 +54,7 @@
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
 #include "builtins.hpp"
+#include "c_library_names.hpp"
 #include "diagnostic_colour.hpp"
 #include "known_names.hpp"
 #include "location.hh"
@@ -1847,8 +1848,24 @@ void SemanticValidator::refuseEndlessRecursion(const FunctionDefNode& function) 
    }
 }
 
+/**
+ * @brief Refuses a module-level function named after a C library function.
+ *
+ * Both live in c++'s global scope, and a call that matches the library's parameters
+ * better reaches it instead: `remove("a label")` deletes a file.
+ */
+void SemanticValidator::refuseCLibraryName(const FunctionDefNode& function) {
+   if (function.isMemberFunction() || !isCLibraryFunction(function.getName())) {
+      return;
+   }
+   report_error(function.getLocation(), "'" + function.getName()
+                                           + "' is also a function in the C library, which a call could reach instead "
+                                             "of this one: choose another name");
+}
+
 void SemanticValidator::visit(const FunctionDefNode* fdn) {
    refusePassInADocumentedBody(*fdn);
+   refuseCLibraryName(*fdn);
    refuseTruncatedEscape(fdn->getDocString(), fdn->getLocation());
    //a loop around the def does not lend its break to the body
    const unsigned int enclosingLoopDepth = loopDepth;

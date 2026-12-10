@@ -9,9 +9,7 @@ runtime header keeps python's answer instead - it raises for either, exactly as
 
 Both spellings work and both are written here: `os.remove` through the module, and
 `remove` brought in by `from os import remove`. The second is recognised by the
-module the **symbol** came from rather than by how it is spelled, so a program that
-declares a `remove` of its own keeps it - see
-tests/regression/files/own_remove_is_not_os_remove.py for that half.
+module the **symbol** came from rather than by how it is spelled.
 
 **What this catches**: the count at the end is what makes the deletion observable. A
 `remove` that quietly did nothing would leave the file in place, `add_to` would append
