@@ -1310,7 +1310,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       return;
    }
    const bool enclosingOrder = orderIsUnspecified;
-   orderIsUnspecified = true;
+   enterUnsequencedRegion(true);
    be->getLeftExpression()->accept(this);
    be->getRightExpression()->accept(this);
    orderIsUnspecified = enclosingOrder;
@@ -1574,30 +1574,18 @@ void TypeInferenceVisitor::refuseAttributeOfABuiltin(const MemberAccessExpr& acc
  * reference its signature wants.
  */
 bool TypeInferenceVisitor::callChangesSomething(const CallExpr& call) const {
-   const Symbol* called = nullptr;
    if (const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression()); through != nullptr) {
       const auto* const method = dynamic_cast<const NameExpr*>(through->getRightExpression());
-      if (method == nullptr) {
-         return false;
-      }
-      const Type receiver = through->getLeftExpression()->getType();
-      if (changesItsReceiver(receiver, method->getName())) {
+      if (method != nullptr && changesItsReceiver(through->getLeftExpression()->getType(), method->getName())) {
          return true;
       }
-      if (!receiver.is(BuiltinType::Instance)) {
-         return false;
-      }
-      const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
-      called = body == nullptr ? nullptr : body->lookupInThisScope(method->getName());
-      if (called != nullptr && called->changesItsInstance()) {
-         return true;
-      }
-   } else {
-      const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
-      called = name == nullptr ? nullptr : current_symbol_table->lookup(name->getName());
    }
-   if (called == nullptr || !called->isFunction()) {
+   const Symbol* const called = calledFunction(call);
+   if (called == nullptr) {
       return false;
+   }
+   if (called->changesItsInstance()) {
+      return true;
    }
    for (std::size_t position = 0; position < called->getParameterNames().size(); ++position) {
       if (called->changesParameter(position)) {
@@ -1605,6 +1593,69 @@ bool TypeInferenceVisitor::callChangesSomething(const CallExpr& call) const {
       }
    }
    return false;
+}
+
+/** The function or method of the program's own a call reaches, or nullptr. */
+const Symbol* TypeInferenceVisitor::calledFunction(const CallExpr& call) const {
+   const Symbol* called = nullptr;
+   if (const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression()); through != nullptr) {
+      const auto* const method = dynamic_cast<const NameExpr*>(through->getRightExpression());
+      const Type receiver = through->getLeftExpression()->getType();
+      if (method == nullptr || !receiver.is(BuiltinType::Instance)) {
+         return nullptr;
+      }
+      const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+      called = body == nullptr ? nullptr : body->lookupInThisScope(method->getName());
+   } else {
+      const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
+      called = name == nullptr ? nullptr : current_symbol_table->lookup(name->getName());
+   }
+   return called != nullptr && called->isFunction() ? called : nullptr;
+}
+
+/** Starts a region whose order c++ chooses, where none is open already. */
+void TypeInferenceVisitor::enterUnsequencedRegion(bool unsequenced) {
+   if (unsequenced && !orderIsUnspecified) {
+      ++unsequencedRegion;
+   }
+   orderIsUnspecified = orderIsUnspecified || unsequenced;
+}
+
+/**
+ * @brief Writes down whether the function being walked prints, and what it calls.
+ *
+ * Whether a function prints is settled across the calls it makes, and a body may call
+ * one written below it, so the answer waits until every body has been walked.
+ */
+void TypeInferenceVisitor::noteWhatTheCallerDoes(const CallExpr& call) {
+   if (functionBeingWalked == nullptr) {
+      return;
+   }
+   const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
+   const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const method
+      = through == nullptr ? nullptr : dynamic_cast<const NameExpr*>(through->getRightExpression());
+   const bool writesAFile
+      = method != nullptr && method->getName() == "write" && through->getLeftExpression()->getType().isWritableFile();
+   if ((name != nullptr && name->getName() == "print" && calledFunction(call) == nullptr) || writesAFile) {
+      functionsThatPrint.insert(functionBeingWalked);
+   }
+   if (const Symbol* const called = calledFunction(call); called != nullptr) {
+      functionsCalled[functionBeingWalked].insert(called);
+   }
+}
+
+/** Whether calling this function writes output, itself or through what it calls. */
+bool TypeInferenceVisitor::printsSomething(const Symbol* function, std::set<const Symbol*>& seen) const {
+   if (!seen.insert(function).second) {
+      return false;
+   }
+   if (functionsThatPrint.contains(function)) {
+      return true;
+   }
+   const auto calls = functionsCalled.find(function);
+   return calls != functionsCalled.end()
+       && std::ranges::any_of(calls->second, [&](const Symbol* called) { return printsSomething(called, seen); });
 }
 
 /**
@@ -1619,13 +1670,24 @@ bool TypeInferenceVisitor::callChangesSomething(const CallExpr& call) const {
  * reaches.
  */
 void TypeInferenceVisitor::reportChangesOutOfOrder() {
-   for (const CallExpr* const call : callsInAnUnsequencedRegion) {
+   std::set<std::size_t> regionsThatPrint;
+   for (const auto& [call, region] : callsInAnUnsequencedRegion) {
       if (callChangesSomething(*call)) {
          report_error(call->getLocation(),
                       "which part of an expression is worked out first is c++'s to choose and python's "
                       "to fix, so a call that changes something cannot stand in one beside anything "
                       "else: work the parts out in statements of their own, in the order they are "
                       "written");
+         continue;
+      }
+      //one printing call shows nothing of the order; a second one shows it
+      std::set<const Symbol*> seen;
+      const Symbol* const called = calledFunction(*call);
+      if (called != nullptr && printsSomething(called, seen) && !regionsThatPrint.insert(region).second) {
+         report_error(call->getLocation(),
+                      "which part of an expression is worked out first is c++'s to choose and python's "
+                      "to fix, so two calls that print cannot stand in one: work the parts out in "
+                      "statements of their own, in the order they are written");
       }
    }
    callsInAnUnsequencedRegion.clear();
@@ -2062,7 +2124,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
       const auto* const byName = dynamic_cast<const NameExpr*>(ce->getExpression());
       const bool streamed = byName != nullptr && byName->getName() == "print";
       const bool enclosingOrder = orderIsUnspecified;
-      orderIsUnspecified = orderIsUnspecified || (!streamed && ce->getArguments()->getArguments().size() > 1);
+      enterUnsequencedRegion(!streamed && ce->getArguments()->getArguments().size() > 1);
       ce->getArguments()->accept(this);
       orderIsUnspecified = enclosingOrder;
    }
@@ -2095,8 +2157,9 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    //what a function changes is written onto its symbol as its body is walked, and the
    //body may sit below this call, so the question waits until the module is done
    if (orderIsUnspecified) {
-      callsInAnUnsequencedRegion.push_back(ce);
+      callsInAnUnsequencedRegion.push_back({ce, unsequencedRegion});
    }
+   noteWhatTheCallerDoes(*ce);
    validateFileMethod(*ce);
    validateStringMethod(*ce);
    //'set()' is a call rather than a literal - python has no empty set literal, {} being
@@ -2590,6 +2653,8 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    const StatementList* statements = fdn->getStatements();
    const Type enclosingReturnType = currentReturnType;
    currentReturnType = fdn->getReturnType();
+   const Symbol* const enclosingFunction = functionBeingWalked;
+   functionBeingWalked = declaring == nullptr ? nullptr : declaring->lookupInThisScope(fdn->getName());
    //what was proven about a name holds in the body that proved it and in no other: the
    //next function's parameter of the same name is another optional altogether
    std::set<std::string> enclosingProven;
@@ -2600,6 +2665,7 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    }
    optionalsProvenPresent = std::move(enclosingProven);
    reassignedInBlock = enclosingReassigned;
+   functionBeingWalked = enclosingFunction;
    currentReturnType = enclosingReturnType;
    methodBeingWalked = enclosingMethod;
    recordChangedParameters(*fdn);
@@ -2665,7 +2731,7 @@ void TypeInferenceVisitor::visit(const JoinedStringExpr* jse) {
    //an f-string that is stored rather than printed is joined with '+', and which piece
    //is worked out first is then the compiler's to decide
       const bool enclosingOrder = orderIsUnspecified;
-      orderIsUnspecified = true;
+      enterUnsequencedRegion(true);
       ml->accept(this);
       orderIsUnspecified = enclosingOrder;
    }

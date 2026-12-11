@@ -18,8 +18,11 @@
 
 #pragma once
 
+#include <cstddef>
+#include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 #include "fastidious_node_visitor.hpp"
 #include "symbol_table.hpp"
@@ -158,7 +161,17 @@ private:
    void reportChangesOutOfOrder();
    //the calls that stood beside another part of one expression, held until every
    //function's body has been walked
-   std::vector<const CallExpr*> callsInAnUnsequencedRegion;
+   //each with the region it stands in, every region numbered as it starts
+   std::vector<std::pair<const CallExpr*, std::size_t>> callsInAnUnsequencedRegion;
+   std::size_t unsequencedRegion {0};
+   //the function whose body is being walked, and what the bodies walked so far do
+   const Symbol* functionBeingWalked {nullptr};
+   std::set<const Symbol*> functionsThatPrint;
+   std::map<const Symbol*, std::set<const Symbol*>> functionsCalled;
+   const Symbol* calledFunction(const CallExpr& call) const;
+   void enterUnsequencedRegion(bool unsequenced);
+   void noteWhatTheCallerDoes(const CallExpr& call);
+   bool printsSomething(const Symbol* function, std::set<const Symbol*>& seen) const;
    //the call standing on a line of its own, while it is walked
    const CallExpr* callAsAStatement {nullptr};
    Symbol* methodBeingWalked {nullptr};
