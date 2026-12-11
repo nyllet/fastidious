@@ -2905,6 +2905,13 @@ void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
                    "and reads as though a value could come back. Write 'return', or nothing at all");
       return;
    }
+   //'return None' is the empty optional; a bare 'return' reads as leaving with nothing
+   if (en == nullptr && currentReturnType.is(BuiltinType::Optional)) {
+      report_error(rs->getLocation(), "return value expected: a function declared to return "
+                                         + describeWithArticle(currentReturnType)
+                                         + " says 'return None' for the empty one");
+      return;
+   }
    if (tooWideForTheDeclaration(currentReturnType, returned)) {
       report_error(rs->getLocation(),
                    "this number needs more room than the 'int' the function is declared to return. "

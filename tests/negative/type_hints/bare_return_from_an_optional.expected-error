@@ -1,0 +1,1 @@
+tests/negative/type_hints/bare_return_from_an_optional.py:11.9-14 [ERROR] return value expected: a function declared to return an 'int | None' says 'return None' for the empty one
