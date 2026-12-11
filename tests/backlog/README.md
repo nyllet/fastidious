@@ -74,6 +74,10 @@ closing one costs more than it is worth so far.
   difference itself. `tests/regression/data_types/integer_widths.py`
 - **An exception escaping `main` aborts** with exit 134 where python exits 1, there being
   no handler. `tests/regression/files/with_open.py`
+- **An int held as a float prints as one**, and a whole float inside a container prints
+  without its point: `x: float = 35` is `35.0` and `[1.0, 2.5]` is `[1, 2.5]`, so that an
+  int among floats keeps python's spelling.
+  `tests/regression/data_types/an_int_among_floats_is_widened.py`
 
 ## The shape of the generated c++
 
