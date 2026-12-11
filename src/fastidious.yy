@@ -118,6 +118,48 @@
             parser.error(keyword, "missing whitespace around '" + spelling + "'");
          }
       }
+
+      /**
+       * @brief The target of '+=' or '-=' read again, for the '+' or '-' it stands for.
+       *
+       * A name and an attribute of self are built a second time; a subscripted target
+       * would need its subscript copied, and answers nothing.
+       */
+      std::unique_ptr<ExpressionNode> readAgain(const ExpressionNode& target, const yy::location& loc,
+                                                SymbolTable* const table) {
+         if (const auto* const name = dynamic_cast<const NameExpr*>(&target);
+             name != nullptr && name->getSubscript() == nullptr) {
+            return std::make_unique<NameExpr>(loc, table, name->getName());
+         }
+         const auto* const member = dynamic_cast<const MemberAccessExpr*>(&target);
+         const auto* const owner = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getLeftExpression());
+         const auto* const field = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getRightExpression());
+         if (owner != nullptr && field != nullptr && owner->getSubscript() == nullptr && field->getSubscript() == nullptr) {
+            return std::make_unique<MemberAccessExpr>(loc, std::make_unique<NameExpr>(loc, table, owner->getName()),
+                                                      std::make_unique<NameExpr>(loc, table, field->getName()));
+         }
+         return nullptr;
+      }
+
+      /** 'target += value' as the assignment of 'target + value' it is, marked as augmented. */
+      std::unique_ptr<AssignStatementNode> augmented(yy::parser& parser, SymbolTable* const table,
+                                                     const yy::location& loc, std::unique_ptr<ExpressionNode> target,
+                                                     BinaryOperation operation, std::unique_ptr<ExpressionNode> value) {
+         std::unique_ptr<ExpressionNode> read = readAgain(*target, loc, table);
+         if (read == nullptr) {
+            parser.error(loc, "an augmented assignment is understood for a name and an attribute of self, and not "
+                              "yet for this: write it out, as in 'x = x + value'");
+            return std::make_unique<AssignStatementNode>(&parser, table, loc, std::move(target), std::move(value));
+         }
+         const auto* const name = dynamic_cast<const NameExpr*>(target.get());
+         if (name != nullptr && table->lookup(name->getName()) == nullptr) {
+            parser.error(loc, "'" + name->getName() + "' has not been declared, so there is nothing to add to");
+         }
+         std::unique_ptr<AssignStatementNode> assignment = std::make_unique<AssignStatementNode>(
+            &parser, table, loc, std::move(target), std::make_unique<BinaryExpr>(loc, std::move(read), operation, std::move(value)));
+         assignment->markAugmented();
+         return assignment;
+      }
    }
 }
 
@@ -924,6 +966,12 @@ assign_statement:
    | NAME COLON type_hint EQUAL expression {
       std::unique_ptr<ExpressionNode> target = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
       $$ = std::make_unique<AssignStatementNode>(this, driver.getCurrentSymbolTable(), @1, std::move(target), std::move($5), std::move($3));
+   }
+   | postfix_expression PLUSEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Plus, std::move($3));
+   }
+   | postfix_expression MINEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Minus, std::move($3));
    }
 ;
 

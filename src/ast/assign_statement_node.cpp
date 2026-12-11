@@ -303,8 +303,30 @@ std::unique_ptr<ir::StatementNode> AssignStatementNode::cloneAsIr() const {
          listType, SymbolTable::generatedNameFor(target->getName(), target->getSymbolTable()),
          literal->getElements()->cloneAsIr(listType.getParameters().front()));
    }
-   return std::make_unique<ir::AssignStatementNode>(leftExpression.get(), rightExpression.get(), declaresTarget(),
-                                                    getDeclaredType());
+   std::unique_ptr<ir::AssignStatementNode> lowered = std::make_unique<ir::AssignStatementNode>(
+      leftExpression.get(), rightExpression.get(), declaresTarget(), getDeclaredType());
+   if (myIsAugmented) {
+      lowered->markAugmented();
+   }
+   return lowered;
+}
+
+bool AssignStatementNode::isAugmented() const {
+   return myIsAugmented;
+}
+
+void AssignStatementNode::markAugmented() {
+   myIsAugmented = true;
+}
+
+namespace ir {
+   bool AssignStatementNode::isAugmented() const {
+      return myIsAugmented;
+   }
+
+   void AssignStatementNode::markAugmented() {
+      myIsAugmented = true;
+   }
 }
 
 /**

@@ -55,11 +55,15 @@ public:
    Type getDeclaredType() const;
    const ExpressionNode* getLeftExpression() const;
    const ExpressionNode* getRightExpression() const;
+   /** Whether this was written '+=' or '-=', its value being the sum or difference. */
+   bool isAugmented() const;
+   void markAugmented();
 
 private:
    std::unique_ptr<ExpressionNode> leftExpression;
    std::unique_ptr<ExpressionNode> rightExpression;
    Type myAnnotation;
+   bool myIsAugmented {false};
 };
 
 namespace ir {
@@ -80,6 +84,9 @@ namespace ir {
       bool isCompileTimeConstant() const;
       /** Whether this statement is the only one that binds the name. */
       bool bindsTheNameOnce() const;
+      /** Whether this was written '+=' or '-=', its value being the sum or difference. */
+      bool isAugmented() const;
+      void markAugmented();
       /** Whether a lowering took this value, leaving the declaration read by nothing. */
 
    private:
@@ -89,6 +96,7 @@ namespace ir {
       Type myDeclaredType;
       bool myIsCompileTimeConstant;
       bool myBindsTheNameOnce;
+      bool myIsAugmented {false};
    };
 
    /**

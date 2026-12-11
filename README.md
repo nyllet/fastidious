@@ -354,7 +354,8 @@ The project is young, and a lot of what makes Python pleasant is still missing.
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
-as well as over strings, `range` and an open file, `**` and `/`, `in` and `not in`, `is`,
+as well as over strings, `range` and an open file, `**`, `/`, `+=` and `-=`, `in` and
+`not in`, `is`,
 `and` and `or`, as a condition and as the operand they answer,
 keyword arguments that name the parameter they already stand in front of,
 `with` — over a file for reading or writing, and over a context manager of
@@ -370,7 +371,7 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 modes, an `__exit__` that reads or swallows the exception, exceptions,
 generators, every decorator but `@staticmethod`, slicing, the ordering
 comparison operators (`<`, `>`, `<=`, `>=` — only `==` and `!=` are lexed),
-augmented assignment (`+=`), joining two lists or two tuples, repeating a
+`*=` and `/=`, `//`, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —

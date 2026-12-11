@@ -1,0 +1,2 @@
+tests/negative/keywords/augmented_assignment_with_nothing_to_read.py:10.5-9 [ERROR] 'total' has not been declared, so there is nothing to add to
+tests/negative/keywords/augmented_assignment_with_nothing_to_read.py:12.5-15 [ERROR] an augmented assignment is understood for a name and an attribute of self, and not yet for this: write it out, as in 'x = x + value'

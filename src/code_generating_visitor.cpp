@@ -262,8 +262,29 @@ void CodeGeneratingVisitor::visit(const ir::AssignStatementNode* asn) {
    if (saysEmptyTwice) {
       return;
    }
+   if (writeAugmentedValue(*asn)) {
+      return;
+   }
    *currentStream.top() << " = ";
    asn->getRightExpression()->accept(this);
+}
+
+/**
+ * @brief Writes ' += value' for 'total += value', answering whether it did.
+ *
+ * Only where lowering left the sum as it was written, and the target is not an
+ * optional, which has no '+='. The plain assignment says the same everywhere else.
+ */
+bool CodeGeneratingVisitor::writeAugmentedValue(const ir::AssignStatementNode& assignment) {
+   const auto* const sum = dynamic_cast<const ir::BinaryExpr*>(assignment.getRightExpression());
+   if (!assignment.isAugmented() || assignment.hasTypeDeclaration() || sum == nullptr
+       || (sum->getOperation() != BinaryOperation::Plus && sum->getOperation() != BinaryOperation::Minus)
+       || assignment.getLeftExpression()->getType().is(BuiltinType::Optional)) {
+      return false;
+   }
+   *currentStream.top() << (sum->getOperation() == BinaryOperation::Plus ? " += " : " -= ");
+   writeUnwrapped(sum->getRightExpression());
+   return true;
 }
 
 void CodeGeneratingVisitor::visit(const ir::PushedListStatement* pls) {
