@@ -66,6 +66,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 TypeInferenceVisitor::TypeInferenceVisitor(SymbolTable* st)
@@ -963,6 +964,18 @@ void TypeInferenceVisitor::refuseWrongRepetitionCount(const BinaryExpr& be) {
                                      + " is not one");
 }
 
+/** Refuses a division by a zero written out, which python raises ZeroDivisionError for. */
+void TypeInferenceVisitor::refuseDivisionByWrittenOutZero(const BinaryExpr& be) {
+   if (be.getOperation() != BinaryOperation::Slash) {
+      return;
+   }
+   const auto* const divisor = dynamic_cast<const NumberExpr*>(be.getRightExpression());
+   const bool isZero = divisor != nullptr && std::visit([](auto value) { return value == 0; }, divisor->getNumber());
+   if (isZero) {
+      report_error(be.getLocation(), "division by zero");
+   }
+}
+
 /**
  * @brief Refuses an int raised to an int whose sign only a run knows.
  *
@@ -1012,6 +1025,7 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
    const std::string spelled = be.getOperation() == BinaryOperation::Plus  ? "+"
                              : be.getOperation() == BinaryOperation::Minus ? "-"
                              : be.getOperation() == BinaryOperation::Power ? "** or pow()"
+                             : be.getOperation() == BinaryOperation::Slash ? "/"
                                                                            : "*";
    if (fit == OperandFit::RefusedByPython) {
       //python's own sentence, which is the one an author has already seen it raise
@@ -1343,6 +1357,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       refuseWrongRepetitionCount(*be);
       refuseOperandsThatDoNotFit(*be);
       refuseExponentOfUnknownSign(*be);
+      refuseDivisionByWrittenOutZero(*be);
       refuseComparisonOfDisjointKinds(*be);
       return;
    }

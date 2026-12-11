@@ -307,8 +307,9 @@ ConstantNumber wholeNumberValueOf(const ExpressionNode& expression) {
    if (!isArithmetic(binary->getOperation())) {
       return {};
    }
-   //a negative exponent answers a float, which is not a whole number at all
-   if (binary->getOperation() == BinaryOperation::Power && right.value < 0) {
+   //a negative exponent answers a float, and so does every division
+   if ((binary->getOperation() == BinaryOperation::Power && right.value < 0)
+       || binary->getOperation() == BinaryOperation::Slash) {
       return {};
    }
    //a step that already left long long has no value to go on computing with

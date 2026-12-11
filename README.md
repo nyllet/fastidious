@@ -354,7 +354,7 @@ The project is young, and a lot of what makes Python pleasant is still missing.
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
-as well as over strings, `range` and an open file, `**`, `in` and `not in`, `is`,
+as well as over strings, `range` and an open file, `**` and `/`, `in` and `not in`, `is`,
 `and` and `or`, as a condition and as the operand they answer,
 keyword arguments that name the parameter they already stand in front of,
 `with` — over a file for reading or writing, and over a context manager of

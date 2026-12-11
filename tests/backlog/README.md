@@ -74,6 +74,9 @@ closing one costs more than it is worth so far.
   difference itself. `tests/regression/data_types/integer_widths.py`
 - **An exception escaping `main` aborts** with exit 134 where python exits 1, there being
   no handler. `tests/regression/files/with_open.py`
+- **Dividing by a zero only a run knows answers `inf`** or `nan`, where python raises
+  ZeroDivisionError. A zero written out is refused.
+  `tests/negative/datatypes/division_python_refuses.py`
 - **An int held as a float prints as one**, and a whole float inside a container prints
   without its point: `x: float = 35` is `35.0` and `[1.0, 2.5]` is `[1, 2.5]`, so that an
   int among floats keeps python's spelling.

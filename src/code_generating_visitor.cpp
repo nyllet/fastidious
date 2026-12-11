@@ -331,6 +331,7 @@ namespace {
          case BinaryOperation::Minus:
          case BinaryOperation::Plus:
             return 4;
+         case BinaryOperation::Slash:
          case BinaryOperation::Star:
             return 5;
          case BinaryOperation::In:
@@ -491,6 +492,9 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
          break;
       case BinaryOperation::Star:
          *currentStream.top() << " * ";
+         break;
+      case BinaryOperation::Slash:
+         *currentStream.top() << " / ";
          break;
       default:
          throw std::logic_error("unknown binary operation");

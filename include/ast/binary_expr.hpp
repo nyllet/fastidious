@@ -38,6 +38,7 @@ enum class BinaryOperation {
    Or,
    Plus,
    Power,
+   Slash,
    Star
 };
 
@@ -52,7 +53,7 @@ bool isAComparison(BinaryOperation operation);
 /** Whether this is python's 'and' or 'or', which answer one of their operands. */
 bool isBooleanOperation(BinaryOperation operation);
 
-/** Whether this works a number out: '+', '-', '*' and '**'. */
+/** Whether this works a number out: '+', '-', '*', '/' and '**'. */
 bool isArithmetic(BinaryOperation operation);
 
 /**
@@ -175,4 +176,5 @@ private:
 
    std::unique_ptr<ir::ExpressionNode> loweredAsAValue() const;
    std::unique_ptr<ir::ExpressionNode> loweredPower() const;
+   std::unique_ptr<ir::ExpressionNode> loweredDivision() const;
 };

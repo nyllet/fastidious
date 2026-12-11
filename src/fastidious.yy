@@ -429,6 +429,9 @@ multiplicative_expression:
     | multiplicative_expression STAR unary_expression {
        $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Star, std::move($3));
     }
+    | multiplicative_expression SLASH unary_expression {
+       $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Slash, std::move($3));
+    }
 ;
 
 postfix_expression:

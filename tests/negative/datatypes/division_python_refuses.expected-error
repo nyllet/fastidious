@@ -1,0 +1,2 @@
+tests/negative/datatypes/division_python_refuses.py:13.11-19 [ERROR] division by zero
+tests/negative/datatypes/division_python_refuses.py:14.11-18 [ERROR] unsupported operand type(s) for /: 'str' and 'int'

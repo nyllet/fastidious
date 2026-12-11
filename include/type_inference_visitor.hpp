@@ -210,6 +210,7 @@ private:
    void refuseWrongRepetitionCount(const BinaryExpr& be);
    void refuseOperandsThatDoNotFit(const BinaryExpr& be);
    void refuseExponentOfUnknownSign(const BinaryExpr& be);
+   void refuseDivisionByWrittenOutZero(const BinaryExpr& be);
    void refuseUnusableFormatSpec(const FstringMiddleNode& placeholder);
    //the optionals a condition has proved hold a value, for as long as that proof
    //lasts. A name here may be read as what it holds; one that is not, may not

@@ -187,6 +187,9 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
    if (myOperation == BinaryOperation::Power) {
       return loweredPower();
    }
+   if (myOperation == BinaryOperation::Slash) {
+      return loweredDivision();
+   }
    //'||' and '&&' answer a bool where python answers an operand, which is the same
    //thing where both operands are bools. Where only the truth of the answer is asked,
    //cloneAsIrTruth is what is used instead
@@ -581,6 +584,7 @@ bool isAComparison(BinaryOperation operation) {
       case BinaryOperation::Or:
       case BinaryOperation::Plus:
       case BinaryOperation::Power:
+      case BinaryOperation::Slash:
       case BinaryOperation::Star:
       case BinaryOperation::StreamInsertion:
          return false;
@@ -594,7 +598,8 @@ bool isBooleanOperation(BinaryOperation operation) {
 
 bool isArithmetic(BinaryOperation operation) {
    return operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
-       || operation == BinaryOperation::Star || operation == BinaryOperation::Power;
+       || operation == BinaryOperation::Star || operation == BinaryOperation::Power
+       || operation == BinaryOperation::Slash;
 }
 
 namespace {
@@ -666,6 +671,7 @@ namespace {
          case BinaryOperation::Minus:
          case BinaryOperation::Plus:
          case BinaryOperation::Power:
+         case BinaryOperation::Slash:
          case BinaryOperation::Star: {
             //an optional operand is unwrapped to be added at all, so what comes back is
             //what it held - and saying so is what keeps 'a + 1 + 2' from unwrapping twice
@@ -747,8 +753,8 @@ OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& 
    if (numericRank(leftHeld) >= 0 && numericRank(rightHeld) >= 0) {
       return OperandFit::Works;
    }
-   if (operation == BinaryOperation::Power) {
-      return OperandFit::RefusedByPython;   //python raises only numbers to a power
+   if (operation == BinaryOperation::Power || operation == BinaryOperation::Slash) {
+      return OperandFit::RefusedByPython;   //python raises and divides only numbers
    }
    if (operation == BinaryOperation::Star) {
       //a sequence repeated a whole number of times, whichever side the count is on
@@ -789,6 +795,10 @@ Type BinaryExpr::getType() const {
    if (myOperation == BinaryOperation::Power && !raisesToAWrittenOutWholeNumber()) {
       return BuiltinType::Float;
    }
+   //'/' is true division, and answers a float whatever it divides
+   if (myOperation == BinaryOperation::Slash) {
+      return BuiltinType::Float;
+   }
    return typeOfBinaryOperation(myOperation, leftExpression->getType(), rightExpression->getType());
 }
 
@@ -803,6 +813,37 @@ bool BinaryExpr::raisesToAWrittenOutWholeNumber() const {
    }
    const ConstantNumber exponent = wholeNumberValueOf(*rightExpression);
    return exponent.isConstant && !exponent.overflowed && exponent.value >= 0;
+}
+
+/**
+ * @brief '/' as python means it, which is true division.
+ *
+ * Two written-out numbers are divided here. Between two ints c++'s '/' truncates, so
+ * the left one is made a double first; a float on either side divides as it stands.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredDivision() const {
+   const auto* const dividend = dynamic_cast<const NumberExpr*>(leftExpression.get());
+   const auto* const divisor = dynamic_cast<const NumberExpr*>(rightExpression.get());
+   if (dividend != nullptr && divisor != nullptr) {
+      const auto asDouble = [](const NumberExpr& number) {
+         return std::visit([](auto value) { return static_cast<double>(value); }, number.getNumber());
+      };
+      return std::make_unique<ir::NumberExpr>(
+         std::variant<double, int, long long> {asDouble(*dividend) / asDouble(*divisor)});
+   }
+   const auto isWhole = [](const Type& type) {
+      const Type held = heldByAnOptional(type);
+      return held.is(BuiltinType::Int) || held.is(BuiltinType::Bool);
+   };
+   std::unique_ptr<ir::ExpressionNode> left = leftExpression->cloneAsIr();
+   if (isWhole(leftExpression->getType()) && isWhole(rightExpression->getType())) {
+      std::unique_ptr<ir::ArgumentListNode> converted = std::make_unique<ir::ArgumentListNode>();
+      converted->append(leftExpression->getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(*leftExpression)
+                                                                            : std::move(left));
+      left = std::make_unique<ir::CallExpr>(
+         "", std::make_unique<ir::NameExpr>("static_cast<double>", BuiltinType::Float), std::move(converted));
+   }
+   return std::make_unique<ir::BinaryExpr>(std::move(left), BinaryOperation::Slash, rightExpression->cloneAsIr());
 }
 
 /**
