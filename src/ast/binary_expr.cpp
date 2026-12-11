@@ -184,6 +184,9 @@ namespace {
 }
 
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
+   if (myOperation == BinaryOperation::Power) {
+      return loweredPower();
+   }
    //'||' and '&&' answer a bool where python answers an operand, which is the same
    //thing where both operands are bools. Where only the truth of the answer is asked,
    //cloneAsIrTruth is what is used instead
@@ -577,6 +580,7 @@ bool isAComparison(BinaryOperation operation) {
       case BinaryOperation::Minus:
       case BinaryOperation::Or:
       case BinaryOperation::Plus:
+      case BinaryOperation::Power:
       case BinaryOperation::Star:
       case BinaryOperation::StreamInsertion:
          return false;
@@ -586,6 +590,11 @@ bool isAComparison(BinaryOperation operation) {
 
 bool isBooleanOperation(BinaryOperation operation) {
    return operation == BinaryOperation::And || operation == BinaryOperation::Or;
+}
+
+bool isArithmetic(BinaryOperation operation) {
+   return operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
+       || operation == BinaryOperation::Star || operation == BinaryOperation::Power;
 }
 
 namespace {
@@ -656,6 +665,7 @@ namespace {
             return BuiltinType::None;
          case BinaryOperation::Minus:
          case BinaryOperation::Plus:
+         case BinaryOperation::Power:
          case BinaryOperation::Star: {
             //an optional operand is unwrapped to be added at all, so what comes back is
             //what it held - and saying so is what keeps 'a + 1 + 2' from unwrapping twice
@@ -725,8 +735,7 @@ namespace {
 }
 
 OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& right) {
-   if (operation != BinaryOperation::Plus && operation != BinaryOperation::Minus
-       && operation != BinaryOperation::Star) {
+   if (!isArithmetic(operation)) {
       return OperandFit::Works;
    }
    const Type leftHeld = heldByAnOptional(left);
@@ -737,6 +746,9 @@ OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& 
    //a bool is an int is a float, and all three of them add, subtract and multiply
    if (numericRank(leftHeld) >= 0 && numericRank(rightHeld) >= 0) {
       return OperandFit::Works;
+   }
+   if (operation == BinaryOperation::Power) {
+      return OperandFit::RefusedByPython;   //python raises only numbers to a power
    }
    if (operation == BinaryOperation::Star) {
       //a sequence repeated a whole number of times, whichever side the count is on
@@ -772,7 +784,55 @@ namespace ir {
 }
 
 Type BinaryExpr::getType() const {
+   //python raises an int to an int it can see is not negative as an int, and to any
+   //other as a float - 2 ** -1 is 0.5
+   if (myOperation == BinaryOperation::Power && !raisesToAWrittenOutWholeNumber()) {
+      return BuiltinType::Float;
+   }
    return typeOfBinaryOperation(myOperation, leftExpression->getType(), rightExpression->getType());
+}
+
+bool BinaryExpr::raisesToAWrittenOutWholeNumber() const {
+   const auto isWhole = [](const Type& type) {
+      const Type held = heldByAnOptional(type);
+      return held.is(BuiltinType::Int) || held.is(BuiltinType::Bool);
+   };
+   if (myOperation != BinaryOperation::Power || !isWhole(leftExpression->getType())
+       || !isWhole(rightExpression->getType())) {
+      return false;
+   }
+   const ConstantNumber exponent = wholeNumberValueOf(*rightExpression);
+   return exponent.isConstant && !exponent.overflowed && exponent.value >= 0;
+}
+
+/**
+ * @brief '**' as c++ writes it, there being no operator for it.
+ *
+ * Two numbers written out are worked out here, as the other operators' are. A float
+ * result is std::pow, or std::sqrt where the exponent is 0.5; an int one goes through
+ * the runtime header, c++ having no integer power.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredPower() const {
+   if (const ConstantNumber answered = wholeNumberValueOf(*this); answered.isConstant && !answered.overflowed) {
+      return std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {answered.value});
+   }
+   const auto operand = [](const ExpressionNode& side) {
+      return side.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(side) : side.cloneAsIr();
+   };
+   const auto* const exponent = dynamic_cast<const NumberExpr*>(rightExpression.get());
+   const std::variant<double, int, long long> written
+      = exponent == nullptr ? std::variant<double, int, long long> {0} : exponent->getNumber();
+   const bool isAnInt = raisesToAWrittenOutWholeNumber();
+   const bool isASquareRoot = !isAnInt && std::holds_alternative<double>(written) && std::get<double>(written) == 0.5;
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(operand(*leftExpression));
+   if (!isASquareRoot) {
+      arguments->append(operand(*rightExpression));
+   }
+   std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>(
+      isAnInt ? "fastidious::power" : (isASquareRoot ? "std::sqrt" : "std::pow"), getType());
+   callee->setRuntimeHeader(isAnInt ? "fastidious/arithmetic.hpp" : "<cmath>");
+   return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
 }
 
 namespace ir {

@@ -37,6 +37,7 @@ enum class BinaryOperation {
    NotIn,
    Or,
    Plus,
+   Power,
    Star
 };
 
@@ -50,6 +51,9 @@ bool isAComparison(BinaryOperation operation);
 
 /** Whether this is python's 'and' or 'or', which answer one of their operands. */
 bool isBooleanOperation(BinaryOperation operation);
+
+/** Whether this works a number out: '+', '-', '*' and '**'. */
+bool isArithmetic(BinaryOperation operation);
 
 /**
  * @brief What two operand kinds mean together, for arithmetic and joining.
@@ -157,6 +161,8 @@ public:
    const ExpressionNode* optionalComparedWithNone() const;
    /** The characters a repetition stands for, where they can be worked out here. */
    std::optional<std::string> repeatedTextWrittenOut() const;
+   /** Whether '**' raises an int to an int written out, the one way it answers an int. */
+   bool raisesToAWrittenOutWholeNumber() const;
    /** An 'and' or an 'or' as '&&' or '||', for where only its truth is asked. */
    std::unique_ptr<ir::ExpressionNode> cloneAsIrTruth() const;
 
@@ -168,4 +174,5 @@ private:
    BinaryOperation myOperation;
 
    std::unique_ptr<ir::ExpressionNode> loweredAsAValue() const;
+   std::unique_ptr<ir::ExpressionNode> loweredPower() const;
 };

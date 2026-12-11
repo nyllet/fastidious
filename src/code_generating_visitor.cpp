@@ -335,6 +335,7 @@ namespace {
             return 5;
          case BinaryOperation::In:
          case BinaryOperation::NotIn:
+         case BinaryOperation::Power:   //written as a call
             return 6;
       }
       throw std::logic_error("unknown binary operation");
@@ -380,8 +381,7 @@ void CodeGeneratingVisitor::writeOperandOf(BinaryOperation operation, const ir::
    if (needsBrackets) {
       *currentStream.top() << '(';
    }
-   if (operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
-       || operation == BinaryOperation::Star) {
+   if (isArithmetic(operation)) {
       writeUnwrapped(en);
    } else {
       en->accept(this);

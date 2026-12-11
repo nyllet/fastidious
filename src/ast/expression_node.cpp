@@ -250,6 +250,14 @@ namespace {
             return !__builtin_sub_overflow(a, b, &answered);
          case BinaryOperation::Star:
             return !__builtin_mul_overflow(a, b, &answered);
+         case BinaryOperation::Power:
+            answered = 1;
+            for (long long step = 0; step < b; ++step) {
+               if (__builtin_mul_overflow(answered, a, &answered)) {
+                  return false;
+               }
+            }
+            return true;
          default:
             return false;
       }
@@ -296,8 +304,11 @@ ConstantNumber wholeNumberValueOf(const ExpressionNode& expression) {
    long long answered = 0;
    //an operation this cannot work out - a comparison, a repetition - is not arithmetic
    //and so not a constant number, whatever its operands are
-   if (binary->getOperation() != BinaryOperation::Plus && binary->getOperation() != BinaryOperation::Minus
-       && binary->getOperation() != BinaryOperation::Star) {
+   if (!isArithmetic(binary->getOperation())) {
+      return {};
+   }
+   //a negative exponent answers a float, which is not a whole number at all
+   if (binary->getOperation() == BinaryOperation::Power && right.value < 0) {
       return {};
    }
    //a step that already left long long has no value to go on computing with

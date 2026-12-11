@@ -1,0 +1,2 @@
+tests/negative/datatypes/power_that_python_types_by_value.py:14.11-24 [ERROR] an int raised to an int is an int or a float depending on the exponent's sign, which only a run knows: write the exponent out, or raise a float
+tests/negative/datatypes/power_that_python_types_by_value.py:15.11-19 [ERROR] unsupported operand type(s) for ** or pow(): 'str' and 'int'

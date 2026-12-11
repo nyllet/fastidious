@@ -157,7 +157,7 @@
 %type <std::unique_ptr<DictEntryList>> dict_entry_list optional_dict_entry_list
 %type <std::unique_ptr<DictExpr>> dict_literal
 %type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
-%type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression
+%type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
 %type <std::unique_ptr<ExpressionNode>> fstring_expression
 %type <std::unique_ptr<FstringMiddleNode>> fstring_middle
@@ -409,6 +409,19 @@ equality_expression:
       }
 ;
 
+/**
+ * '**' binds tighter than a minus on its left and looser than one on its right, so
+ * '-2 ** 2' is -4 and '2 ** -1' is 0.5. It groups to the right: 2 ** 3 ** 2 is 2 ** 9.
+ */
+power_expression:
+      postfix_expression {
+         $$ = std::move($1);
+      }
+    | postfix_expression DOUBLESTAR unary_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Power, std::move($3));
+      }
+;
+
 multiplicative_expression:
     unary_expression {
        $$ = std::move($1);
@@ -513,7 +526,7 @@ primary_expression:
 ;
 
 unary_expression:
-    postfix_expression {
+    power_expression {
        $$ = std::move($1);
     }
     | MINUS unary_expression {

@@ -933,8 +933,7 @@ namespace {
  * alone: c++ and python agree that an absent optional is simply not equal.
  */
 void TypeInferenceVisitor::refuseUnprovenOperands(const BinaryExpr& be) {
-   if (be.getOperation() != BinaryOperation::Plus && be.getOperation() != BinaryOperation::Minus
-       && be.getOperation() != BinaryOperation::Star) {
+   if (!isArithmetic(be.getOperation())) {
       return;
    }
    refuseUnprovenOptional(*be.getLeftExpression());
@@ -965,6 +964,26 @@ void TypeInferenceVisitor::refuseWrongRepetitionCount(const BinaryExpr& be) {
 }
 
 /**
+ * @brief Refuses an int raised to an int whose sign only a run knows.
+ *
+ * python answers an int where the exponent is not negative and a float where it is,
+ * and c++ has to give the expression one type before it runs.
+ */
+void TypeInferenceVisitor::refuseExponentOfUnknownSign(const BinaryExpr& be) {
+   const auto isWhole = [](const Type& type) {
+      const Type held = heldByAnOptional(type);
+      return held.is(BuiltinType::Int) || held.is(BuiltinType::Bool);
+   };
+   if (be.getOperation() != BinaryOperation::Power || !isWhole(be.getLeftExpression()->getType())
+       || !isWhole(be.getRightExpression()->getType()) || wholeNumberValueOf(*be.getRightExpression()).isConstant) {
+      return;
+   }
+   report_error(be.getLocation(),
+                "an int raised to an int is an int or a float depending on the exponent's sign, "
+                "which only a run knows: write the exponent out, or raise a float");
+}
+
+/**
  * @brief Refuses arithmetic whose two operands mean nothing together.
  *
  * `'alpha' + 1` is the sharp one: python raises TypeError and mypy reports it, where
@@ -992,6 +1011,7 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
    }
    const std::string spelled = be.getOperation() == BinaryOperation::Plus  ? "+"
                              : be.getOperation() == BinaryOperation::Minus ? "-"
+                             : be.getOperation() == BinaryOperation::Power ? "** or pow()"
                                                                            : "*";
    if (fit == OperandFit::RefusedByPython) {
       //python's own sentence, which is the one an author has already seen it raise
@@ -1322,6 +1342,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       refuseUnprovenOperands(*be);
       refuseWrongRepetitionCount(*be);
       refuseOperandsThatDoNotFit(*be);
+      refuseExponentOfUnknownSign(*be);
       refuseComparisonOfDisjointKinds(*be);
       return;
    }
