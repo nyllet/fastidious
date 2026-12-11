@@ -1,0 +1,3 @@
+tests/negative/datatypes/a_method_of_a_number.py:14.11-15 [ERROR] an 'int' has no attribute 'split'
+tests/negative/datatypes/a_method_of_a_number.py:16.11-14 [ERROR] a 'bool' has no attribute 'upper'
+tests/negative/datatypes/a_method_of_a_number.py:17.11-15 [ERROR] fastidious has no c++ meaning for 'int.bit_length()' yet

@@ -63,15 +63,16 @@ built_in_exceptions_sorted = sorted(built_in_exceptions)
 built_in_names_sorted = sorted(built_in_names)
 keywords_sorted = sorted(keyword.kwlist)
 
-# The methods each builtin container really has, so that a name fastidious does not
-# lower can be told from a name python does not have either. The keys are spelled the
-# way a diagnostic spells a type.
-container_methods = {
+# The methods each builtin type really has, so that a name fastidious does not lower
+# can be told from a name python does not have either. The keys are spelled the way a
+# diagnostic spells a type.
+builtin_methods = {
     name: sorted(
         attribute for attribute in dir(held)
         if not attribute.startswith('_') and callable(getattr(held, attribute))
     )
-    for name, held in (("str", str), ("list", list), ("set", set), ("dict", dict), ("tuple", tuple))
+    for name, held in (("str", str), ("list", list), ("set", set), ("dict", dict), ("tuple", tuple),
+                       ("int", int), ("float", float), ("bool", bool))
 }
 
 # Generate the C++ header file content
@@ -110,7 +111,7 @@ constexpr std::string_view fastidious_keywords[] {{
 {(chr(10) + chr(10)).join(
     'constexpr std::string_view ' + held + '_methods[] {'
     + chr(10) + chr(10).join(f'    "{name}",' for name in names) + chr(10) + '};'
-    for held, names in container_methods.items())}
+    for held, names in builtin_methods.items())}
 
 constexpr std::size_t builtin_functions_count = sizeof(builtin_functions) / sizeof(builtin_functions[0]);
 constexpr std::size_t builtin_exceptions_count = sizeof(builtin_exceptions) / sizeof(builtin_exceptions[0]);
@@ -162,7 +163,7 @@ constexpr bool is_method_of(std::string_view type_name, std::string_view method_
     + chr(10) + '        return holds(' + held + '_methods, sizeof(' + held + '_methods) / sizeof('
     + held + '_methods[0]), method_name);'
     + chr(10) + '    }'
-    for held in container_methods)}
+    for held in builtin_methods)}
     return false;
 }}
 

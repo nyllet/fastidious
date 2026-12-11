@@ -1757,13 +1757,16 @@ void TypeInferenceVisitor::refuseUnknownMethod(const MemberAccessExpr& access) {
    const Type held = access.getLeftExpression()->getType();
    const auto* const named = dynamic_cast<const NameExpr*>(access.getRightExpression());
    const Type receiver = held.is(BuiltinType::Optional) ? held.getValueType() : held;
-   const bool isContainer = receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
-                         || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict);
-   if (named == nullptr || !isContainer || isLoweredMethod(receiver, named->getName())) {
+   const bool isBuiltin = receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
+                       || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict)
+                       || receiver.is(BuiltinType::Int) || receiver.is(BuiltinType::Float)
+                       || receiver.is(BuiltinType::Bool);
+   if (named == nullptr || !isBuiltin || isLoweredMethod(receiver, named->getName())) {
       return;
    }
    if (!python::builtins::is_method_of(describe(receiver), named->getName())) {
-      report_error(access.getLocation(), "a '" + describe(receiver) + "' has no attribute '" + named->getName() + "'");
+      report_error(access.getLocation(),
+                   describeWithArticle(receiver) + " has no attribute '" + named->getName() + "'");
       return;
    }
    report_error(access.getLocation(),
