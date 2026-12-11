@@ -55,6 +55,7 @@ public:
    const ExpressionNode* getExpression() const;
    /** The text after the ':' in a placeholder, empty when there was none. */
    std::string loweredFormatSpec() const;
+   std::unique_ptr<ir::FstringMiddleNode> loweredAsPaddedFloatText() const;
    const std::string& getFormatSpec() const;
    const std::string& getString() const;
 

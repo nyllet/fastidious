@@ -152,6 +152,20 @@ namespace fastidious {
    }
 
    /**
+    * @brief A floating point number to so many significant digits, the way python's
+    * format() writes one given a precision and no type.
+    */
+   template <typename T>
+      requires std::is_floating_point_v<T>
+   std::string to_string(const T& value, int precision) {
+      std::string text = std::format("{:.{}}", value, precision);
+      if (text.find_first_not_of("+-0123456789") == std::string::npos) {
+         text += ".0";
+      }
+      return text;
+   }
+
+   /**
     * @brief How an element is written when it is inside a container.
     *
     * python writes the elements of a container with repr(), so a string inside a

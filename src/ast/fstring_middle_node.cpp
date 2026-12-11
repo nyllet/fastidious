@@ -18,6 +18,10 @@
 
 #include "ast/fstring_middle_node.hpp"
 #include "format_spec.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/call_expr.hpp"
+#include "ast/name_expr.hpp"
+#include "ast/number_expr.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/fastidious_abstract_syntax_node.hpp"
 #include "builtin_types.hpp"
@@ -29,6 +33,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace ir {
    FstringMiddleNode::FstringMiddleNode(std::unique_ptr<ir::ExpressionNode> name, std::string str,
@@ -89,7 +94,43 @@ std::string FstringMiddleNode::loweredFormatSpec() const {
    return parts.width == 0 ? format_spec::asWrittenWithoutPadding(parts) : myFormatSpec;
 }
 
+/**
+ * @brief A float placeholder whose spec names no type, as python's text for it, padded.
+ *
+ * Without a type python writes a float the way str() does, a whole one keeping its
+ * '.0', and pads that; std::format drops the point. So the runtime header writes the
+ * text and the spec is left to pad it - to the right, as a number pads, where a str
+ * would pad to the left. A sign, '#', a leading '0' and a precision of 0 still go to
+ * std::format as they were written.
+ */
+std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::loweredAsPaddedFloatText() const {
+   if (myExpression == nullptr || myFormatSpec.empty() || !myExpression->getType().is(BuiltinType::Float)) {
+      return nullptr;
+   }
+   const format_spec::Parts parts = format_spec::partsOf(myFormatSpec);
+   if (!parts.understood || parts.letter != '\0' || parts.sign != '\0' || parts.alternateForm || parts.zeroFlag
+       || parts.precision == "0") {
+      return nullptr;
+   }
+   std::unique_ptr<ir::NameExpr> written = std::make_unique<ir::NameExpr>("fastidious::to_string", BuiltinType::Str);
+   written->setRuntimeHeader("fastidious/format.hpp");
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(myExpression->cloneAsIr());
+   if (!parts.precision.empty()) {
+      arguments->append(
+         std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {std::stoi(parts.precision)}));
+   }
+   const std::string padding = parts.width == 0
+                                ? std::string()
+                                : parts.fill + (parts.align.empty() ? ">" : parts.align) + std::to_string(parts.width);
+   return std::make_unique<ir::FstringMiddleNode>(
+      std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments)), myString, padding);
+}
+
 std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr() const {
+   if (std::unique_ptr<ir::FstringMiddleNode> padded = loweredAsPaddedFloatText(); padded != nullptr) {
+      return padded;
+   }
    //a literal piece of an f-string has no expression, only text. A placeholder with no
    //spec is concatenated, where a view will not convert; one with a spec is handed to
    //std::format, which reads a view quite happily - the branches writeExpression takes
