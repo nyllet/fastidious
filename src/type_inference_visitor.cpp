@@ -2096,6 +2096,26 @@ void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
    }
 }
 
+/**
+ * @brief Refuses a context manager built anywhere but in a with header.
+ *
+ * Its __enter__ and __exit__ become its constructor and destructor, which run wherever
+ * one is built. python runs them only for a with.
+ */
+void TypeInferenceVisitor::refuseManagerBuiltOutsideAWith(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || &call == withHeaderBeingWalked
+       || current_symbol_table->findClass(callee->getName()) == nullptr) {
+      return;
+   }
+   if (!current_symbol_table->classDeclares(callee->getName(), "__enter__")
+       && !current_symbol_table->classDeclares(callee->getName(), "__exit__")) {
+      return;
+   }
+   report_error(call.getLocation(), "'" + callee->getName() + "' is a context manager, so it is built in a with "
+                                       "header, as in 'with " + callee->getName() + "(...) as manager:'");
+}
+
 /** Refuses a call of a name that holds a value rather than a function or a class. */
 void TypeInferenceVisitor::refuseCallingAValue(const CallExpr& call) {
    const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
@@ -2130,6 +2150,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    }
    refuseWrongArity(*ce);
    refuseCallingAValue(*ce);
+   refuseManagerBuiltOutsideAWith(*ce);
    //printing reads the value too. python writes None for an absent one and the runtime
    //header can spell that, but a c++ program that prints the word "None" is pretending
    //to have something - so what may be absent has to be told apart first
@@ -2983,7 +3004,10 @@ void TypeInferenceVisitor::visit(const WhileStatement* ws) {
    current_symbol_table = enclosingScope;
 }
 void TypeInferenceVisitor::visit(const WithStatement* ws) {
+   const ExpressionNode* const enclosingHeader = withHeaderBeingWalked;
+   withHeaderBeingWalked = ws->getExpression();
    ws->getExpression()->accept(this);
+   withHeaderBeingWalked = enclosingHeader;
    SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
    current_symbol_table = ws->getStatements()->getSymbolTable();
    if (!ws->getManagerClassName().empty()) {

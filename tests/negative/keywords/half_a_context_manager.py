@@ -23,10 +23,6 @@ tests/negative/keywords/with_a_class_that_is_not_a_manager.py. That one stands a
 here: a class holding half a pair has already been refused where it is written, and one
 mistake draws one message.
 
-**A class with both, built with no `with` anywhere, is still accepted** and still runs
-what python does not - tests/backlog/negative/a_manager_built_outside_a_with.py carries
-that, and it is a question about the object rather than about the class.
-
 The expected diagnostics are checked in beside this file.
 """
 

@@ -1,0 +1,1 @@
+tests/negative/keywords/a_manager_built_outside_a_with.py:27.13-17 [ERROR] 'Guard' is a context manager, so it is built in a with header, as in 'with Guard(...) as manager:'

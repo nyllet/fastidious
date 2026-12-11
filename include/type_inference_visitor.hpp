@@ -181,6 +181,9 @@ private:
    void refuseWideRangeArgument(const ExpressionNode& iterable);
    void refuseUncheckedWalk(const CallExpr& call);
    void refuseCallingAValue(const CallExpr& call);
+   void refuseManagerBuiltOutsideAWith(const CallExpr& call);
+   //the expression a with header builds its manager from, while it is walked
+   const ExpressionNode* withHeaderBeingWalked {nullptr};
    void refuseChangedOptionalParameters(const FunctionDefNode& function);
    void refuseUnwalkableArgument(const CallExpr& call);
    void refuseWalkingClassInstances(const NameExpr& callee, const std::string& className, const yy::location& loc);
