@@ -18,8 +18,12 @@
 
 #pragma once
 
+#include <cstddef>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
+#include "ast/argument_list_node.hpp"
 #include "ast/parameter_list.hpp"
 #include "ast/statement_node.hpp"
 #include "ast/statement_list.hpp"
@@ -29,6 +33,8 @@ class SymbolTable;
 namespace yy {
    class parser;
 }
+
+class CallExpr;
 
 namespace ir {
    class FunctionDefNode;
@@ -83,6 +89,12 @@ namespace ir {
       void setOnlyReads(bool);
       /** Statements from __enter__, run by the constructor after __init__'s own. */
       void appendToBody(std::unique_ptr<StatementNode>);
+      /** The base a constructor builds before its body runs, or empty. */
+      const std::string& getBaseName() const;
+      const ArgumentListNode* getBaseArguments() const;
+      /** Whatever was written above and beside the call that builds the base. */
+      const std::string& getBaseComment() const;
+      void setBaseInitialiser(std::string base, std::unique_ptr<ArgumentListNode> arguments, std::string comment);
       bool isUsingCommandLineArguments() const override;
       bool needsStatementTerminator() const override;
       void setPrivate(bool);
@@ -92,6 +104,9 @@ namespace ir {
       bool myIsStatic {false};
       bool myOnlyReads {false};
       std::string myInertFlag;
+      std::string myBaseName;
+      std::unique_ptr<ArgumentListNode> myBaseArguments;
+      std::string myBaseComment;
       std::string name;
       std::unique_ptr<ParameterList> parameterList;
       Type myReturnType;
@@ -111,6 +126,13 @@ public:
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::StatementNode> cloneAsIr() const override;
    std::unique_ptr<ir::FunctionDefNode> cloneAsIrFunctionDef() const;
+   /**
+    * @brief The 'super().__init__(...)' a derived class's constructor opens with, or nullptr.
+    *
+    * It is the only place c++ can build a base, its initializer list running before the
+    * body, so it is not a statement of the body at all.
+    */
+   const CallExpr* getBaseInitialiser() const;
    SymbolTable* getCurrentSymbolTable() const;
    const std::string& getDocString() const;
    const std::string& getName() const;
@@ -125,6 +147,8 @@ public:
    void setClassMember(bool);
 
 private:
+   /** Where the base initialiser stands among the statements, or none. */
+   std::optional<std::size_t> baseInitialiserPosition() const;
    bool isClassMember;
    bool myIsStatic {false};
    std::string name;

@@ -32,6 +32,8 @@ struct LexerState {
    int bracket_depth = 0;
    int paren_depth = 0;
    bool isOpeningClassSymbolTable = false;
+   /** The base the class being opened derives from, which its scope has to know before its body. */
+   std::string baseOfClassBeingOpened;
    //Whether a newline inside brackets is handed over as a token.
    //
    //python calls this implicit line joining: inside (), [] or {} a newline does not

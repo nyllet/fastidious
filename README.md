@@ -351,6 +351,7 @@ The result is an executable named after the input file.
 The project is young, and a lot of what makes Python pleasant is still missing.
 
 **Works today:** classes with methods, attributes and `@staticmethod`,
+a class derived from one other, built through `super().__init__(...)`,
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
@@ -369,7 +370,8 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, exceptions,
-generators, every decorator but `@staticmethod`, slicing, the ordering
+generators, every decorator but `@staticmethod`, overriding a method,
+deriving from more than one class, slicing, the ordering
 comparison operators (`<`, `>`, `<=`, `>=` — only `==` and `!=` are lexed),
 `*=` and `/=`, `//`, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.

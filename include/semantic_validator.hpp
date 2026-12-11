@@ -157,6 +157,10 @@ public:
    bool validateKeywordArguments(const CallExpr&, const std::string& calleeName);
    void validateEncoding(const KeywordArgument&);
    void validateLifetimeDunder(const FunctionDefNode&);
+   void permitBaseInitialiser(const FunctionDefNode&);
+   void noteClassNamed(const std::string& name);
+   bool answeredAsSuper(const NameExpr&);
+   void refuseMissingBaseInitialiser(const FunctionDefNode&);
    void validateDelMethod(const FunctionDefNode&);
    void validateManagedWith(const WithStatement&);
    void validateWith(const WithStatement&);
@@ -213,6 +217,11 @@ private:
    //the name being called, while visit(CallExpr) walks it. A function's name means the
    //call everywhere else, and the two have to be told apart at the one node
    const NameExpr* calleeBeingWalked {nullptr};
+   //the 'super' of the constructor's 'super().__init__(...)', the one place it means something
+   const NameExpr* superOfTheBaseInitialiser {nullptr};
+   //whether a 'super()' in the body being walked was refused already, which says all
+   //there is to say about a base initialiser standing anywhere but first
+   bool superWasRefused {false};
    const MemberAccessExpr* reachedCalleeBeingWalked {nullptr};
    const MemberAccessExpr* reachedReceiverBeingWalked {nullptr};
    //the receiver a member access is about, while its left side is walked. 'self' means

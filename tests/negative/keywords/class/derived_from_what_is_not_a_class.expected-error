@@ -1,0 +1,1 @@
+tests/negative/keywords/class/derived_from_what_is_not_a_class.py:12.10-17 [ERROR] 'Animal' is not a class declared above this one, so 'Dog' has nothing to derive from

@@ -767,7 +767,11 @@ void CodeGeneratingVisitor::visit(const ir::ClassDef* cd) {
    writeSourceIncludes(cd->getSourceIncludes());
    *currentStream.top() << '\n';
    writeDocComment(cd->getDocString());
-   *currentStream.top() << "class " << cd->getName() << " {\n";
+   *currentStream.top() << "class " << cd->getName();
+   if (!cd->getBaseName().empty()) {
+      *currentStream.top() << " : public " << cd->getBaseName();
+   }
+   *currentStream.top() << " {\n";
    const ir::FunctionDefList* functions = cd->getMemberFunctions();
    const std::vector<ir::MemberVariable>& members = cd->getMemberVariables();
    const std::vector<ir::ClassAttribute>& attributes = cd->getClassAttributes();
@@ -775,8 +779,12 @@ void CodeGeneratingVisitor::visit(const ir::ClassDef* cd) {
    const auto isPublicMember = [](const ir::MemberVariable& m) { return !m.isPrivate; };
    const auto isPublicAttribute = [](const ir::ClassAttribute& a) { return !a.isPrivate; };
    if ((functions != nullptr && std::ranges::any_of(*functions, isPublicFunction))
-       || std::ranges::any_of(members, isPublicMember) || std::ranges::any_of(attributes, isPublicAttribute)) {
+       || std::ranges::any_of(members, isPublicMember) || std::ranges::any_of(attributes, isPublicAttribute)
+       || cd->inheritsConstructors()) {
       *currentStream.top() << "public:\n";
+   }
+   if (cd->inheritsConstructors()) {
+      *currentStream.top() << "using " << cd->getBaseName() << "::" << cd->getBaseName() << ";\n\n";
    }
    for (const auto& i : attributes) {
       if (isPublicAttribute(i)) {
@@ -1217,6 +1225,13 @@ void CodeGeneratingVisitor::writeFunctionDefinition(const ir::FunctionDefNode* f
    const std::string body
       = wantsArguments ? renderedMainBody(*statements, statements->getSymbolTable()) : std::string();
    writeFunctionSignature(fdn);
+   if (!fdn->getBaseName().empty()) {
+      *currentStream.top() << '\n';
+      writeLeadingComment(fdn->getBaseComment());
+      *currentStream.top() << ": " << fdn->getBaseName() << '(';
+      fdn->getBaseArguments()->accept(this);
+      *currentStream.top() << ')';
+   }
    *currentStream.top() << " {\n";
    if (!fdn->getInertFlag().empty()) {
       //this object was moved from: it holds nothing now, and python runs __del__ once

@@ -149,13 +149,12 @@ Symbol* SymbolTable::insert(const yy::location& loc, const std::string& name) {
  */
 [[nodiscard]] bool SymbolTable::classEndsWithADestructor(const std::string& name) const {
    const SymbolTable* const body = findClass(name);
-   return body != nullptr
-       && (body->lookupInThisScope("__del__") != nullptr || body->lookupInThisScope("__exit__") != nullptr);
+   return body != nullptr && (body->lookupMember("__del__") != nullptr || body->lookupMember("__exit__") != nullptr);
 }
 
 [[nodiscard]] bool SymbolTable::classDeclares(const std::string& name, const std::string& method) const {
    const SymbolTable* const body = findClass(name);
-   return body != nullptr && body->lookupInThisScope(method) != nullptr;
+   return body != nullptr && body->lookupMember(method) != nullptr;
 }
 
 [[nodiscard]] std::string SymbolTable::classThatEndsIn(const Type& type) const {
@@ -216,6 +215,19 @@ Symbol* SymbolTable::lookupInThisScope(const std::string& name) const {
    return iter == symbols_.end() ? nullptr : iter->second.get();
 }
 
+Symbol* SymbolTable::lookupMember(const std::string& name) const {
+   Symbol* const own = lookupInThisScope(name);
+   return own != nullptr || base_class_ == nullptr ? own : base_class_->lookupMember(name);
+}
+
+const SymbolTable* SymbolTable::getBaseClass() const {
+   return base_class_;
+}
+
+void SymbolTable::setBaseClass(const SymbolTable* base) {
+   base_class_ = base;
+}
+
 [[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {
    auto iter = symbols_.find(name);
    if (iter != symbols_.end()) {
@@ -270,8 +282,9 @@ std::string SymbolTable::generatedNameFor(std::string_view name) {
 }
 
 bool SymbolTable::declaresGeneratedName(std::string_view generated) const {
-   return std::ranges::any_of(symbols_,
-                              [generated](const auto& entry) { return generatedNameFor(entry.first) == generated; });
+   return std::ranges::any_of(symbols_, [generated](const auto& entry) {
+      return generatedNameFor(entry.first) == generated;
+   }) || (base_class_ != nullptr && base_class_->declaresGeneratedName(generated));
 }
 
 std::string SymbolTable::generatedNameFor(std::string_view name, const SymbolTable* const scope) {

@@ -217,7 +217,7 @@
 %type <std::unique_ptr<IfStatement>> elif_clause
 %type <std::string> optional_leading_comments
 %type <std::unique_ptr<StatementList>> statements optional_program_statements
-%type <std::string> optional_docstring end_of_line optional_decorator
+%type <std::string> optional_docstring end_of_line optional_decorator optional_base_class
 %type <std::unique_ptr<TupleExpr>> tuple_literal
 
 
@@ -818,10 +818,21 @@ class_def:
     //nothing writes it out - a ClassDef becomes a header of its own and there is no
     //obvious place for it - and accepting a comment only to drop it is worse than
     //refusing it. Same for an import below. See tests/backlog/README.md
-    CLASS NAME COLON NEWLINE INDENT DOCSTRING NEWLINE class_body DEDENT {
-       ClassBody body(std::move($8));
-       $$ = std::make_unique<ClassDef>(this, @$, std::move($2), $5, std::move($6), std::move(body.functions), std::move(body.attributes));
+    CLASS NAME optional_base_class COLON NEWLINE INDENT DOCSTRING NEWLINE class_body DEDENT {
+       ClassBody body(std::move($9));
+       $$ = std::make_unique<ClassDef>(this, @$, std::move($2), std::move($3), @3, $6, std::move($7), std::move(body.functions), std::move(body.attributes));
    }
+;
+
+optional_base_class:
+    %empty {
+       driver.lexer_state.baseOfClassBeingOpened.clear();
+       $$ = std::string();
+    }
+   | LPAR NAME RPAR {
+       driver.lexer_state.baseOfClassBeingOpened = $2;
+       $$ = driver.lexer_state.baseOfClassBeingOpened;
+    }
 ;
 
 type_hint_list:

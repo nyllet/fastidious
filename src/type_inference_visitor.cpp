@@ -1497,7 +1497,21 @@ void TypeInferenceVisitor::refuseUnknownMember(const MemberAccessExpr& access) {
       return;
    }
    const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
-   if (body == nullptr || body->lookupInThisScope(field->getName()) != nullptr) {
+   if (body == nullptr) {
+      return;
+   }
+   //python spells a private name after the class the line is written in, so what a base
+   //keeps private is not reached from a class derived from it
+   const SymbolTable* const writtenIn = current_symbol_table->getClosestClass();
+   if (SymbolTable::isPrivateName(field->getName()) && body->lookupInThisScope(field->getName()) == nullptr
+       && body->lookupMember(field->getName()) != nullptr
+       && (writtenIn == nullptr || writtenIn->lookupInThisScope(field->getName()) == nullptr)) {
+      report_error(access.getLocation(), "a '" + receiver.getClassName() + "' has no '" + field->getName()
+                                            + "': a private name is its own class's, and a class derived from it "
+                                              "does not reach it");
+      return;
+   }
+   if (body->lookupMember(field->getName()) != nullptr) {
       return;
    }
    report_error(access.getLocation(), "a '" + receiver.getClassName() + "' has no '" + field->getName()
@@ -1521,7 +1535,7 @@ void TypeInferenceVisitor::refuseCallOfANonMethod(const MemberAccessExpr& access
       return;
    }
    const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
-   const Symbol* const member = body == nullptr ? nullptr : body->lookupInThisScope(field->getName());
+   const Symbol* const member = body == nullptr ? nullptr : body->lookupMember(field->getName());
    if (member == nullptr || member->isFunction()) {
       return;
    }
@@ -1545,7 +1559,7 @@ void TypeInferenceVisitor::refuseMethodAsAValue(const MemberAccessExpr& access) 
       return;
    }
    const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
-   const Symbol* const member = body == nullptr ? nullptr : body->lookupInThisScope(field->getName());
+   const Symbol* const member = body == nullptr ? nullptr : body->lookupMember(field->getName());
    if (member == nullptr || !member->isFunction()) {
       return;
    }
@@ -1641,7 +1655,7 @@ const Symbol* TypeInferenceVisitor::calledFunction(const CallExpr& call) const {
          return nullptr;
       }
       const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
-      called = body == nullptr ? nullptr : body->lookupInThisScope(method->getName());
+      called = body == nullptr ? nullptr : body->lookupMember(method->getName());
    } else {
       const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
       called = name == nullptr ? nullptr : current_symbol_table->lookup(name->getName());
@@ -1918,7 +1932,7 @@ void TypeInferenceVisitor::refuseChangingAClassAttribute(const MemberAccessExpr&
    if (declaring == nullptr) {
       return;
    }
-   const Symbol* const attribute = declaring->lookupInThisScope(field->getName());
+   const Symbol* const attribute = declaring->lookupMember(field->getName());
    if (attribute == nullptr || !attribute->isClassAttribute()) {
       return;
    }
@@ -2106,7 +2120,7 @@ void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
          return;
       }
       const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
-      const Symbol* const declared = body == nullptr ? nullptr : body->lookupInThisScope(method->getName());
+      const Symbol* const declared = body == nullptr ? nullptr : body->lookupMember(method->getName());
       if (declared != nullptr && declared->isFunction()) {
          refuseWrongArguments(call, *declared, 1, method->getName());
       }
@@ -2120,7 +2134,7 @@ void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
    //with none of its own takes nothing at all
    const SymbolTable* const built = current_symbol_table->findClass(name->getName());
    if (built != nullptr) {
-      const Symbol* const constructor = built->lookupInThisScope("__init__");
+      const Symbol* const constructor = built->lookupMember("__init__");
       if (constructor != nullptr && constructor->isFunction()) {
          refuseWrongArguments(call, *constructor, 1, name->getName());
       } else if (call.getArguments() != nullptr && !call.getArguments()->getArguments().empty()) {
@@ -2427,7 +2441,7 @@ namespace {
                continue;
             }
             for (const std::string& reached : method->getCalledSiblings()) {
-               const Symbol* const sibling = body->lookupInThisScope(reached);
+               const Symbol* const sibling = body->lookupMember(reached);
                if (sibling != nullptr && sibling->changesItsInstance()) {
                   method->markChangesItsInstance();
                   moved = true;
@@ -2820,7 +2834,7 @@ void TypeInferenceVisitor::noteSiblingReached(const MemberAccessExpr& access) {
       return;
    }
    const SymbolTable* const body = current_symbol_table == nullptr ? nullptr : current_symbol_table->getClosestClass();
-   const Symbol* const reached = body == nullptr ? nullptr : body->lookupInThisScope(field->getName());
+   const Symbol* const reached = body == nullptr ? nullptr : body->lookupMember(field->getName());
    if (reached != nullptr && reached->isFunction()) {
       methodBeingWalked->noteCallsSibling(field->getName());
    }

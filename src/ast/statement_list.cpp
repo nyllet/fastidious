@@ -36,7 +36,9 @@
 #include "semantic_validator.hpp"
 #include "type_comment.hpp"
 #include "type_inference_visitor.hpp"
+#include <cstddef>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <utility>
 #include <vector>
@@ -100,11 +102,11 @@ namespace {
    }
 }
 
-std::unique_ptr<ir::StatementList> StatementList::cloneAsIr() const {
+std::unique_ptr<ir::StatementList> StatementList::cloneAsIr(std::size_t from) const {
    std::unique_ptr<ir::StatementList> res = std::make_unique<ir::StatementList>();
    //the ir nodes point into the same symbol table tree that was built while parsing
    res->setSymbolTable(mySymbolTable);
-   for (const auto& i : myStatements) {
+   for (const auto& i : myStatements | std::views::drop(from)) {
       if (lowersToNothing(*i, mySymbolTable)) {
          continue;
       }

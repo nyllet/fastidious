@@ -554,6 +554,9 @@ if (!driver.lexer_state.indent_stack.size())
         if (driver.lexer_state.isOpeningClassSymbolTable) {
            new_st->setClass(true);
            driver.lexer_state.isOpeningClassSymbolTable = false;
+           if (!driver.lexer_state.baseOfClassBeingOpened.empty()) {
+              new_st->setBaseClass(st->findClass(driver.lexer_state.baseOfClassBeingOpened));
+           }
         }
         SymbolTable* new_st_raw = new_st.get();
         st->addChild(std::move(new_st));

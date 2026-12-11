@@ -17,6 +17,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include "ast/assign_statement_node.hpp"
 #include "ast/class_def.hpp"
 #include "ast/expression_node.hpp"
@@ -30,6 +31,7 @@
 #include "parser.patched.hpp"
 #include "semantic_validator.hpp"
 #include "symbol.hpp"
+#include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
 #include <memory>
 #include <set>
@@ -49,14 +51,15 @@ std::string ClassBody::takePendingComments() {
    return retval;
 }
 
-ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const std::string& name, SymbolTable* st,
-                   const std::string& doc, std::unique_ptr<FunctionDefList> fdl,
-                   std::unique_ptr<ClassAttributeList> cal)
-   : StatementNode(loc), myDocString(doc), myName(name), myFunctions(std::move(fdl)), myClassAttributes(std::move(cal)),
-     mySymbolTable(st) {
+ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const std::string& name, std::string baseName,
+                   const yy::location& baseLocation, SymbolTable* st, const std::string& doc,
+                   std::unique_ptr<FunctionDefList> fdl, std::unique_ptr<ClassAttributeList> cal)
+   : StatementNode(loc), myDocString(doc), myName(name), myBaseName(std::move(baseName)), myFunctions(std::move(fdl)),
+     myClassAttributes(std::move(cal)), mySymbolTable(st) {
    if (const std::string problem = SymbolTable::classNameProblem(name); !problem.empty()) {
       myparser->error(loc, problem);
    }
+   refuseWhatCannotBeDerivedFrom(myparser, baseLocation);
    if (myClassAttributes) {
       for (const auto& i : *myClassAttributes) {
          const auto* const attribute = dynamic_cast<const NameExpr*>(i.assignment->getLeftExpression());
@@ -96,13 +99,41 @@ ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const st
    }
 }
 
+void ClassDef::refuseWhatCannotBeDerivedFrom(yy::parser* const myparser, const yy::location& baseLocation) const {
+   if (!myBaseName.empty() && mySymbolTable->getBaseClass() == nullptr) {
+      myparser->error(baseLocation, "'" + myBaseName + "' is not a class declared above this one, so '" + myName
+                                       + "' has nothing to derive from");
+   }
+   const auto ends = [](const SymbolTable& body) {
+      return std::ranges::any_of(std::array {"__del__", "__enter__", "__exit__"},
+                                 [&body](const char* dunder) { return body.lookupMember(dunder) != nullptr; });
+   };
+   if (mySymbolTable->getBaseClass() != nullptr && ends(*mySymbolTable)) {
+      myparser->error(baseLocation, "'" + myName + "' derives from '" + myBaseName
+                                       + "', and __del__, __enter__ and __exit__ are not understood in a class "
+                                         "that derives or is derived from yet");
+   }
+}
+
 namespace ir {
-   ClassDef::ClassDef(std::string docString, std::string name, std::unique_ptr<FunctionDefList> functions,
-                      std::vector<MemberVariable> memberVariables, std::vector<ClassAttribute> classAttributes,
-                      std::string inertFlag)
-      : myDocString(std::move(docString)), myName(std::move(name)), myFunctions(std::move(functions)),
-        myMemberVariables(std::move(memberVariables)), myClassAttributes(std::move(classAttributes)),
-        myInertFlag(std::move(inertFlag)) {
+   ClassDef::ClassDef(std::string docString, std::string name, std::string baseName,
+                      std::unique_ptr<FunctionDefList> functions, std::vector<MemberVariable> memberVariables,
+                      std::vector<ClassAttribute> classAttributes, std::string inertFlag)
+      : myDocString(std::move(docString)), myName(std::move(name)), myBaseName(std::move(baseName)),
+        myFunctions(std::move(functions)), myMemberVariables(std::move(memberVariables)),
+        myClassAttributes(std::move(classAttributes)), myInertFlag(std::move(inertFlag)) {
+   }
+
+   const std::string& ClassDef::getBaseName() const {
+      return myBaseName;
+   }
+
+   bool ClassDef::inheritsConstructors() const {
+      return myInheritsConstructors;
+   }
+
+   void ClassDef::setInheritsConstructors(bool inherits) {
+      myInheritsConstructors = inherits;
    }
 
    const std::string& ClassDef::getInertFlag() const {
@@ -123,6 +154,9 @@ namespace ir {
 
    std::set<std::string> ClassDef::getSourceIncludes() const {
       std::set<std::string> retval;
+      if (!myBaseName.empty()) {
+         retval.insert('"' + myBaseName + ".hpp\"");
+      }
       //only what the signatures need: the bodies are written to the class's own source,
       //which asks for what they name
       for (const auto& i : *myFunctions) {
@@ -164,7 +198,8 @@ namespace {
  * An instance attribute is whatever a method assigns to self. Only the
  * statements directly in a method body are considered for now.
  */
-   void collectMemberVariables(const StatementList* statements, std::vector<ir::MemberVariable>& members) {
+   void collectMemberVariables(const StatementList* statements, const SymbolTable* inherited,
+                               std::vector<ir::MemberVariable>& members) {
       if (statements == nullptr) {
          return;
       }
@@ -183,6 +218,9 @@ namespace {
             continue;
          }
          const std::string& pythonName = field->getName();
+         if (inherited != nullptr && inherited->lookupMember(pythonName) != nullptr) {
+            continue; //the base's member, which the derived class reaches as it is
+         }
          const std::string name = SymbolTable::generatedNameFor(pythonName);
          if (std::ranges::any_of(members, [&name](const ir::MemberVariable& m) { return m.name == name; })) {
             continue; //assigned more than once, it is still one attribute
@@ -229,7 +267,7 @@ namespace {
 
    /** Every method lowered, with __enter__'s body folded into the constructor. */
    std::unique_ptr<ir::FunctionDefList> loweredMethods(const FunctionDefList* functions,
-                                                       const FunctionDefNode* enterMethod,
+                                                       const FunctionDefNode* enterMethod, const SymbolTable* base,
                                                        std::vector<ir::MemberVariable>& members) {
       std::unique_ptr<ir::FunctionDefList> lowered = std::make_unique<ir::FunctionDefList>();
       if (functions == nullptr) {
@@ -239,10 +277,10 @@ namespace {
          if (i.get() == enterMethod) {
             continue;   //folded into the constructor below
          }
-         collectMemberVariables(i->getStatements(), members);
+         collectMemberVariables(i->getStatements(), base, members);
          std::unique_ptr<ir::FunctionDefNode> method = i->cloneAsIrFunctionDef();
          if (enterMethod != nullptr && method->isConstructor()) {
-            collectMemberVariables(enterMethod->getStatements(), members);
+            collectMemberVariables(enterMethod->getStatements(), base, members);
             for (const auto& statement : enterMethod->getStatements()->getStatements()) {
                if (isReturnOfSelf(statement.get())) {
                   continue;   //a constructor has nothing to return; the object IS self
@@ -312,11 +350,17 @@ namespace {
 std::unique_ptr<ir::StatementNode> ClassDef::cloneAsIr() const {
    std::vector<ir::MemberVariable> members;
    const FunctionDefNode* const enterMethod = enterMethodOf(myFunctions.get());
-   std::unique_ptr<ir::FunctionDefList> functions = loweredMethods(myFunctions.get(), enterMethod, members);
+   std::unique_ptr<ir::FunctionDefList> functions
+      = loweredMethods(myFunctions.get(), enterMethod, mySymbolTable->getBaseClass(), members);
    std::vector<ir::ClassAttribute> attributes = loweredAttributes(myClassAttributes.get());
    std::string inertFlag = inertFlagFor(*functions, mySymbolTable);
-   return std::make_unique<ir::ClassDef>(myDocString, myName, std::move(functions), std::move(members),
-                                         std::move(attributes), std::move(inertFlag));
+   std::unique_ptr<ir::ClassDef> lowered
+      = std::make_unique<ir::ClassDef>(myDocString, myName, myBaseName, std::move(functions), std::move(members),
+                                       std::move(attributes), std::move(inertFlag));
+   const SymbolTable* const base = mySymbolTable->getBaseClass();
+   lowered->setInheritsConstructors(base != nullptr && base->lookupMember("__init__") != nullptr
+                                    && mySymbolTable->lookupInThisScope("__init__") == nullptr);
+   return lowered;
 }
 
 std::unique_ptr<ir::ClassSource> ClassDef::cloneAsIrSource(std::unique_ptr<ir::FunctionDefList> declarations) const {
@@ -324,7 +368,8 @@ std::unique_ptr<ir::ClassSource> ClassDef::cloneAsIrSource(std::unique_ptr<ir::F
    //each own what they write, and a node cannot be in two files at once
    std::vector<ir::MemberVariable> members;
    const FunctionDefNode* const enterMethod = enterMethodOf(myFunctions.get());
-   std::unique_ptr<ir::FunctionDefList> functions = loweredMethods(myFunctions.get(), enterMethod, members);
+   std::unique_ptr<ir::FunctionDefList> functions
+      = loweredMethods(myFunctions.get(), enterMethod, mySymbolTable->getBaseClass(), members);
    inertFlagFor(*functions, mySymbolTable);
    return std::make_unique<ir::ClassSource>(myName, std::move(functions), std::move(declarations));
 }
@@ -337,6 +382,10 @@ namespace ir {
 
 const std::string& ClassDef::getDocString() const {
    return myDocString;
+}
+
+const std::string& ClassDef::getBaseName() const {
+   return myBaseName;
 }
 
 const ClassAttributeList* ClassDef::getClassAttributes() const {

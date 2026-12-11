@@ -1,0 +1,1 @@
+tests/negative/keywords/class/base_built_with_the_wrong_arguments.py:28.9-24 [ERROR] '__init__' takes 1 argument, and 2 were given

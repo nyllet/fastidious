@@ -1,0 +1,107 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(comment_above_the_base_initialiser LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(comment_above_the_base_initialiser ${SOURCES})
+
+==== include/Animal.hpp
+#pragma once
+
+#include <string>
+
+/** @brief Something with a name ... */
+class Animal {
+public:
+/** @brief Remember the name ... */
+explicit Animal(const std::string& name_);
+
+/** @brief Say who this is ... */
+std::string introduction() const;
+
+/** @brief Greet someone by name ... */
+std::string greeting(const std::string& other) const;
+
+std::string name;
+};
+
+==== include/Dog.hpp
+#pragma once
+
+#include "Animal.hpp"
+#include <string>
+
+/** @brief An animal of some breed ... */
+class Dog : public Animal {
+public:
+/** @brief Let the base keep the name, and remember the breed ... */
+explicit Dog(const std::string& name_, const std::string& breed_);
+
+/** @brief Say who this is ... */
+std::string description() const;
+
+std::string breed;
+};
+
+==== src/classes/Animal.cpp
+#include "Animal.hpp"
+#include <string>
+
+Animal::Animal(const std::string& name_) {
+this->name = name_;
+
+}
+
+std::string Animal::introduction() const {
+return "This is " + this->name + ".";
+
+}
+
+std::string Animal::greeting(const std::string& other) const {
+return this->name + " greets " + other + ".";
+
+}
+
+==== src/classes/Dog.cpp
+#include "Animal.hpp"
+#include "Dog.hpp"
+#include <string>
+
+Dog::Dog(const std::string& name_, const std::string& breed_)
+// the base is built first
+// with only the name
+: Animal(name_) {
+this->breed = breed_;
+
+}
+
+std::string Dog::description() const {
+return this->name + " is a " + this->breed + ".";
+
+}
+
+==== src/comment_above_the_base_initialiser.cpp
+#include "Dog.hpp"
+#include <iostream>
+/** @brief A comment above 'super().__init__' moves with it into the initializer list ... */
+/** @brief Build a dog ... */
+int main() {
+Dog my_dog("Buddy", "Beagle");
+std::cout << my_dog.introduction() << '\n';
+std::cout << my_dog.description() << '\n';
+std::cout << my_dog.greeting("Rex") << '\n';
+
+}

@@ -65,6 +65,10 @@ public:
    Symbol* insert(const yy::location& loc, const std::string& name);
    [[nodiscard]] Symbol* lookup(const std::string& name) const;
    [[nodiscard]] Symbol* lookupInThisScope(const std::string& name) const;
+   /** A member of this class or of a class it derives from, the nearest one first. */
+   [[nodiscard]] Symbol* lookupMember(const std::string& name) const;
+   [[nodiscard]] const SymbolTable* getBaseClass() const;
+   void setBaseClass(const SymbolTable* base);
 
    /**
     * @brief A name no scope in this module declares, starting from the one wanted.
@@ -77,7 +81,7 @@ public:
     */
    [[nodiscard]] std::string nameNoScopeDeclares(std::string wanted) const;
    /**
-    * @brief Whether a member of this scope is written under this name in the c++.
+    * @brief Whether a member of this scope, or of a class it derives from, is written under this name in the c++.
     *
     * The question is about the GENERATED name rather than the python one: a private
     * '__pin' is written 'pin', which is what a parameter called 'pin' would shadow.
@@ -117,6 +121,7 @@ private:
 
    bool isClass;
    SymbolTable* parent_ {};
+   const SymbolTable* base_class_ {};
    std::vector<std::unique_ptr<SymbolTable>> children_;
    std::string table_name_;
    std::string module_name_;

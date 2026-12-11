@@ -91,7 +91,7 @@ namespace {
          return {};
       }
       const SymbolTable* const declaring = instance->getSymbolTable()->findClass(held.getClassName());
-      const Symbol* const declared = declaring == nullptr ? nullptr : declaring->lookupInThisScope(member->getName());
+      const Symbol* const declared = declaring == nullptr ? nullptr : declaring->lookupMember(member->getName());
       if (declared == nullptr || !declared->isClassAttribute()) {
          return {};
       }
@@ -265,7 +265,7 @@ Type MemberAccessExpr::getType() const {
    if (classScope == nullptr) {
       return BuiltinType::Unknown;
    }
-   const Symbol* const attribute = classScope->lookupInThisScope(field->getName());
+   const Symbol* const attribute = classScope->lookupMember(field->getName());
    return attribute == nullptr ? Type() : attribute->getType();
 }
 

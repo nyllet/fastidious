@@ -375,8 +375,8 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
             //sentence about the class rather than about a symbol table
             const bool writesIntoTheAttribute
                = dynamic_cast<const NameExpr*>(mae->getRightExpression())->getSubscript() != nullptr;
-            const Symbol* sym = class_table->lookup(rightName);
-            if (sym == nullptr && !writesIntoTheAttribute) {
+            if (class_table->lookupMember(rightName) == nullptr && class_table->lookup(rightName) == nullptr
+                && !writesIntoTheAttribute) {
                report_error(asn->getLocation(), std::string("failed to find ") + rightName + " in the symbol table "
                                                    + class_table->getName());
             }
@@ -520,7 +520,7 @@ void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
       //name is how it is reached - in python as much as in the c++ this generates
       const auto* const field = dynamic_cast<const NameExpr*>(throughSomething->getRightExpression());
       const Symbol* const member
-         = declaring == nullptr || field == nullptr ? nullptr : declaring->lookupInThisScope(field->getName());
+         = declaring == nullptr || field == nullptr ? nullptr : declaring->lookupMember(field->getName());
       if (declaring != nullptr && (member == nullptr || !member->isStaticMethod())) {
          report_error(call.getLocation(),
                       "'" + receiver->getName()
@@ -1005,9 +1005,12 @@ void SemanticValidator::refuseAttributesNotSetInTheConstructor(const ClassDef& d
    for (const auto& method : *methods) {
       collectAttributeAssignments(method->getStatements(), assigned);
    }
+   //what a base sets, its own constructor has already given every object
+   const SymbolTable* const base = definition.getSymbolTable()->getBaseClass();
    std::set<std::string> reported;
    for (const auto& [attribute, where] : assigned) {
-      if (declared.contains(attribute) || !reported.insert(attribute).second) {
+      if (declared.contains(attribute) || (base != nullptr && base->lookupMember(attribute) != nullptr)
+          || !reported.insert(attribute).second) {
          continue;
       }
       report_error(where, "'" + attribute
@@ -1562,8 +1565,39 @@ void SemanticValidator::visit(const FstringMiddleNode* fmn) {
  * not name something that does not exist at all, and neither a set nor a dict can hold
  * a class.
  */
+/**
+ * @brief Whether this is python's 'super', which has been answered for here.
+ *
+ * It means something only in a constructor's opening 'super().__init__(...)', and is
+ * refused anywhere else.
+ */
+bool SemanticValidator::answeredAsSuper(const NameExpr& name) {
+   if (name.getName() != "super" || current_symbol_table->lookup(name.getName()) != nullptr) {
+      return false;
+   }
+   if (&name == superOfTheBaseInitialiser) {
+      return true;
+   }
+   report_error(name.getLocation(),
+                "'super()' is understood as the first statement of a derived class's "
+                "__init__, as in 'super().__init__(...)', and not yet anywhere else");
+   superWasRefused = true;
+   return true;
+}
+
+void SemanticValidator::noteClassNamed(const std::string& name) {
+   if (current_symbol_table->getClosestClass() != nullptr || current_symbol_table->findClass(name) == nullptr) {
+      return;
+   }
+   Symbol* const declared = current_symbol_table->lookup(name);
+   if (declared != nullptr) {
+      declared->markNamedOutsideAClass();
+   }
+}
+
 void SemanticValidator::validateType(const Type& type, const yy::location& loc, BuiltinType storedBy) {
    if (type.is(BuiltinType::Instance)) {
+      noteClassNamed(type.getClassName());
       if (current_symbol_table->findClass(type.getClassName()) == nullptr) {
          report_error(loc, std::string("unknown type hint: '") + type.getClassName() + "' is not a class");
       } else if (const std::string why = cannotStoreAClass(storedBy, type.getClassName()); !why.empty()) {
@@ -1863,6 +1897,43 @@ void SemanticValidator::refuseCLibraryName(const FunctionDefNode& function) {
                                              "of this one: choose another name");
 }
 
+/** Lets the 'super' of a constructor's opening 'super().__init__(...)' through. */
+void SemanticValidator::permitBaseInitialiser(const FunctionDefNode& fdn) {
+   superOfTheBaseInitialiser = nullptr;
+   superWasRefused = false;
+   const CallExpr* const initialiser = fdn.getBaseInitialiser();
+   if (initialiser == nullptr) {
+      return;
+   }
+   //the base it builds is part of the instance
+   selfWasUsed = true;
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(initialiser->getExpression());
+   const auto* const super = dynamic_cast<const CallExpr*>(method->getLeftExpression());
+   superOfTheBaseInitialiser = dynamic_cast<const NameExpr*>(super->getExpression());
+}
+
+/**
+ * @brief Refuses a derived class's constructor that does not build its base first.
+ *
+ * c++ builds a base in the constructor's initializer list, before the body runs, so
+ * 'super().__init__(...)' anywhere but first has nowhere to go. Leaving it out is
+ * pylint's W0231 super-init-not-called, and in c++ a base whose constructor takes
+ * arguments cannot be built without them.
+ */
+void SemanticValidator::refuseMissingBaseInitialiser(const FunctionDefNode& fdn) {
+   const SymbolTable* const declaring
+      = fdn.getCurrentSymbolTable() == nullptr ? nullptr : fdn.getCurrentSymbolTable()->getParent();
+   const SymbolTable* const base = declaring == nullptr ? nullptr : declaring->getBaseClass();
+   const bool missing = fdn.isMemberFunction() && fdn.getName() == "__init__" && base != nullptr
+                     && fdn.getBaseInitialiser() == nullptr && !superWasRefused;
+   superOfTheBaseInitialiser = nullptr;
+   if (missing && base->lookupMember("__init__") != nullptr) {
+      report_error(fdn.getLocation(), "__init__ method from base class '" + base->getName()
+                                         + "' is not called first. c++ builds a base before anything else in the "
+                                           "constructor, so 'super().__init__(...)' is its first statement");
+   }
+}
+
 void SemanticValidator::visit(const FunctionDefNode* fdn) {
    refusePassInADocumentedBody(*fdn);
    refuseCLibraryName(*fdn);
@@ -1916,7 +1987,9 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    selfWasUsed = false;
    const std::set<std::string> enclosingNamesUsed = namesUsed;
    namesUsed.clear();
+   permitBaseInitialiser(*fdn);
    fdn->getStatements()->accept(this);
+   refuseMissingBaseInitialiser(*fdn);
    refuseParametersNothingUses(*fdn, isExit);
    refuseEndlessRecursion(*fdn);
    markNamesAssignedMoreThanOnce(*fdn->getStatements());
@@ -2269,7 +2342,7 @@ namespace {
     */
    std::string undeclaredNameComplaint(const std::string& name, SymbolTable* const scope) {
       const SymbolTable* const body = scope == nullptr ? nullptr : scope->getClosestClass();
-      if (body != nullptr && body->lookupInThisScope(name) != nullptr) {
+      if (body != nullptr && body->lookupMember(name) != nullptr) {
          return "'" + name + "' is an attribute of '" + body->getName()
               + "' rather than a name in scope here: write 'self." + name + "'";
       }
@@ -2374,6 +2447,7 @@ void SemanticValidator::visit(const NameExpr* ne) {
                                             + "' is a function, which fastidious cannot use as a value. Call it: '"
                                             + ne->getName() + "(...)'");
       }
+      noteClassNamed(ne->getName());
       //a class's name is a type in the generated c++, and a type may stand in front of
       //a call's brackets or before the dot of a class attribute and nowhere else
       if (ne != calleeBeingWalked && ne != receiverBeingWalked
@@ -2388,7 +2462,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //as it stands, where the name means nothing. A program declaring one of its own is a
    //different thing and keeps it, which is what the lookup asks
    const bool supported = isSupportedBuiltin(ne->getName()) && (ne->getName() != "range" || walkingWhatAForWalks);
-   if (python::builtins::is_builtin_function(ne->getName()) && !supported
+   const bool answered = answeredAsSuper(*ne);
+   if (python::builtins::is_builtin_function(ne->getName()) && !supported && !answered
        && current_symbol_table->lookup(ne->getName()) == nullptr && !unnecessaryStrNames.contains(ne)) {
       report_error(ne->getLocation(),
                    "'" + ne->getName() + "' is a python builtin that fastidious has no c++ meaning for yet");

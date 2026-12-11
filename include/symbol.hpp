@@ -167,6 +167,10 @@ public:
    //two are told apart only here: both live in the class's table
    bool isClassAttribute() const;
    void markAsClassAttribute();
+   //a class the module's own code names, building one or declaring something one. A
+   //base that only its derived classes name is reached through their headers
+   bool isNamedOutsideAClass() const;
+   void markNamedOutsideAClass();
    bool isFunction() const;
 
    void markAsFunction();
@@ -228,6 +232,7 @@ private:
    bool myIsFunction {false};
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
+   bool myIsNamedOutsideAClass {false};
    bool myChangesItsInstance {false};
    std::set<std::string> myCalledSiblings;
    bool myIsAssignedOnce {true};

@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <iostream>
 #include "ast/assign_statement_node.hpp"
@@ -27,6 +28,8 @@
 #include "ast/statement_node.hpp"
 #include "builtins.hpp"
 #include "lowering_pass.hpp"
+#include "symbol.hpp"
+#include "symbol_table.hpp"
 #include <memory>
 #include <set>
 #include <string>
@@ -70,6 +73,21 @@ namespace {
          }
       }
       return found;
+   }
+}
+
+namespace {
+   /** A base nothing but its derived classes names, whose headers include it already. */
+   bool reachedOnlyThroughDerivedClasses(const ClassDef& definition,
+                                         const std::vector<std::unique_ptr<StatementNode>>& written) {
+      const SymbolTable* const body = definition.getSymbolTable();
+      const bool derivedFrom = std::ranges::any_of(written, [body](const auto& statement) {
+         const auto* const other = dynamic_cast<const ClassDef*>(statement.get());
+         return other != nullptr && other->getSymbolTable()->getBaseClass() == body;
+      });
+      const Symbol* const declared
+         = body->getParent() == nullptr ? nullptr : body->getParent()->lookupInThisScope(definition.getName());
+      return derivedFrom && declared != nullptr && !declared->isNamedOutsideAClass();
    }
 }
 
@@ -128,7 +146,9 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
       //declares, the header being included above all of it
       const std::string headerName(cd->getName() + ".hpp");
       retval.push_back(std::make_unique<ir::OutputFile>("include/" + headerName, statement->cloneAsIr()));
-      extraIncludes.insert('"' + headerName + '"');
+      if (!reachedOnlyThroughDerivedClasses(*cd, written)) {
+         extraIncludes.insert('"' + headerName + '"');
+      }
       std::unique_ptr<ir::ClassSource> source = cd->cloneAsIrSource(moduleFunctionDeclarations(fmn));
       //a class whose methods are all inlined away - an __enter__ folded into a
       //constructor that has nothing else - would leave an empty translation unit

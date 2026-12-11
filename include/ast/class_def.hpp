@@ -69,10 +69,15 @@ namespace ir {
    class ClassDef : public StatementNode {
    public:
       ClassDef() = delete;
-      ClassDef(std::string docString, std::string name, std::unique_ptr<FunctionDefList> functions,
-               std::vector<MemberVariable> memberVariables, std::vector<ClassAttribute> classAttributes,
-               std::string inertFlag);
+      ClassDef(std::string docString, std::string name, std::string baseName,
+               std::unique_ptr<FunctionDefList> functions, std::vector<MemberVariable> memberVariables,
+               std::vector<ClassAttribute> classAttributes, std::string inertFlag);
       void accept(CodeGeneratingVisitor*) const override;
+      /** The class this one derives from, or empty. */
+      const std::string& getBaseName() const;
+      /** Whether the class is built by its base's constructor, having none of its own. */
+      bool inheritsConstructors() const;
+      void setInheritsConstructors(bool);
       const std::vector<ClassAttribute>& getClassAttributes() const;
       const std::string& getDocString() const;
       /** The moved-from flag this class declares, or empty where it does not end. */
@@ -86,6 +91,8 @@ namespace ir {
    private:
       std::string myDocString;
       std::string myName;
+      std::string myBaseName;
+      bool myInheritsConstructors {false};
       std::unique_ptr<FunctionDefList> myFunctions;
       std::vector<MemberVariable> myMemberVariables;
       std::vector<ClassAttribute> myClassAttributes;
@@ -124,13 +131,16 @@ namespace ir {
 class ClassDef : public StatementNode {
 public:
    ClassDef() = delete;
-   ClassDef(yy::parser* const, const yy::location&, const std::string&, SymbolTable*, const std::string&,
-            std::unique_ptr<FunctionDefList>, std::unique_ptr<ClassAttributeList>);
+   ClassDef(yy::parser* const, const yy::location&, const std::string&, std::string baseName,
+            const yy::location& baseLocation, SymbolTable*, const std::string&, std::unique_ptr<FunctionDefList>,
+            std::unique_ptr<ClassAttributeList>);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::StatementNode> cloneAsIr() const override;
    /** The same methods, lowered for the source file that holds their bodies. */
    std::unique_ptr<ir::ClassSource> cloneAsIrSource(std::unique_ptr<ir::FunctionDefList> declarations) const;
+   /** The class this one derives from, or empty. */
+   const std::string& getBaseName() const;
    const ClassAttributeList* getClassAttributes() const;
    const std::string& getDocString() const;
    const FunctionDefList* getMemberFunctions() const;
@@ -138,8 +148,10 @@ public:
    SymbolTable* getSymbolTable() const;
 
 private:
+   void refuseWhatCannotBeDerivedFrom(yy::parser* const, const yy::location& baseLocation) const;
    std::string myDocString;
    std::string myName;
+   std::string myBaseName;
    std::unique_ptr<FunctionDefList> myFunctions;
    std::unique_ptr<ClassAttributeList> myClassAttributes;
    SymbolTable* mySymbolTable;

@@ -1,0 +1,1 @@
+tests/negative/keywords/class/base_initialiser_not_first.py:29.9-13 [ERROR] 'super()' is understood as the first statement of a derived class's __init__, as in 'super().__init__(...)', and not yet anywhere else

@@ -1,0 +1,1 @@
+tests/negative/keywords/class/destructor_in_a_class_hierarchy.py:23.10-17 [ERROR] 'Dog' derives from 'Animal', and __del__, __enter__ and __exit__ are not understood in a class that derives or is derived from yet

@@ -98,6 +98,14 @@ void Symbol::markAsClassAttribute() {
    myIsClassAttribute = true;
 }
 
+bool Symbol::isNamedOutsideAClass() const {
+   return myIsNamedOutsideAClass;
+}
+
+void Symbol::markNamedOutsideAClass() {
+   myIsNamedOutsideAClass = true;
+}
+
 void Symbol::markDeclaredAt(const yy::location& loc) {
    first_location = loc;
 }

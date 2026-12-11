@@ -841,6 +841,12 @@ namespace {
       //Dog("Rex", 3) is not a call to something called Dog, it is a Dog
          return Type::instanceOf(callee.getName());
       }
+      if (callee.getName() == "super" && rawName.empty()) {
+      //the instance seen as what its class derives from
+         const SymbolTable* const scope = callee.getSymbolTable()->getClosestClass();
+         const SymbolTable* const base = scope == nullptr ? nullptr : scope->getBaseClass();
+         return base == nullptr ? Type() : Type::instanceOf(base->getName());
+      }
       if (callee.getName() == "len" && rawName.empty()) {
       //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all
       //along; the python-facing side never did, so 'n = len(x)' was auto and a

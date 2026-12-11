@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <set>
 #include <vector>
@@ -55,7 +56,8 @@ public:
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    void append(std::unique_ptr<StatementNode>);
-   std::unique_ptr<ir::StatementList> cloneAsIr() const;
+   /** The statements lowered, leaving out the first few, which something else has written. */
+   std::unique_ptr<ir::StatementList> cloneAsIr(std::size_t from = 0) const;
    const std::vector<std::unique_ptr<StatementNode>>& getStatements() const;
    SymbolTable* getSymbolTable() const;
    void setSymbolTable(SymbolTable*);

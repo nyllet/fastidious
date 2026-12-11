@@ -1,0 +1,1 @@
+tests/negative/keywords/class/private_name_of_the_base.py:34.16-19 [ERROR] a 'Dog' has no '__age': a private name is its own class's, and a class derived from it does not reach it

@@ -40,6 +40,15 @@
 #include <string>
 #include <utility>
 
+namespace {
+   /** Declares an attribute set on 'self', unless it is a base's, which the derived class reaches as it is. */
+   bool declaredUnlessInherited(SymbolTable& classTable, const yy::location& loc, const std::string& name) {
+      const SymbolTable* const base = classTable.getBaseClass();
+      return (base != nullptr && base->lookupMember(name) != nullptr)
+          || classTable.lookup_or_insert(loc, name) != nullptr;
+   }
+}
+
 AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable* const st, const yy::location& loc,
                                          std::unique_ptr<ExpressionNode> lhs, std::unique_ptr<ExpressionNode> en,
                                          Type annotation)
@@ -84,7 +93,7 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
             if (dynamic_cast<const NameExpr*>(mae->getRightExpression())->getSubscript() != nullptr) {
                return;
             }
-            if (class_table->lookup_or_insert(loc, rightName) == nullptr) {
+            if (!declaredUnlessInherited(*class_table, loc, rightName)) {
                myparser->error(loc, std::string("failed to insert ") + rightName + " into symbol table");
             }
             return;
@@ -96,7 +105,7 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
 
 namespace {
 
-/**
+   /**
  * An assignment always has both sides. Saying so here keeps the constructor from
  * dereferencing whatever it was handed.
  */
@@ -343,7 +352,7 @@ Type AssignStatementNode::getDeclaredType() const {
    //a '# fastidious_type:' comment is the more specific of the two: python's int
    //does not say which c++ integer is meant, and that is the whole point of it
    if (hinted.getKind() != BuiltinType::Unknown) {
-      return hinted;   //moved out, which a const local could not be
+      return hinted;  //moved out, which a const local could not be
    }
    //'answer = ""' is a str in python, but auto deduces const char* from a literal and
    //the name can then never hold anything else. Every other literal auto deduces

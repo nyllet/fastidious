@@ -1,0 +1,1 @@
+tests/negative/keywords/class/base_initialiser_left_out.py:27.5-7 [ERROR] __init__ method from base class 'Animal' is not called first. c++ builds a base before anything else in the constructor, so 'super().__init__(...)' is its first statement

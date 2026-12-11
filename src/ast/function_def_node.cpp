@@ -18,8 +18,12 @@
 
 #include <iterator>
 #include <algorithm>
+#include "ast/call_expr.hpp"
+#include "ast/comment_node.hpp"
+#include "ast/expression_statement.hpp"
 #include "ast/function_def_node.hpp"
 #include "ast/member_access_expr.hpp"
+#include "ast/name_expr.hpp"
 #include "ast/parameter_list.hpp"
 #include "ast/parameter_node.hpp"
 #include "symbol_table.hpp"
@@ -33,6 +37,8 @@
 #include "type_inference_visitor.hpp"
 #include <cstddef>
 #include <memory>
+#include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <utility>
@@ -261,11 +267,68 @@ std::unique_ptr<ir::StatementNode> FunctionDefNode::cloneAsIr() const {
    return cloneAsIrFunctionDef();
 }
 
+namespace {
+
+   /** 'super().__init__(...)', in a statement of its own. */
+   const CallExpr* superInitCall(const StatementNode& statement) {
+      const auto* const standalone = dynamic_cast<const ExpressionStatement*>(&statement);
+      const auto* const call
+         = standalone == nullptr ? nullptr : dynamic_cast<const CallExpr*>(standalone->getExpression());
+      const auto* const method
+         = call == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(call->getExpression());
+      const auto* const super
+         = method == nullptr ? nullptr : dynamic_cast<const CallExpr*>(method->getLeftExpression());
+      const auto* const callee = super == nullptr ? nullptr : dynamic_cast<const NameExpr*>(super->getExpression());
+      const auto* const init
+         = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+      const bool noArguments
+         = super != nullptr && (super->getArguments() == nullptr || super->getArguments()->getArguments().empty());
+      return callee != nullptr && callee->getName() == "super" && noArguments && init != nullptr
+                && init->getName() == "__init__"
+              ? call
+              : nullptr;
+   }
+
+}
+
+std::optional<std::size_t> FunctionDefNode::baseInitialiserPosition() const {
+   const SymbolTable* const declaring = mySymbolTable == nullptr ? nullptr : mySymbolTable->getParent();
+   if (!isClassMember || name != "__init__" || declaring == nullptr || declaring->getBaseClass() == nullptr
+       || myStatements == nullptr) {
+      return std::nullopt;
+   }
+   const auto& statements = myStatements->getStatements();
+   const auto opening = std::ranges::find_if(
+      statements, [](const auto& statement) { return dynamic_cast<const CommentNode*>(statement.get()) == nullptr; });
+   if (opening == statements.end() || superInitCall(**opening) == nullptr) {
+      return std::nullopt;
+   }
+   return static_cast<std::size_t>(std::distance(statements.begin(), opening));
+}
+
+const CallExpr* FunctionDefNode::getBaseInitialiser() const {
+   const std::optional<std::size_t> position = baseInitialiserPosition();
+   return position ? superInitCall(*myStatements->getStatements()[*position]) : nullptr;
+}
+
 std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() const {
+   const std::optional<std::size_t> basePosition = baseInitialiserPosition();
    std::unique_ptr<ir::FunctionDefNode> retval = std::make_unique<ir::FunctionDefNode>(
       SymbolTable::generatedNameFor(name),
       parameterList == nullptr ? nullptr : parameterList->cloneAsIr(isClassMember, mySymbolTable), myReturnType,
-      docstring, myStatements->cloneAsIr());
+      docstring, myStatements->cloneAsIr(basePosition ? *basePosition + 1 : 0));
+   if (basePosition) {
+      std::string comment;
+      for (const auto& i : myStatements->getStatements() | std::views::take(*basePosition + 1)) {
+         if (!i->getComment().empty()) {
+            comment += (comment.empty() ? "" : "\n") + i->getComment();
+         }
+      }
+      const ArgumentListNode* const arguments = getBaseInitialiser()->getArguments();
+      retval->setBaseInitialiser(
+         mySymbolTable->getParent()->getBaseClass()->getName(),
+         arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr(), std::move(comment));
+   }
    retval->setComment(getComment()); //whatever was written above the def
    retval->setPrivate(SymbolTable::isPrivateName(name));
    retval->setStatic(myIsStatic);
@@ -286,6 +349,25 @@ SymbolTable* FunctionDefNode::getCurrentSymbolTable() const {
 }
 
 namespace ir {
+   const std::string& FunctionDefNode::getBaseName() const {
+      return myBaseName;
+   }
+
+   const ArgumentListNode* FunctionDefNode::getBaseArguments() const {
+      return myBaseArguments.get();
+   }
+
+   const std::string& FunctionDefNode::getBaseComment() const {
+      return myBaseComment;
+   }
+
+   void FunctionDefNode::setBaseInitialiser(std::string base, std::unique_ptr<ArgumentListNode> arguments,
+                                            std::string comment) {
+      myBaseName = std::move(base);
+      myBaseArguments = std::move(arguments);
+      myBaseComment = std::move(comment);
+   }
+
    const std::string& FunctionDefNode::getInertFlag() const {
       return myInertFlag;
    }
@@ -368,6 +450,11 @@ namespace ir {
       const std::set<std::string> stat_includes(isMain() ? withoutTheExitHeader(myStatements->getSourceIncludes())
                                                          : myStatements->getSourceIncludes());
       retval.insert(stat_includes.begin(), stat_includes.end());
+      if (myBaseArguments != nullptr) {
+         retval.insert('"' + myBaseName + ".hpp\"");
+         const std::set<std::string> base_includes = myBaseArguments->getSourceIncludes();
+         retval.insert(base_includes.begin(), base_includes.end());
+      }
       return retval;
    }
 }
