@@ -22,6 +22,8 @@ set -euo pipefail
 # script lives in tools/, hence the '..'. Each build then gets a directory of its own
 # from mktemp
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=tools/jobs.sh
+. "$PROJECT_DIR/tools/jobs.sh"
 
 # The line coverage a push must not take the project below.
 #
@@ -64,7 +66,7 @@ build_with_compiler() {
     fi
 
     echo "Building with $compiler..."
-    if ! cmake --build "$build_dir" --parallel "$(getconf _NPROCESSORS_ONLN)"; then
+    if ! build_with_jobs "$build_dir" "$(cores)"; then
         echo "Error: Build failed for $compiler" >&2
         return 1
     fi
@@ -128,7 +130,7 @@ if ! CXX="$gcc_for_coverage" cmake -S "$PROJECT_DIR" -B "$coverage_dir" \
     echo "Error: could not configure a coverage build" >&2
     exit 1
 fi
-if ! cmake --build "$coverage_dir" --parallel "$(getconf _NPROCESSORS_ONLN)" > /dev/null; then
+if ! build_with_jobs "$coverage_dir" "$(cores)" > /dev/null; then
     echo "Error: the coverage build failed" >&2
     exit 1
 fi

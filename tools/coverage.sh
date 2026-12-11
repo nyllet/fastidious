@@ -32,6 +32,8 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=tools/jobs.sh
+. tools/jobs.sh
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
     sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
@@ -51,7 +53,7 @@ if ! grep -q '^ENABLE_COVERAGE:BOOL=ON$' "$BUILD_DIR/CMakeCache.txt"; then
 fi
 if [ ! -x "$BUILD_DIR/fastidious" ]; then
     printf '%s/fastidious is missing. Build it: cmake --build %s --parallel %s\n' \
-        "$BUILD_DIR" "$BUILD_DIR" "$(getconf _NPROCESSORS_ONLN)" >&2
+        "$BUILD_DIR" "$BUILD_DIR" "$(cores)" >&2
     exit 1
 fi
 
@@ -157,8 +159,7 @@ if diff -rq "$formatted" "$unformatted" > /dev/null; then
     exit 1
 fi
 if command -v clang-format > /dev/null; then
-    find "$unformatted" \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
-        | xargs -0 -r clang-format -i --style=Chromium
+    find "$unformatted" \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format -i --style=Chromium {} +
     if ! diff -rq "$formatted" "$unformatted"; then
         printf 'the two differ by more than the formatting\n' >&2
         exit 1

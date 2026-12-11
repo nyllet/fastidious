@@ -25,6 +25,8 @@ set -euo pipefail
 if repo_root=$(git rev-parse --show-toplevel 2>/dev/null); then
     cd "$repo_root"
 fi
+# shellcheck source=tools/jobs.sh
+. tools/jobs.sh
 
 # How many things to do at once, in the two steps here that can use more than one
 # core - the build, and the clang-tidy sweeps at the end. Every core by default,
@@ -32,7 +34,7 @@ fi
 #
 # A machine that cannot take that sets FASTIDIOUS_JOBS once, in a profile, rather
 # than remembering a flag on every run - and '-j' beats both, for the run in hand.
-JOBS=${FASTIDIOUS_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+JOBS=${FASTIDIOUS_JOBS:-$(cores)}
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -154,7 +156,7 @@ printf 'Using the build in %s\n' "$BUILD_DIR"
 # trustworthy as a commit hook: a binary built before the changes being committed
 # would let the whole suite pass without having looked at them. An incremental build
 # costs nothing when there is nothing to do.
-cmake --build "$BUILD_DIR" --parallel "$JOBS"
+build_with_jobs "$BUILD_DIR" "$JOBS"
 
 for artefact in fastidious tokenizer compile_commands.json; do
     if [ ! -e "$BUILD_DIR/$artefact" ]; then
