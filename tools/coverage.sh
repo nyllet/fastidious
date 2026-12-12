@@ -102,7 +102,7 @@ check_cli_error() {
         printf 'fastidious accepted %s, and should not have\n' "$description" >&2
         exit 1
     fi
-    if ! printf '%s' "$output" | grep -qF -e "$expected"; then
+    if ! grep -qF -e "$expected" <<<"$output"; then
         printf 'fastidious rejected %s without saying %s\n' "$description" "'$expected'" >&2
         printf '  it said: %s\n' "$output" >&2
         exit 1
@@ -122,7 +122,7 @@ check_cli_answer() {
         printf 'fastidious exited %d for %s, and should have exited 0\n' "$status" "$description" >&2
         exit 1
     fi
-    if ! printf '%s' "$output" | grep -qF -e "$expected"; then
+    if ! grep -qF -e "$expected" <<<"$output"; then
         printf '%s did not print %s on stdout\n' "$description" "'$expected'" >&2
         printf '  it printed: %s\n' "$output" >&2
         exit 1
