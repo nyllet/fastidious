@@ -1620,6 +1620,17 @@ void TypeInferenceVisitor::refuseAttributeOfABuiltin(const MemberAccessExpr& acc
    report_error(access.getLocation(), "'" + describe(receiver) + "' has no attribute '" + field->getName() + "'");
 }
 
+/** Whether this is a method of the program's own that writes the object it is called on. */
+bool TypeInferenceVisitor::methodWritesItsObject(const MemberAccessExpr& method) const {
+   const Type receiver = method.getLeftExpression()->getType();
+   const auto* const named = dynamic_cast<const NameExpr*>(method.getRightExpression());
+   const SymbolTable* const body = receiver.is(BuiltinType::Instance) && named != nullptr
+                                    ? current_symbol_table->findClass(receiver.getClassName())
+                                    : nullptr;
+   const Symbol* const declared = body == nullptr ? nullptr : body->lookupMember(named->getName());
+   return declared != nullptr && declared->isFunction() && declared->changesItsInstance();
+}
+
 /**
  * @brief Whether a call changes something that outlives it.
  *
@@ -2336,7 +2347,9 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
       //a method that changes its receiver cannot be called through a const reference,
       //so a parameter one is called on has to remember that the body does it
       const auto* const named = dynamic_cast<const NameExpr*>(receiver->getRightExpression());
-      if (named != nullptr && changesItsReceiver(receiver->getLeftExpression()->getType(), named->getName())) {
+      if (named != nullptr
+          && (changesItsReceiver(receiver->getLeftExpression()->getType(), named->getName())
+              || methodWritesItsObject(*receiver))) {
          noteChangeInPlace(receiver->getLeftExpression());
       }
       refuseAppendingWhatEnds(*receiver, ce->getArguments());

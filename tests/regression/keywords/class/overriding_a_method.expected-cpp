@@ -103,9 +103,11 @@ std::string name;
 
 ==== src/classes/Animal.cpp
 #include "Animal.hpp"
+#include "Greeter.hpp"
 #include <string>
 
 std::string introduce(const Animal& animal);
+std::string greet_twice(Greeter& greeter);
 
 Animal::Animal(const std::string& name_) {
 this->name = name_;
@@ -129,6 +131,7 @@ return "Meet " + this->name + ": " + this->speak();
 #include <string>
 
 std::string introduce(const Animal& animal);
+std::string greet_twice(Greeter& greeter);
 
 CountingGreeter::CountingGreeter(const std::string& name_)
 : Greeter(name_) {
@@ -145,9 +148,11 @@ return "Hello number " + std::to_string(this->count) + " from " + this->name + "
 ==== src/classes/Dog.cpp
 #include "Animal.hpp"
 #include "Dog.hpp"
+#include "Greeter.hpp"
 #include <string>
 
 std::string introduce(const Animal& animal);
+std::string greet_twice(Greeter& greeter);
 
 Dog::Dog(const std::string& name_, const std::string& breed_)
 : Animal(name_) {
@@ -171,6 +176,7 @@ return Animal::speak() + " " + this->speak();
 #include <string>
 
 std::string introduce(const Animal& animal);
+std::string greet_twice(Greeter& greeter);
 
 Greeter::Greeter(const std::string& name_) {
 this->name = name_;
@@ -193,14 +199,23 @@ return first + " " + second;
 #include "Animal.hpp"
 #include "CountingGreeter.hpp"
 #include "Dog.hpp"
+#include "Greeter.hpp"
 #include <iostream>
 #include <string>
 /** @brief A derived class's method answering in place of the base's ... */
 std::string introduce(const Animal& animal);
+std::string greet_twice(Greeter& greeter);
 
 /** @brief Introduce any animal ... */
 std::string introduce(const Animal& animal) {
 return animal.introduction();
+
+}
+
+
+/** @brief Have any greeter greet two times ... */
+std::string greet_twice(Greeter& greeter) {
+return greeter.twice();
 
 }
 
@@ -216,6 +231,7 @@ std::cout << introduce(generic) << '\n';
 std::cout << my_dog.both() << '\n';
 CountingGreeter greeter("Ada");
 std::cout << greeter.twice() << '\n';
+std::cout << greet_twice(greeter) << '\n';
 std::cout << greeter.count << '\n';
 
 }

@@ -8,7 +8,8 @@ because something overrides it. 'super().speak()' is the base's version, which c
 names 'Animal::speak()'.
 
 An override that changes the object makes the base's version non-const as well, a
-virtual function and its overrides having to agree.
+virtual function and its overrides having to agree - and a function calling it on a
+Greeter it was handed takes that Greeter by plain reference.
 """
 
 
@@ -82,6 +83,11 @@ def introduce(animal: Animal) -> str:
     return animal.introduction()
 
 
+def greet_twice(greeter: Greeter) -> str:
+    """Have any greeter greet two times"""
+    return greeter.twice()
+
+
 def main() -> None:
     """Call the overridden method every way there is"""
     my_dog = Dog("Buddy", "Golden Retriever")
@@ -93,6 +99,7 @@ def main() -> None:
     print(my_dog.both())
     greeter = CountingGreeter("Ada")
     print(greeter.twice())
+    print(greet_twice(greeter))
     print(greeter.count)
 
 
