@@ -153,6 +153,7 @@ private:
    void writeDocComment(const std::string& docstring);
    void writeMemberFunctions(const ir::ClassDef*, bool wantPrivate);
    void writeMoveConstructor(const ir::ClassDef*);
+   void writeVirtualDestructor(const ir::ClassDef*);
    void writeClassAttribute(const ir::ClassAttribute&);
    void writeLeadingComment(const std::string&);
    void writeTrailingComment(const std::string&);

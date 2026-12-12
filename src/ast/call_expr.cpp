@@ -380,6 +380,23 @@ namespace {
       return lowered;
    }
 
+   /** 'super().speak()', which is the base's version called on this very object, or nullptr. */
+   std::unique_ptr<ir::ExpressionNode> loweredSuperCall(const MemberAccessExpr& method,
+                                                        const ArgumentListNode* arguments, const Type& callType) {
+      const auto* const super = dynamic_cast<const CallExpr*>(method.getLeftExpression());
+      const auto* const callee = super == nullptr ? nullptr : dynamic_cast<const NameExpr*>(super->getExpression());
+      const auto* const called = dynamic_cast<const NameExpr*>(method.getRightExpression());
+      if (callee == nullptr || callee->getName() != "super" || called == nullptr
+          || !super->getType().is(BuiltinType::Instance)) {
+         return nullptr;
+      }
+      const std::string name
+         = super->getType().getClassName() + "::" + SymbolTable::generatedNameFor(called->getName());
+      return std::make_unique<ir::CallExpr>(
+         "", std::make_unique<ir::NameExpr>(name, callType),
+         arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
+   }
+
    std::unique_ptr<ir::ExpressionNode> loweredMethodCall(const MemberAccessExpr& method,
                                                          const std::string& generatedName,
                                                          const ArgumentListNode* arguments, const Type& callType) {
@@ -750,8 +767,10 @@ std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
    const std::string functionName = SymbolTable::generatedNameFor(myFunctionName);
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
    if (method != nullptr) {
-      std::unique_ptr<ir::ExpressionNode> rewritten
-         = loweredMethodCall(*method, functionName, myArguments.get(), getType());
+      std::unique_ptr<ir::ExpressionNode> rewritten = loweredSuperCall(*method, myArguments.get(), getType());
+      if (rewritten == nullptr) {
+         rewritten = loweredMethodCall(*method, functionName, myArguments.get(), getType());
+      }
       if (rewritten != nullptr) {
          return rewritten;
       }

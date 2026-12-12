@@ -1,0 +1,1 @@
+tests/negative/keywords/class/super_in_a_class_that_derives_from_nothing.py:20.16-20 [ERROR] 'Cat' derives from no other class, so 'super()' has no base to name

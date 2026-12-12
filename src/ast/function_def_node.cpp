@@ -341,6 +341,9 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
    //a static member function has no instance to promise anything about, so the const
    //that says it writes none of it is not a thing c++ lets it say
    retval->setOnlyReads(!myIsStatic && method != nullptr && !method->changesItsInstance());
+   if (method != nullptr) {
+      retval->setDispatch(method->isOverridden() && !method->overrides(), method->overrides());
+   }
    return retval;
 }
 
@@ -378,6 +381,19 @@ namespace ir {
 }
 
 namespace ir {
+   bool FunctionDefNode::isVirtual() const {
+      return myIsVirtual;
+   }
+
+   bool FunctionDefNode::overrides() const {
+      return myOverrides;
+   }
+
+   void FunctionDefNode::setDispatch(bool introducesVirtual, bool replacesAnother) {
+      myIsVirtual = introducesVirtual;
+      myOverrides = replacesAnother;
+   }
+
    bool FunctionDefNode::onlyReads() const {
       return myOnlyReads;
    }
@@ -434,7 +450,8 @@ namespace ir {
    //about where a type's header belongs
    std::set<std::string> FunctionDefNode::getSignatureIncludes() const {
       std::set<std::string> retval(myReturnType.getSourceIncludes());
-      if (parameterList != nullptr) {
+      //a destructor is written with no parameters, whatever __exit__ declared
+      if (parameterList != nullptr && !isDestructor()) {
          for (const auto& i : parameterList->getParameters()) {
             const std::set<std::string> tmp = i->getType().getSourceIncludes();
             retval.insert(tmp.begin(), tmp.end());

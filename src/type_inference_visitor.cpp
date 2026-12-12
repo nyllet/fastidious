@@ -2427,12 +2427,13 @@ namespace {
     * declared below it is only answerable once the whole class has been walked.
     * Repeating until nothing moves is what settles a chain of any length.
     */
-   void settleWhichMethodsOnlyRead(const ClassDef& definition) {
+   bool settleWhichMethodsOnlyRead(const ClassDef& definition) {
       const FunctionDefList* const methods = definition.getMemberFunctions();
       const SymbolTable* const body = definition.getSymbolTable();
       if (methods == nullptr || body == nullptr) {
-         return;
+         return false;
       }
+      bool anything = false;
       for (bool moved = true; moved;) {
          moved = false;
          for (const auto& i : *methods) {
@@ -2445,11 +2446,40 @@ namespace {
                if (sibling != nullptr && sibling->changesItsInstance()) {
                   method->markChangesItsInstance();
                   moved = true;
+                  anything = true;
                   break;
                }
             }
          }
       }
+      return anything;
+   }
+
+   /**
+    * @brief Makes an override and the method it replaces agree on writing the object.
+    *
+    * c++ overrides a const member function only with a const one, so if either writes
+    * the object, neither can be const.
+    */
+   bool alignOverrides(const ClassDef& definition) {
+      const FunctionDefList* const methods = definition.getMemberFunctions();
+      const SymbolTable* const body = definition.getSymbolTable();
+      const SymbolTable* const base = body == nullptr ? nullptr : body->getBaseClass();
+      if (methods == nullptr || base == nullptr) {
+         return false;
+      }
+      bool moved = false;
+      for (const auto& i : *methods) {
+         Symbol* const own = body->lookupInThisScope(i->getName());
+         Symbol* const replaced = own != nullptr && own->overrides() ? base->lookupMember(i->getName()) : nullptr;
+         if (replaced == nullptr || own->changesItsInstance() == replaced->changesItsInstance()) {
+            continue;
+         }
+         own->markChangesItsInstance();
+         replaced->markChangesItsInstance();
+         moved = true;
+      }
+      return moved;
    }
 
 }
@@ -2475,6 +2505,8 @@ void TypeInferenceVisitor::visit(const ClassDef* cd) {
       }
    }
    settleWhichMethodsOnlyRead(*cd);
+   classesWalked.push_back(cd);
+   settleAcrossTheHierarchy();
    current_symbol_table = cd->getSymbolTable()->getParent();
 }
 
@@ -2514,6 +2546,22 @@ void TypeInferenceVisitor::visit(const FastModuleNode* fmn) {
       i->accept(this);
    }
    reportChangesOutOfOrder();
+}
+
+/**
+ * @brief Carries 'this method writes the object' between an override and what it replaces.
+ *
+ * It reaches every method calling either, in whichever class. Done as each class is
+ * walked, so that a function below it already knows what a call on one changes.
+ */
+void TypeInferenceVisitor::settleAcrossTheHierarchy() {
+   for (bool moved = true; moved;) {
+      moved = false;
+      for (const ClassDef* const definition : classesWalked) {
+         moved = alignOverrides(*definition) || moved;
+         moved = settleWhichMethodsOnlyRead(*definition) || moved;
+      }
+   }
 }
 
 void TypeInferenceVisitor::visit(const DelStatement* ds) {

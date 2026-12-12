@@ -484,6 +484,7 @@ void SemanticValidator::visit([[maybe_unused]] const BoolExpr* node) {
 }
 
 void SemanticValidator::visit(const CallExpr* ce) {
+   permitSuperMethodCall(*ce);
    //the callee is walked whichever shape it has. A member access was skipped here once,
    //and skipping it means the receiver is never seen: 'self.helper()' is a use of self
    //that nothing would notice, so a method whose only use of the instance is a call on
@@ -500,6 +501,30 @@ void SemanticValidator::visit(const CallExpr* ce) {
       validateCall(*ce);
       ce->getArguments()->accept(this);
    }
+}
+
+/**
+ * @brief Lets 'super().method(...)' through in a method of a derived class.
+ *
+ * It is the base's version of the method, which c++ names 'Base::method(...)'.
+ * '__init__' is the base's constructor, which is answered for where a constructor opens.
+ */
+void SemanticValidator::permitSuperMethodCall(const CallExpr& call) {
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const super = method == nullptr ? nullptr : dynamic_cast<const CallExpr*>(method->getLeftExpression());
+   const auto* const callee = super == nullptr ? nullptr : dynamic_cast<const NameExpr*>(super->getExpression());
+   const auto* const name = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   const SymbolTable* const writtenIn
+      = current_symbol_table == nullptr ? nullptr : current_symbol_table->getClosestClass();
+   const bool noArguments
+      = super != nullptr && (super->getArguments() == nullptr || super->getArguments()->getArguments().empty());
+   if (callee == nullptr || callee->getName() != "super" || !noArguments || name == nullptr
+       || name->getName() == "__init__" || writtenIn == nullptr || writtenIn->getBaseClass() == nullptr) {
+      return;
+   }
+   supersOfABaseMethodCall.insert(callee);
+   //the base's version runs on this very object
+   selfWasUsed = true;
 }
 
 /**
@@ -1560,28 +1585,30 @@ void SemanticValidator::visit(const FstringMiddleNode* fmn) {
 }
 
 /**
- * An annotation may name a class defined further down the file - python evaluates
- * annotations lazily and mypy reads the whole module, so both accept that - but it may
- * not name something that does not exist at all, and neither a set nor a dict can hold
- * a class.
- */
-/**
  * @brief Whether this is python's 'super', which has been answered for here.
  *
- * It means something only in a constructor's opening 'super().__init__(...)', and is
- * refused anywhere else.
+ * It means something in a constructor's opening 'super().__init__(...)', and in a
+ * call of one of the base's methods from a method of a derived class, and is refused
+ * anywhere else.
  */
 bool SemanticValidator::answeredAsSuper(const NameExpr& name) {
    if (name.getName() != "super" || current_symbol_table->lookup(name.getName()) != nullptr) {
       return false;
    }
-   if (&name == superOfTheBaseInitialiser) {
+   if (&name == superOfTheBaseInitialiser || supersOfABaseMethodCall.contains(&name)) {
+      return true;
+   }
+   superWasRefused = true;
+   const SymbolTable* const writtenIn = current_symbol_table->getClosestClass();
+   if (writtenIn != nullptr && writtenIn->getBaseClass() == nullptr) {
+      report_error(name.getLocation(),
+                   "'" + writtenIn->getName() + "' derives from no other class, so 'super()' has no base to name");
       return true;
    }
    report_error(name.getLocation(),
-                "'super()' is understood as the first statement of a derived class's "
-                "__init__, as in 'super().__init__(...)', and not yet anywhere else");
-   superWasRefused = true;
+                "'super()' is understood as the first statement of a derived class's __init__, as in "
+                "'super().__init__(...)', and as a call of a method of the base, as in 'super().speak()', "
+                "and not yet anywhere else");
    return true;
 }
 
@@ -1595,6 +1622,12 @@ void SemanticValidator::noteClassNamed(const std::string& name) {
    }
 }
 
+/**
+ * An annotation may name a class defined further down the file - python evaluates
+ * annotations lazily and mypy reads the whole module, so both accept that - but it may
+ * not name something that does not exist at all, and neither a set nor a dict can hold
+ * a class.
+ */
 void SemanticValidator::validateType(const Type& type, const yy::location& loc, BuiltinType storedBy) {
    if (type.is(BuiltinType::Instance)) {
       noteClassNamed(type.getClassName());

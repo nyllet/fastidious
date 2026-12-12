@@ -188,6 +188,10 @@ public:
          case BuiltinType::File:
             retval.insert("<fstream>");
             break;
+         case BuiltinType::Instance:
+            //every class is written to a header of its own name
+            retval.insert('"' + myClassName + ".hpp\"");
+            break;
          case BuiltinType::List:
             retval.insert("<vector>");
             break;

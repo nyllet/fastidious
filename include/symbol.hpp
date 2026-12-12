@@ -171,6 +171,12 @@ public:
    //base that only its derived classes name is reached through their headers
    bool isNamedOutsideAClass() const;
    void markNamedOutsideAClass();
+   //a method a derived class declares again, which c++ makes virtual, and a method that
+   //is such a redeclaration, which c++ marks override
+   bool isOverridden() const;
+   void markOverridden();
+   bool overrides() const;
+   void markOverrides();
    bool isFunction() const;
 
    void markAsFunction();
@@ -233,6 +239,8 @@ private:
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};
+   bool myIsOverridden {false};
+   bool myOverrides {false};
    bool myChangesItsInstance {false};
    std::set<std::string> myCalledSiblings;
    bool myIsAssignedOnce {true};

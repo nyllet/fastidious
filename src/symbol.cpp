@@ -106,6 +106,22 @@ void Symbol::markNamedOutsideAClass() {
    myIsNamedOutsideAClass = true;
 }
 
+bool Symbol::isOverridden() const {
+   return myIsOverridden;
+}
+
+void Symbol::markOverridden() {
+   myIsOverridden = true;
+}
+
+bool Symbol::overrides() const {
+   return myOverrides;
+}
+
+void Symbol::markOverrides() {
+   myOverrides = true;
+}
+
 void Symbol::markDeclaredAt(const yy::location& loc) {
    first_location = loc;
 }

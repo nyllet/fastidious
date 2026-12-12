@@ -175,6 +175,10 @@ private:
    //the call standing on a line of its own, while it is walked
    const CallExpr* callAsAStatement {nullptr};
    Symbol* methodBeingWalked {nullptr};
+   //every class of the module, in the order written, so that whether a method writes
+   //the object can be settled across a hierarchy once all of them are known
+   std::vector<const ClassDef*> classesWalked;
+   void settleAcrossTheHierarchy();
    //whether what is being walked is a part of an expression whose turn c++ chooses
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);

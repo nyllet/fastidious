@@ -78,6 +78,10 @@ namespace ir {
        */
       bool isStatic() const;
       void setStatic(bool);
+      /** Whether a derived class overrides it while it overrides nothing itself. */
+      bool isVirtual() const;
+      bool overrides() const;
+      void setDispatch(bool introducesVirtual, bool replacesAnother);
       /**
        * Whether this method writes nothing of its instance, so is written `const`.
        *
@@ -102,6 +106,8 @@ namespace ir {
    private:
       bool myIsPrivate {false};
       bool myIsStatic {false};
+      bool myIsVirtual {false};
+      bool myOverrides {false};
       bool myOnlyReads {false};
       std::string myInertFlag;
       std::string myBaseName;

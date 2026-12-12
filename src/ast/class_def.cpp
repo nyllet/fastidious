@@ -60,6 +60,7 @@ ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const st
       myparser->error(loc, problem);
    }
    refuseWhatCannotBeDerivedFrom(myparser, baseLocation);
+   markOverrides();
    if (myClassAttributes) {
       for (const auto& i : *myClassAttributes) {
          const auto* const attribute = dynamic_cast<const NameExpr*>(i.assignment->getLeftExpression());
@@ -96,6 +97,35 @@ ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const st
          loc, std::string("SymbolTable for class '") + name + "' already has a name: " + mySymbolTable->getName());
    } else {
       mySymbolTable->setName(name);
+   }
+}
+
+/**
+ * @brief Pairs each method declared again here with the base's version it replaces.
+ *
+ * A dunder is left out, being an operator, a constructor or a destructor in the c++, and
+ * so is a private name, which python spells after the class it is written in, so that
+ * a derived class's is a different method altogether. A static method belongs to its
+ * class and replaces nothing.
+ */
+void ClassDef::markOverrides() const {
+   const SymbolTable* const base = mySymbolTable->getBaseClass();
+   if (base == nullptr || myFunctions == nullptr) {
+      return;
+   }
+   for (const auto& i : *myFunctions) {
+      const std::string& method = i->getName();
+      const bool dunder = method.starts_with("__") && method.ends_with("__");
+      if (dunder || SymbolTable::isPrivateName(method) || i->isStatic()) {
+         continue;
+      }
+      Symbol* const own = mySymbolTable->lookupInThisScope(method);
+      Symbol* const replaced = base->lookupMember(method);
+      if (own == nullptr || replaced == nullptr || !replaced->isFunction() || replaced->isStaticMethod()) {
+         continue;
+      }
+      own->markOverrides();
+      replaced->markOverridden();
    }
 }
 
@@ -174,6 +204,8 @@ namespace ir {
       if (!myInertFlag.empty()) {
          retval.insert("<utility>");   //std::exchange, in the move constructor
       }
+      //a method may take or answer its own class, which this header is
+      retval.erase('"' + myName + ".hpp\"");
       return retval;
    }
 }

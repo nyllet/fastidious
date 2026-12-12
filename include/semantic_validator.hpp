@@ -160,6 +160,7 @@ public:
    void permitBaseInitialiser(const FunctionDefNode&);
    void noteClassNamed(const std::string& name);
    bool answeredAsSuper(const NameExpr&);
+   void permitSuperMethodCall(const CallExpr&);
    void refuseMissingBaseInitialiser(const FunctionDefNode&);
    void validateDelMethod(const FunctionDefNode&);
    void validateManagedWith(const WithStatement&);
@@ -219,6 +220,8 @@ private:
    const NameExpr* calleeBeingWalked {nullptr};
    //the 'super' of the constructor's 'super().__init__(...)', the one place it means something
    const NameExpr* superOfTheBaseInitialiser {nullptr};
+   //the 'super' of each 'super().method(...)' in a method of a derived class
+   std::set<const NameExpr*> supersOfABaseMethodCall;
    //whether a 'super()' in the body being walked was refused already, which says all
    //there is to say about a base initialiser standing anywhere but first
    bool superWasRefused {false};

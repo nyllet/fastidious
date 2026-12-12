@@ -762,6 +762,19 @@ void CodeGeneratingVisitor::writeDocComment(const std::string& docstring) {
    *currentStream.top() << " */\n";
 }
 
+/**
+ * An object is reached through a reference to its base, and a class that makes
+ * something virtual is ended the same way.
+ */
+void CodeGeneratingVisitor::writeVirtualDestructor(const ir::ClassDef* cd) {
+   const ir::FunctionDefList* const functions = cd->getMemberFunctions();
+   if (functions != nullptr && std::ranges::any_of(*functions, [](const std::unique_ptr<ir::FunctionDefNode>& f) {
+      return f->isVirtual();
+   })) {
+      *currentStream.top() << "virtual ~" << cd->getName() << "() = default;\n\n";
+   }
+}
+
 void CodeGeneratingVisitor::visit(const ir::ClassDef* cd) {
    *currentStream.top() << "#pragma once\n\n";
    writeSourceIncludes(cd->getSourceIncludes());
@@ -792,6 +805,7 @@ void CodeGeneratingVisitor::visit(const ir::ClassDef* cd) {
       }
    }
    writeMemberFunctions(cd, false);
+   writeVirtualDestructor(cd);
    if (functions != nullptr && std::ranges::any_of(*functions, [](const std::unique_ptr<ir::FunctionDefNode>& f) {
       return f->isDestructor();
    })) {
@@ -1395,6 +1409,9 @@ void CodeGeneratingVisitor::writeFunctionSignature(const ir::FunctionDefNode* fd
       if (fdn->isStatic() && !writingOutOfLine) {
          *currentStream.top() << "static ";
       }
+      if (fdn->isVirtual() && !writingOutOfLine) {
+         *currentStream.top() << "virtual ";
+      }
       *currentStream.top() << type_to_string(fdn->isMain() ? BuiltinType::Int : fdn->getReturnType()) << " "
                            << qualifier << fdn->getName();
    }
@@ -1416,6 +1433,9 @@ void CodeGeneratingVisitor::writeFunctionSignature(const ir::FunctionDefNode* fd
    //those, so onlyReads is already false for one
    if (fdn->onlyReads() && !fdn->isMain() && !fdn->isConstructor()) {
       *currentStream.top() << " const";
+   }
+   if (fdn->overrides() && !writingOutOfLine) {
+      *currentStream.top() << " override";
    }
 }
 

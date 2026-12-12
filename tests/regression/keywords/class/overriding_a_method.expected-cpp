@@ -1,0 +1,221 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(overriding_a_method LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(overriding_a_method ${SOURCES})
+
+==== include/Animal.hpp
+#pragma once
+
+#include <string>
+
+/** @brief Something with a name that makes a sound ... */
+class Animal {
+public:
+/** @brief Remember the name ... */
+explicit Animal(const std::string& name_);
+
+/** @brief Make a sound ... */
+virtual std::string speak() const;
+
+/** @brief Say who this is, in its own voice ... */
+std::string introduction() const;
+
+virtual ~Animal() = default;
+
+std::string name;
+};
+
+==== include/CountingGreeter.hpp
+#pragma once
+
+#include "Greeter.hpp"
+#include <string>
+
+/** @brief Something that greets and keeps count ... */
+class CountingGreeter : public Greeter {
+public:
+/** @brief Start the count at zero ... */
+explicit CountingGreeter(const std::string& name_);
+
+/** @brief Say hello, and count it ... */
+std::string greet() override;
+
+int count;
+};
+
+==== include/Dog.hpp
+#pragma once
+
+#include "Animal.hpp"
+#include <string>
+
+/** @brief An animal that barks ... */
+class Dog : public Animal {
+public:
+/** @brief Let the base keep the name, and remember the breed ... */
+explicit Dog(const std::string& name_, const std::string& breed_);
+
+/** @brief Bark rather than make a sound ... */
+std::string speak() const override;
+
+/** @brief Make the base's sound and then its own ... */
+std::string both() const;
+
+std::string breed;
+};
+
+==== include/Greeter.hpp
+#pragma once
+
+#include <string>
+
+/** @brief Something that greets ... */
+class Greeter {
+public:
+/** @brief Remember who greets ... */
+explicit Greeter(const std::string& name_);
+
+/** @brief Say hello, changing nothing ... */
+virtual std::string greet();
+
+/** @brief Greet two times ... */
+std::string twice();
+
+virtual ~Greeter() = default;
+
+std::string name;
+};
+
+==== src/classes/Animal.cpp
+#include "Animal.hpp"
+#include <string>
+
+std::string introduce(const Animal& animal);
+
+Animal::Animal(const std::string& name_) {
+this->name = name_;
+
+}
+
+std::string Animal::speak() const {
+return this->name + " makes a sound.";
+
+}
+
+std::string Animal::introduction() const {
+return "Meet " + this->name + ": " + this->speak();
+
+}
+
+==== src/classes/CountingGreeter.cpp
+#include "Animal.hpp"
+#include "CountingGreeter.hpp"
+#include "Greeter.hpp"
+#include <string>
+
+std::string introduce(const Animal& animal);
+
+CountingGreeter::CountingGreeter(const std::string& name_)
+: Greeter(name_) {
+this->count = 0;
+
+}
+
+std::string CountingGreeter::greet() {
+this->count = this->count + 1;
+return "Hello number " + std::to_string(this->count) + " from " + this->name + ".";
+
+}
+
+==== src/classes/Dog.cpp
+#include "Animal.hpp"
+#include "Dog.hpp"
+#include <string>
+
+std::string introduce(const Animal& animal);
+
+Dog::Dog(const std::string& name_, const std::string& breed_)
+: Animal(name_) {
+this->breed = breed_;
+
+}
+
+std::string Dog::speak() const {
+return this->name + " the " + this->breed + " barks!";
+
+}
+
+std::string Dog::both() const {
+return Animal::speak() + " " + this->speak();
+
+}
+
+==== src/classes/Greeter.cpp
+#include "Animal.hpp"
+#include "Greeter.hpp"
+#include <string>
+
+std::string introduce(const Animal& animal);
+
+Greeter::Greeter(const std::string& name_) {
+this->name = name_;
+
+}
+
+std::string Greeter::greet() {
+return "Hello from " + this->name + ".";
+
+}
+
+std::string Greeter::twice() {
+std::string first = this->greet();
+std::string second = this->greet();
+return first + " " + second;
+
+}
+
+==== src/overriding_a_method.cpp
+#include "Animal.hpp"
+#include "CountingGreeter.hpp"
+#include "Dog.hpp"
+#include <iostream>
+#include <string>
+/** @brief A derived class's method answering in place of the base's ... */
+std::string introduce(const Animal& animal);
+
+/** @brief Introduce any animal ... */
+std::string introduce(const Animal& animal) {
+return animal.introduction();
+
+}
+
+
+/** @brief Call the overridden method every way there is ... */
+int main() {
+Dog my_dog("Buddy", "Golden Retriever");
+Animal generic("Felix");
+std::cout << my_dog.speak() << '\n';
+std::cout << my_dog.introduction() << '\n';
+std::cout << introduce(my_dog) << '\n';
+std::cout << introduce(generic) << '\n';
+std::cout << my_dog.both() << '\n';
+CountingGreeter greeter("Ada");
+std::cout << greeter.twice() << '\n';
+std::cout << greeter.count << '\n';
+
+}
