@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "python_exceptions.hpp"
 #include "type_inference_visitor.hpp"
 #include "ast/assign_statement_node.hpp"
 #include "builtins.hpp"
@@ -1504,6 +1505,13 @@ void TypeInferenceVisitor::refuseUnknownMember(const MemberAccessExpr& access) {
       return;
    }
    const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+   //one of python's own exceptions carries its message and nothing else fastidious reads
+   if (body == nullptr && python_exceptions::isUnderstood(receiver.getClassName())) {
+      report_error(access.getLocation(), "a '" + receiver.getClassName() + "' has no '" + field->getName()
+                                            + "' that fastidious understands: what it carries is its message, "
+                                              "written out as the exception itself");
+      return;
+   }
    if (body == nullptr) {
       return;
    }
@@ -2248,7 +2256,8 @@ bool TypeInferenceVisitor::refuseExceptionWithoutItsMessage(const CallExpr& call
    const auto* const named = dynamic_cast<const NameExpr*>(call.getExpression());
    const SymbolTable* const built = named == nullptr ? nullptr : current_symbol_table->findClass(named->getName());
    const bool buildsByException
-      = built != nullptr && built->derivesFromException() && built->lookupMember("__init__") == nullptr;
+      = (built != nullptr && built->derivesFromException() && built->lookupMember("__init__") == nullptr)
+     || (built == nullptr && named != nullptr && python_exceptions::isUnderstood(named->getName()));
    if (!initialisesException && !buildsByException) {
       return false;
    }
@@ -3264,7 +3273,9 @@ void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
    }
 }
 void TypeInferenceVisitor::visit(const RaiseStatement* rs) {
-   rs->getRaised()->accept(this);
+   if (rs->getRaised() != nullptr) {
+      rs->getRaised()->accept(this);
+   }
 }
 
 /**
@@ -3288,7 +3299,9 @@ void TypeInferenceVisitor::visit(const TryStatement* ts) {
    };
    walk(*ts->getStatements());
    for (const auto& handler : ts->getHandlers()) {
-      Symbol* const caught = handler->getStatements()->getSymbolTable()->lookupInThisScope(handler->getVariable());
+      Symbol* const caught = handler->getVariable().empty()
+                              ? nullptr
+                              : handler->getStatements()->getSymbolTable()->lookupInThisScope(handler->getVariable());
       if (caught != nullptr) {
          caught->setType(Type::instanceOf(handler->getClassName()));
       }

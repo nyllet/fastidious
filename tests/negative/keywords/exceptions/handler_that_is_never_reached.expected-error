@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/handler_that_is_never_reached.py:25.5-10 [ERROR] Bad except clauses order ('Exception' is caught above 'ValueError', so this handler is never reached)

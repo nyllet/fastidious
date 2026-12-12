@@ -23,6 +23,7 @@
 #include "diagnostic_colour.hpp"
 #include "location.hh"
 #include "symbol.hpp"
+#include "python_exceptions.hpp"
 #include "symbol_table.hpp"
 #include <cassert>
 #include <cctype> // for std::isalnum
@@ -237,17 +238,26 @@ void SymbolTable::setBaseClassName(std::string name) {
 }
 
 bool SymbolTable::derivesFromException() const {
-   return base_class_ != nullptr ? base_class_->derivesFromException() : base_class_name_ == "Exception";
+   return base_class_ != nullptr ? base_class_->derivesFromException()
+                                 : python_exceptions::isUnderstood(base_class_name_);
+}
+
+std::string SymbolTable::rootBaseName() const {
+   return base_class_ != nullptr ? base_class_->rootBaseName() : base_class_name_;
 }
 
 std::string SymbolTable::cppBaseName() const {
-   //a python exception carries the message it was raised with, which is what a
-   //std::runtime_error is: an exception that answers a string from what()
-   return base_class_ == nullptr && base_class_name_ == "Exception" ? "std::runtime_error" : base_class_name_;
+   //a python exception carries the message it was raised with, which is what each of
+   //these is: an exception that answers a string from what()
+   return base_class_ == nullptr && python_exceptions::isUnderstood(base_class_name_)
+           ? python_exceptions::thrownAs(base_class_name_)
+           : base_class_name_;
 }
 
 std::string SymbolTable::baseHeader() const {
-   return base_class_ == nullptr && base_class_name_ == "Exception" ? "<stdexcept>" : '"' + base_class_name_ + ".hpp\"";
+   return base_class_ == nullptr && python_exceptions::isUnderstood(base_class_name_)
+           ? "<stdexcept>"
+           : '"' + base_class_name_ + ".hpp\"";
 }
 
 [[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {

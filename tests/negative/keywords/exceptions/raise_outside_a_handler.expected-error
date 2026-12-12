@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/raise_outside_a_handler.py:14.9-13 [ERROR] The raise statement is not inside an except clause, so there is no exception to raise again

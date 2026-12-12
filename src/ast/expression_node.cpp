@@ -29,6 +29,7 @@
 #include "ast/unary_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
+#include "python_exceptions.hpp"
 #include "symbol_table.hpp"
 #include "location.hh"
 #include <limits>
@@ -138,7 +139,9 @@ std::unique_ptr<ir::ExpressionNode> loweredAsMessage(const ExpressionNode& expre
    const SymbolTable* const caught = named == nullptr || !held.is(BuiltinType::Instance)
                                       ? nullptr
                                       : named->getSymbolTable()->findClass(held.getClassName());
-   if (caught == nullptr || !caught->derivesFromException()) {
+   const bool pythonsOwn
+      = named != nullptr && held.is(BuiltinType::Instance) && python_exceptions::isUnderstood(held.getClassName());
+   if ((caught == nullptr || !caught->derivesFromException()) && !pythonsOwn) {
       return nullptr;
    }
    std::unique_ptr<ir::ExpressionNode> message = calledOn(expression.cloneAsIr(), "what", BuiltinType::Str);

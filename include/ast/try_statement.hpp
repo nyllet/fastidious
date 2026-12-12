@@ -45,6 +45,7 @@ namespace ir {
    /** One 'except X as e:', which c++ spells 'catch (const X& e)'. */
    struct ExceptClause {
       std::string className;
+      std::string header;
       std::string variable;
       std::unique_ptr<StatementList> statements;
       std::string comment;

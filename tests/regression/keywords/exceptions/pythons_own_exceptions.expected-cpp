@@ -1,0 +1,116 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(pythons_own_exceptions LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(pythons_own_exceptions ${SOURCES})
+
+==== include/NegativeError.hpp
+#pragma once
+
+#include <stdexcept>
+
+/** @brief A value that is negative where it may not be ... */
+class NegativeError : public std::invalid_argument {
+public:
+using std::invalid_argument::invalid_argument;
+
+};
+
+==== src/pythons_own_exceptions.cpp
+#include "NegativeError.hpp"
+#include <exception>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+/** @brief Raise and catch python's own exceptions, and catch more than one way ... */
+int parse_count(const std::string& text);
+int third(const std::vector<int>& values);
+int checked(const std::string& text);
+
+/** @brief Answer the count a text spells, refusing anything else ... */
+int parse_count(const std::string& text) {
+if (text == "minus") {
+throw NegativeError("a count cannot be negative");
+}
+
+if (text != "three") {
+throw std::invalid_argument("not a count: " + text);
+}
+
+return 3;
+
+}
+
+
+/** @brief Answer the third value ... */
+int third(const std::vector<int>& values) {
+return values.at(2);
+
+}
+
+
+/** @brief Parse a count, noting a failure before letting it go on ... */
+int checked(const std::string& text) {
+try {
+return parse_count(text);
+} catch (const std::exception&) {
+std::cout << "could not parse " << text << '\n';
+throw;
+}
+
+
+}
+
+
+/** @brief Catch each kind of exception in turn ... */
+int main() {
+try {
+std::cout << parse_count("three") << '\n';
+std::cout << parse_count("four") << '\n';
+} catch (const std::invalid_argument& e) {
+std::cout << "ValueError: " << e.what() << '\n';
+}
+
+std::vector<int> few = {};
+for (int number = 0; number < 1; ++number) {
+few.push_back(number);
+}
+
+try {
+std::cout << third(std::vector<int>{1, 2, 3}) << '\n';
+std::cout << third(few) << '\n';
+} catch (const std::out_of_range&) {
+std::cout << "there is no third value" << '\n';
+}
+
+try {
+std::cout << parse_count("minus") << '\n';
+} catch (const NegativeError& e) {
+std::cout << "NegativeError: " << e.what() << '\n';
+} catch (const std::invalid_argument& e) {
+std::cout << "some other ValueError: " << e.what() << '\n';
+}
+
+try {
+std::cout << checked("five") << '\n';
+} catch (const std::invalid_argument& e) {
+std::cout << "caught again: " << e.what() << '\n';
+}
+
+
+}

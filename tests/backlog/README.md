@@ -77,6 +77,9 @@ closing one costs more than it is worth so far.
 - **Dividing by a zero only a run knows answers `inf`** or `nan`, where python raises
   ZeroDivisionError. A zero written out is refused.
   `tests/negative/datatypes/division_python_refuses.py`
+- **`except IndexError` also catches a key a dict does not have**, both being the
+  std::out_of_range that at() throws, where python raises KeyError for the key.
+  `tests/regression/keywords/exceptions/pythons_own_exceptions.py`
 - **An int held as a float prints as one**, and a whole float inside a container prints
   without its point: `x: float = 35` is `35.0` and `[1.0, 2.5]` is `[1, 2.5]`, so that an
   int among floats keeps python's spelling.

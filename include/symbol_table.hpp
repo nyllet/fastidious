@@ -74,6 +74,8 @@ public:
    void setBaseClassName(std::string name);
    /** Whether python's Exception is where this class's bases end, which makes it one c++ can throw. */
    [[nodiscard]] bool derivesFromException() const;
+   /** The name the hierarchy ends at: the base of the class that names no class of the program. */
+   [[nodiscard]] std::string rootBaseName() const;
    /** The base as c++ spells it, and the header that declares it. */
    [[nodiscard]] std::string cppBaseName() const;
    [[nodiscard]] std::string baseHeader() const;

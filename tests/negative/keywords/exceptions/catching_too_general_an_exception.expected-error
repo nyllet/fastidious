@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/catching_too_general_an_exception.py:22.5-10 [ERROR] Catching too general exception Exception: it catches whatever the program throws, the failures nobody expected included. Catch what is expected here, or raise it again

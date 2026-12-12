@@ -776,6 +776,18 @@ void CodeGeneratingVisitor::writeVirtualDestructor(const ir::ClassDef* cd) {
    }
 }
 
+/** A class with no __init__ of its own is built by its base's. */
+void CodeGeneratingVisitor::writeInheritedConstructors(const ir::ClassDef* cd) {
+   if (!cd->inheritsConstructors()) {
+      return;
+   }
+   //a constructor is named for its class alone, without the namespace around it
+   const std::string& base = cd->getBaseName();
+   const std::size_t scope = base.rfind("::");
+   *currentStream.top() << "using " << base << "::" << (scope == std::string::npos ? base : base.substr(scope + 2))
+                        << ";\n\n";
+}
+
 void CodeGeneratingVisitor::visit(const ir::ClassDef* cd) {
    *currentStream.top() << "#pragma once\n\n";
    writeSourceIncludes(cd->getSourceIncludes());
@@ -797,9 +809,7 @@ void CodeGeneratingVisitor::visit(const ir::ClassDef* cd) {
        || cd->inheritsConstructors()) {
       *currentStream.top() << "public:\n";
    }
-   if (cd->inheritsConstructors()) {
-      *currentStream.top() << "using " << cd->getBaseName() << "::" << cd->getBaseName() << ";\n\n";
-   }
+   writeInheritedConstructors(cd);
    for (const auto& i : attributes) {
       if (isPublicAttribute(i)) {
          writeClassAttribute(i);
@@ -1854,8 +1864,12 @@ void CodeGeneratingVisitor::visit(const ir::UnaryExpr* ue) {
 }
 
 void CodeGeneratingVisitor::visit(const ir::RaiseStatement* rs) {
-   *currentStream.top() << "throw ";
-   rs->getRaised()->accept(this);
+   *currentStream.top() << "throw";
+   //a bare one throws again what the handler caught
+   if (rs->getRaised() != nullptr) {
+      *currentStream.top() << ' ';
+      rs->getRaised()->accept(this);
+   }
 }
 
 void CodeGeneratingVisitor::visit(const ir::TryStatement* ts) {
@@ -1866,7 +1880,8 @@ void CodeGeneratingVisitor::visit(const ir::TryStatement* ts) {
    ts->getStatements()->accept(this);
    for (const auto& i : ts->getHandlers()) {
       //caught by reference, so an object of a derived class arrives whole
-      *currentStream.top() << "} catch (const " << i.className << "& " << i.variable << ") {";
+      *currentStream.top() << "} catch (const " << i.className << '&' << (i.variable.empty() ? "" : " " + i.variable)
+                           << ") {";
       writeTrailingComment(i.comment);
       current_symbol_table = i.statements->getSymbolTable();
       i.statements->accept(this);

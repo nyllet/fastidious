@@ -18,10 +18,15 @@
 
 #include <algorithm>
 #include "ast/expression_node.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/call_expr.hpp"
+#include "ast/name_expr.hpp"
+#include "ast/positional_argument.hpp"
 #include "ast/try_statement.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
+#include "python_exceptions.hpp"
 #include "semantic_validator.hpp"
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
@@ -45,6 +50,27 @@ void RaiseStatement::accept(TypeInferenceVisitor* tiv) const {
 }
 
 std::unique_ptr<ir::StatementNode> RaiseStatement::cloneAsIr() const {
+   if (myRaised == nullptr) {
+      return std::make_unique<ir::RaiseStatement>(nullptr);
+   }
+   //one of python's own exceptions is one of the standard library's
+   const auto* const built = dynamic_cast<const CallExpr*>(myRaised.get());
+   const auto* const named = built == nullptr ? nullptr : dynamic_cast<const NameExpr*>(built->getExpression());
+   if (named != nullptr && python_exceptions::isUnderstood(named->getName())
+       && named->getSymbolTable()->findClass(named->getName()) == nullptr) {
+      std::unique_ptr<ir::NameExpr> thrown
+         = std::make_unique<ir::NameExpr>(python_exceptions::thrownAs(named->getName()), BuiltinType::Unknown);
+      thrown->setRuntimeHeader("<stdexcept>");
+      std::unique_ptr<ir::ArgumentListNode> message = std::make_unique<ir::ArgumentListNode>();
+      if (built->getArguments() != nullptr) {
+         for (const auto& i : built->getArguments()->getArguments()) {
+            const auto* const positional = dynamic_cast<const PositionalArgument*>(i.get());
+            message->append(loweredAsAnOwnedString(positional == nullptr ? *i : *positional->getArgument()));
+         }
+      }
+      return std::make_unique<ir::RaiseStatement>(
+         std::make_unique<ir::CallExpr>("", std::move(thrown), std::move(message)));
+   }
    return std::make_unique<ir::RaiseStatement>(myRaised->cloneAsIr());
 }
 
@@ -65,11 +91,11 @@ namespace ir {
    }
 
    std::set<std::string> RaiseStatement::getSourceIncludes() const {
-      return myRaised->getSourceIncludes();
+      return myRaised == nullptr ? std::set<std::string>() : myRaised->getSourceIncludes();
    }
 
    bool RaiseStatement::isUsingCommandLineArguments() const {
-      return myRaised->isUsingCommandLineArguments();
+      return myRaised != nullptr && myRaised->isUsingCommandLineArguments();
    }
 }
 
@@ -78,7 +104,9 @@ ExceptClause::ExceptClause(const yy::location& loc, std::string className, std::
    : myLocation(loc), myClassName(std::move(className)), myVariable(std::move(variable)),
      myStatements(std::move(statements)) {
    //the object caught belongs to the handler alone, as a loop variable belongs to its body
-   myStatements->getSymbolTable()->insert(loc, myVariable);
+   if (!myVariable.empty()) {
+      myStatements->getSymbolTable()->insert(loc, myVariable);
+   }
 }
 
 const std::string& ExceptClause::getClassName() const {
@@ -121,8 +149,12 @@ void TryStatement::accept(TypeInferenceVisitor* tiv) const {
 std::unique_ptr<ir::StatementNode> TryStatement::cloneAsIr() const {
    std::vector<ir::ExceptClause> handlers;
    std::ranges::transform(myHandlers, std::back_inserter(handlers), [](const auto& i) {
+      const bool pythonsOwn = python_exceptions::isUnderstood(i->getClassName())
+                           && i->getStatements()->getSymbolTable()->findClass(i->getClassName()) == nullptr;
       return ir::ExceptClause {
-         .className = i->getClassName(),
+         .className = pythonsOwn ? python_exceptions::caughtAs(i->getClassName()) : i->getClassName(),
+         .header = pythonsOwn ? (i->getClassName() == "Exception" ? "<exception>" : "<stdexcept>")
+                              : '"' + i->getClassName() + ".hpp\"",
          .variable = SymbolTable::generatedNameFor(i->getVariable(), i->getStatements()->getSymbolTable()),
          .statements = i->getStatements()->cloneAsIr(),
          .comment = i->getComment()};
@@ -154,8 +186,7 @@ namespace ir {
    std::set<std::string> TryStatement::getSourceIncludes() const {
       std::set<std::string> retval = myStatements->getSourceIncludes();
       for (const auto& i : myHandlers) {
-         const std::set<std::string> caught = Type::instanceOf(i.className).getSourceIncludes();
-         retval.insert(caught.begin(), caught.end());
+         retval.insert(i.header);
          const std::set<std::string> handled = i.statements->getSourceIncludes();
          retval.insert(handled.begin(), handled.end());
       }

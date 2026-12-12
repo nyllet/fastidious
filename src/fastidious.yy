@@ -737,6 +737,11 @@ statement:
         $$ = std::make_unique<ReturnStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
+     | RAISE end_of_line {
+        //what a handler caught, raised again
+        $$ = std::make_unique<RaiseStatement>(@1, nullptr);
+        $$->add_comment(std::move($2));
+     }
      | RAISE expression end_of_line {
         $$ = std::make_unique<RaiseStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
@@ -778,6 +783,12 @@ except_clause:
         statements->setSymbolTable($7);
         $$ = std::make_unique<ExceptClause>(@1, std::move($2), std::move($4), std::move(statements));
         $$->setComment(std::move($6));
+     }
+   | EXCEPT NAME COLON end_of_line INDENT statements DEDENT {
+        std::unique_ptr<StatementList> statements(std::move($6));
+        statements->setSymbolTable($5);
+        $$ = std::make_unique<ExceptClause>(@1, std::move($2), std::string(), std::move(statements));
+        $$->setComment(std::move($4));
      }
 ;
 

@@ -62,6 +62,7 @@ class StatementNode;
 class StringExpr;
 class TupleExpr;
 class UnaryExpr;
+class ExceptClause;
 class RaiseStatement;
 class TryStatement;
 class WhileStatement;
@@ -163,6 +164,8 @@ public:
    void noteClassNamed(const std::string& name);
    bool answeredAsSuper(const NameExpr&);
    void permitSuperMethodCall(const CallExpr&);
+   void refuseUnreachableHandlers(const TryStatement&);
+   void refuseBroadHandler(const ExceptClause&);
    void refuseMissingBaseInitialiser(const FunctionDefNode&);
    void validateDelMethod(const FunctionDefNode&);
    void validateManagedWith(const WithStatement&);
@@ -231,6 +234,11 @@ private:
    //whether a 'super()' in the body being walked was refused already, which says all
    //there is to say about a base initialiser standing anywhere but first
    bool superWasRefused {false};
+   //how many except handlers the statement being walked stands in, which is where a
+   //bare 'raise' has something to raise again
+   unsigned int handlerDepth {0};
+   //the name of one of python's own exceptions while the raise building it is walked
+   const NameExpr* pythonsOwnBeingRaised {nullptr};
    const MemberAccessExpr* reachedCalleeBeingWalked {nullptr};
    const MemberAccessExpr* reachedReceiverBeingWalked {nullptr};
    //the receiver a member access is about, while its left side is walked. 'self' means

@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/pythons_own_exception_not_understood.py:15.9-13 [ERROR] 'KeyError' is one of python's own exceptions that fastidious does not understand yet. Raise Exception, ValueError or IndexError, or a class derived from one of them

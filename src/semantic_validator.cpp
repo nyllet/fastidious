@@ -59,6 +59,7 @@
 #include "diagnostic_colour.hpp"
 #include "known_names.hpp"
 #include "location.hh"
+#include "python_exceptions.hpp"
 #include "semantic_validator.hpp"
 #include "symbol.hpp"
 #include "type_comment.hpp"
@@ -2498,7 +2499,9 @@ void SemanticValidator::visit(const NameExpr* ne) {
    if (!refuseDunderWithNoCppMeaning(*ne) && !python::builtins::is_builtin_function(ne->getName())
        && !namesAnImportedModule) {
       const Symbol* sym = current_symbol_table->lookup(ne->getName());
-      if (sym == nullptr && !python::builtins::is_builtin_name(ne->getName())) {
+      //python's exceptions that fastidious understands are built where they are raised
+      const bool raisesPythonsOwn = ne == pythonsOwnBeingRaised;
+      if (sym == nullptr && !python::builtins::is_builtin_name(ne->getName()) && !raisesPythonsOwn) {
          namesReportedUndeclared.insert(ne->getName());
          report_error(ne->getLocation(), undeclaredNameComplaint(ne->getName(), current_symbol_table));
          hasErrors = true;
@@ -2892,30 +2895,77 @@ void SemanticValidator::visit(const UnaryExpr* ue) {
    ue->getExpression()->accept(this);
 }
 
+namespace {
+
+   /**
+    * @brief Every class an exception of this name is caught as, itself first.
+    *
+    * Empty for a name that is neither an exception class of the program nor one of
+    * python's that fastidious understands.
+    */
+   std::vector<std::string> exceptionAncestry(const std::string& name, const SymbolTable& scope) {
+      std::vector<std::string> chain;
+      const SymbolTable* body = scope.findClass(name);
+      std::string root = name;
+      if (body != nullptr) {
+         if (!body->derivesFromException()) {
+            return chain;
+         }
+         root = body->rootBaseName();
+         for (; body != nullptr; body = body->getBaseClass()) {
+            chain.push_back(body->getName());
+         }
+      } else if (!python_exceptions::isUnderstood(name)) {
+         return chain;
+      }
+      chain.push_back(root);
+      if (root != "Exception") {
+         chain.emplace_back("Exception");
+      }
+      return chain;
+   }
+
+}
+
 /**
  * @brief Refuses what fastidious cannot throw: anything but an exception built where it is raised.
  *
  * c++ throws a copy of what it is given, so raising a name would throw a copy of the
  * object rather than the object itself, and one caught as its base would be cut down
- * to it. Built on the spot there is nothing to copy.
+ * to it. Built on the spot there is nothing to copy. A bare 'raise' throws again what
+ * a handler caught, which is the one thing it can mean.
  */
 void SemanticValidator::visit(const RaiseStatement* rs) {
-   rs->getRaised()->accept(this);
+   if (rs->getRaised() == nullptr) {
+      if (handlerDepth == 0) {
+         report_error(rs->getLocation(),
+                      "The raise statement is not inside an except clause, so there is no "
+                      "exception to raise again");
+      }
+      return;
+   }
    const auto* const built = dynamic_cast<const CallExpr*>(rs->getRaised());
    const auto* const named = built == nullptr ? nullptr : dynamic_cast<const NameExpr*>(built->getExpression());
-   const SymbolTable* const raised = named == nullptr ? nullptr : current_symbol_table->findClass(named->getName());
-   if (raised != nullptr && raised->derivesFromException()) {
+   const bool pythonsOwn = named != nullptr && python::builtins::is_builtin_exception(named->getName())
+                        && current_symbol_table->lookup(named->getName()) == nullptr;
+   if (!pythonsOwn || python_exceptions::isUnderstood(named->getName())) {
+      pythonsOwnBeingRaised = pythonsOwn ? named : nullptr;
+      rs->getRaised()->accept(this);
+      pythonsOwnBeingRaised = nullptr;
+   }
+   if (named != nullptr && !exceptionAncestry(named->getName(), *current_symbol_table).empty()) {
       return;
    }
-   if (raised != nullptr) {
+   if (pythonsOwn) {
+      report_error(rs->getLocation(), "'" + named->getName()
+                                         + "' is one of python's own exceptions that fastidious does not understand "
+                                           "yet. Raise Exception, ValueError or IndexError, or a class derived from "
+                                           "one of them");
+      return;
+   }
+   if (named != nullptr && current_symbol_table->findClass(named->getName()) != nullptr) {
       report_error(rs->getLocation(),
                    "'" + named->getName() + "' does not derive from Exception, so it cannot be raised");
-      return;
-   }
-   if (named != nullptr && python::builtins::is_builtin_exception(named->getName())) {
-      report_error(rs->getLocation(), "'" + named->getName()
-                                         + "' is one of python's own exceptions, which fastidious does not raise "
-                                           "yet. Derive a class from Exception and raise that");
       return;
    }
    report_error(rs->getLocation(),
@@ -2924,10 +2974,53 @@ void SemanticValidator::visit(const RaiseStatement* rs) {
 }
 
 /**
+ * @brief Refuses a handler that catches nothing an exception could reach it with.
+ *
+ * c++ tries the handlers in the order written, as python does, so one for a class
+ * derived from what an earlier one catches is never reached - which gcc warns about,
+ * and the generated build makes that an error. pylint says E0701 bad-except-order.
+ */
+void SemanticValidator::refuseUnreachableHandlers(const TryStatement& ts) {
+   std::vector<std::string> caughtAbove;
+   for (const auto& handler : ts.getHandlers()) {
+      const std::vector<std::string> ancestry = exceptionAncestry(handler->getClassName(), *current_symbol_table);
+      const auto earlier = std::ranges::find_first_of(ancestry, caughtAbove);
+      if (earlier != ancestry.end()) {
+         report_error(handler->getLocation(), "Bad except clauses order ('" + *earlier + "' is caught above '"
+                                                 + handler->getClassName() + "', so this handler is never reached)");
+      }
+      caughtAbove.push_back(handler->getClassName());
+   }
+}
+
+/**
+ * @brief Refuses 'except Exception' that keeps what it caught.
+ *
+ * It catches whatever the program throws, the failures nobody expected included, and
+ * a handler that does not raise it again hides them. pylint says W0718
+ * broad-exception-caught, and is content where the handler raises again.
+ */
+void SemanticValidator::refuseBroadHandler(const ExceptClause& handler) {
+   if (handler.getClassName() != "Exception" || current_symbol_table->findClass("Exception") != nullptr) {
+      return;
+   }
+   const auto& statements = handler.getStatements()->getStatements();
+   if (std::ranges::any_of(statements, [](const auto& statement) {
+      return dynamic_cast<const RaiseStatement*>(statement.get()) != nullptr;
+   })) {
+      return;
+   }
+   report_error(handler.getLocation(),
+                "Catching too general exception Exception: it catches whatever the program "
+                "throws, the failures nobody expected included. Catch what is expected here, "
+                "or raise it again");
+}
+
+/**
  * @brief Walks a try statement, each handler in a scope of its own.
  *
- * What a handler catches has to be a class derived from Exception, which c++ catches
- * by reference to that class.
+ * What a handler catches has to be an exception - a class derived from one of python's
+ * that fastidious understands, or one of those - which c++ catches by reference.
  */
 void SemanticValidator::visit(const TryStatement* ts) {
    refuseBlockWithNoStatement(ts->getStatements(), ts->getLocation(), "try");
@@ -2935,18 +3028,24 @@ void SemanticValidator::visit(const TryStatement* ts) {
    current_symbol_table = ts->getStatements()->getSymbolTable();
    ts->getStatements()->accept(this);
    current_symbol_table = enclosing;
+   refuseUnreachableHandlers(*ts);
    for (const auto& handler : ts->getHandlers()) {
-      const SymbolTable* const caught = current_symbol_table->findClass(handler->getClassName());
-      if (caught == nullptr || !caught->derivesFromException()) {
-         report_error(handler->getLocation(), "'" + handler->getClassName()
-                                                 + "' is not a class derived from Exception that this program "
-                                                   "declares, so there is nothing of it to catch");
+      const std::string& caught = handler->getClassName();
+      if (exceptionAncestry(caught, *current_symbol_table).empty()) {
+         report_error(handler->getLocation(),
+                      python::builtins::is_builtin_exception(caught)
+                         ? "'" + caught + "' is one of python's own exceptions that fastidious does not understand yet"
+                         : "'" + caught + "' is not a class derived from Exception that this program declares, so "
+                                          "there is nothing of it to catch");
       } else {
-         noteClassNamed(handler->getClassName());
+         noteClassNamed(caught);
       }
+      refuseBroadHandler(*handler);
       refuseBlockWithNoStatement(handler->getStatements(), handler->getLocation(), "except");
       current_symbol_table = handler->getStatements()->getSymbolTable();
+      ++handlerDepth;
       handler->getStatements()->accept(this);
+      --handlerDepth;
       current_symbol_table = enclosing;
    }
 }

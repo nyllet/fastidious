@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/reading_more_than_the_message.py:16.15 [ERROR] a 'ValueError' has no 'args' that fastidious understands: what it carries is its message, written out as the exception itself
