@@ -1,0 +1,2 @@
+tests/negative/keywords/class/override_with_another_signature.py:32.5-7 [ERROR] Signature of 'speak' incompatible with supertype 'Animal': an override takes and answers what the method it replaces does, or c++ declares a second function beside it
+tests/negative/keywords/class/override_with_another_signature.py:38.5-7 [ERROR] Signature of 'size' incompatible with supertype 'Animal': an override takes and answers what the method it replaces does, or c++ declares a second function beside it

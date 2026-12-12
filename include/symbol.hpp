@@ -177,6 +177,10 @@ public:
    void markOverridden();
    bool overrides() const;
    void markOverrides();
+   //a class another derives from, whose object reached through a reference may be one
+   //of the derived classes
+   bool isDerivedFrom() const;
+   void markDerivedFrom();
    bool isFunction() const;
 
    void markAsFunction();
@@ -241,6 +245,7 @@ private:
    bool myIsNamedOutsideAClass {false};
    bool myIsOverridden {false};
    bool myOverrides {false};
+   bool myIsDerivedFrom {false};
    bool myChangesItsInstance {false};
    std::set<std::string> myCalledSiblings;
    bool myIsAssignedOnce {true};

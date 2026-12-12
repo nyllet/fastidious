@@ -60,7 +60,7 @@ ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const st
       myparser->error(loc, problem);
    }
    refuseWhatCannotBeDerivedFrom(myparser, baseLocation);
-   markOverrides();
+   markOverrides(myparser);
    if (myClassAttributes) {
       for (const auto& i : *myClassAttributes) {
          const auto* const attribute = dynamic_cast<const NameExpr*>(i.assignment->getLeftExpression());
@@ -107,9 +107,20 @@ ClassDef::ClassDef(yy::parser* const myparser, const yy::location& loc, const st
  * so is a private name, which python spells after the class it is written in, so that
  * a derived class's is a different method altogether. A static method belongs to its
  * class and replaces nothing.
+ *
+ * An override has to take and answer what the method it replaces does: c++ would
+ * otherwise declare a second function beside it, and a call through the base would
+ * never reach it. mypy refuses the same thing.
  */
-void ClassDef::markOverrides() const {
+void ClassDef::markOverrides(yy::parser* const myparser) const {
    const SymbolTable* const base = mySymbolTable->getBaseClass();
+   for (const SymbolTable* ancestor = base; ancestor != nullptr; ancestor = ancestor->getBaseClass()) {
+      Symbol* const declared
+         = ancestor->getParent() == nullptr ? nullptr : ancestor->getParent()->lookupInThisScope(ancestor->getName());
+      if (declared != nullptr) {
+         declared->markDerivedFrom();
+      }
+   }
    if (base == nullptr || myFunctions == nullptr) {
       return;
    }
@@ -122,6 +133,14 @@ void ClassDef::markOverrides() const {
       Symbol* const own = mySymbolTable->lookupInThisScope(method);
       Symbol* const replaced = base->lookupMember(method);
       if (own == nullptr || replaced == nullptr || !replaced->isFunction() || replaced->isStaticMethod()) {
+         continue;
+      }
+      if (own->getParameterTypes() != replaced->getParameterTypes() || own->getType() != replaced->getType()
+          || own->getRequiredParameterCount() != replaced->getRequiredParameterCount()) {
+         myparser->error(i->getLocation(), "Signature of '" + method + "' incompatible with supertype '"
+                                              + base->getName()
+                                              + "': an override takes and answers what the method it replaces "
+                                                "does, or c++ declares a second function beside it");
          continue;
       }
       own->markOverrides();

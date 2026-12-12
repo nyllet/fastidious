@@ -180,6 +180,7 @@ private:
    std::vector<const ClassDef*> classesWalked;
    void settleAcrossTheHierarchy();
    bool refuseObjectOfAnotherClass(const CallExpr&);
+   void refuseSlicing(const Type& held, const ExpressionNode& value, const yy::location&);
    //whether what is being walked is a part of an expression whose turn c++ chooses
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);

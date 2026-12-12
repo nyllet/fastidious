@@ -524,8 +524,12 @@ void TypeInferenceVisitor::refuseAppendingWhatEnds(const MemberAccessExpr& metho
    if (name == nullptr || name->getName() != "append" || arguments == nullptr) {
       return;
    }
+   const std::vector<Type> holds = method.getLeftExpression()->getType().getParameters();
    for (const auto& argument : arguments->getArguments()) {
       refuseGivingAwayWhatEnds(*expressionInside(*argument), method.getLocation());
+      if (!holds.empty()) {
+         refuseSlicing(holds.front(), *expressionInside(*argument), method.getLocation());
+      }
    }
 }
 
@@ -863,6 +867,8 @@ void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
    } else {
       refuseElementsTheAnnotationCannotHold(asn->getLocation(), annotation, assigned);
    }
+   const Type held = annotation.is(BuiltinType::Unknown) ? asn->getLeftExpression()->getType() : annotation;
+   refuseSlicing(held.is(BuiltinType::Unknown) ? assigned : held, *asn->getRightExpression(), asn->getLocation());
    //a subscripted target is an element rather than the name itself - 'scores["a"] = 4'
    //says nothing about what 'scores' is, and everything about what it holds
    const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
@@ -2153,6 +2159,63 @@ bool TypeInferenceVisitor::refuseObjectOfAnotherClass(const CallExpr& call) {
 }
 
 /**
+ * @brief Refuses a copy that keeps only the base part of an object.
+ *
+ * python stores the object itself wherever it goes. c++ stores a value of the declared
+ * class, so a 'Dog' kept where an 'Animal' is held is cut down to its 'Animal' part and
+ * forgets its overrides. A parameter is a reference, the one way an object reaches a
+ * place declared for its base whole, so copying one of a class something derives from
+ * does the same, out of sight. Handing either to a function is not a copy, and fine.
+ */
+void TypeInferenceVisitor::refuseSlicing(const Type& held, const ExpressionNode& value, const yy::location& loc) {
+   const Type wanted = held.is(BuiltinType::Optional) ? held.getValueType() : held;
+   const ExpressionList* elements = nullptr;
+   if (const auto* const list = dynamic_cast<const ListExpr*>(&value); list != nullptr) {
+      elements = list->getElements();
+   } else if (const auto* const tuple = dynamic_cast<const TupleExpr*>(&value); tuple != nullptr) {
+      elements = tuple->getElements();
+   }
+   if (elements != nullptr) {
+      std::size_t at = 0;
+      for (const auto& element : *elements) {
+         const std::vector<Type>& holds = wanted.getParameters();
+         const bool sameForAll = wanted.is(BuiltinType::List);
+         if (!holds.empty() && (sameForAll || at < holds.size())) {
+            refuseSlicing(sameForAll ? holds.front() : holds[at], *element, loc);
+         }
+         ++at;
+      }
+      return;
+   }
+   const Type given = value.getType();
+   if (!wanted.is(BuiltinType::Instance) || !given.is(BuiltinType::Instance)) {
+      return;
+   }
+   const SymbolTable* const holds = current_symbol_table->findClass(wanted.getClassName());
+   if (holds != nullptr && given.getClassName() != wanted.getClassName()) {
+      report_error(loc, isAnObjectOf(given, *holds, *current_symbol_table)
+                           ? "a '" + given.getClassName() + "' stored where " + describeWithArticle(wanted)
+                                + " is held keeps only its '" + wanted.getClassName()
+                                + "' part: c++ copies what the declared class has and no more, so what the '"
+                                + given.getClassName() + "' adds and overrides is lost. Keep it as a '"
+                                + given.getClassName() + "', or hand it to a function taking "
+                                + describeWithArticle(wanted)
+                           : "incompatible types in assignment: '" + given.getClassName() + "' cannot be stored as "
+                                + describeWithArticle(wanted));
+      return;
+   }
+   const auto* const named = dynamic_cast<const NameExpr*>(&value);
+   const Symbol* const symbol = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+   const Symbol* const declared = current_symbol_table->lookup(wanted.getClassName());
+   if (symbol != nullptr && symbol->isParameter() && declared != nullptr && declared->isDerivedFrom()) {
+      report_error(loc, "'" + named->getName() + "' may be any class derived from '" + wanted.getClassName()
+                           + "', and a copy of it keeps only the '" + wanted.getClassName()
+                           + "' part, losing what the derived class adds and overrides. Use '" + named->getName()
+                           + "' itself, which reaches the whole object");
+   }
+}
+
+/**
  * @brief Counts a call's arguments against what it is calling.
  *
  * Three shapes reach here and all three generated c++ that would not compile: building
@@ -3064,6 +3127,9 @@ void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
                                          + describeWithArticle(currentReturnType)
                                          + " says 'return None' for the empty one");
       return;
+   }
+   if (en != nullptr) {
+      refuseSlicing(currentReturnType, *en, rs->getLocation());
    }
    if (tooWideForTheDeclaration(currentReturnType, returned)) {
       report_error(rs->getLocation(),

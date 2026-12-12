@@ -833,6 +833,16 @@ optional_base_class:
        driver.lexer_state.baseOfClassBeingOpened = $2;
        $$ = driver.lexer_state.baseOfClassBeingOpened;
     }
+   | LPAR NAME COMMA further_bases RPAR {
+       error(@4, "a class derives from one other class here: deriving from more than one is not understood yet");
+       driver.lexer_state.baseOfClassBeingOpened = $2;
+       $$ = driver.lexer_state.baseOfClassBeingOpened;
+    }
+;
+
+further_bases:
+    NAME
+   | further_bases COMMA NAME
 ;
 
 type_hint_list:

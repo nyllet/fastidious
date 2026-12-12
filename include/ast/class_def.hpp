@@ -149,7 +149,7 @@ public:
 
 private:
    void refuseWhatCannotBeDerivedFrom(yy::parser* const, const yy::location& baseLocation) const;
-   void markOverrides() const;
+   void markOverrides(yy::parser* const) const;
    std::string myDocString;
    std::string myName;
    std::string myBaseName;

@@ -1,0 +1,1 @@
+tests/negative/keywords/class/derived_from_more_than_one_class.py:35.21-27 [ERROR] a class derives from one other class here: deriving from more than one is not understood yet

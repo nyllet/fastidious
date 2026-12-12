@@ -122,6 +122,14 @@ void Symbol::markOverrides() {
    myOverrides = true;
 }
 
+bool Symbol::isDerivedFrom() const {
+   return myIsDerivedFrom;
+}
+
+void Symbol::markDerivedFrom() {
+   myIsDerivedFrom = true;
+}
+
 void Symbol::markDeclaredAt(const yy::location& loc) {
    first_location = loc;
 }
