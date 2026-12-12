@@ -352,7 +352,8 @@ The project is young, and a lot of what makes Python pleasant is still missing.
 
 **Works today:** classes with methods, attributes and `@staticmethod`,
 a class derived from one other, built through `super().__init__(...)`,
-overriding a method, and calling the base's version with `super()`,
+overriding a method, and calling the base's version with `super()` or
+through the class, as in `Animal.speak(my_dog)`,
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them

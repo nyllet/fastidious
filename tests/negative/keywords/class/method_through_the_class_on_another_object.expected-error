@@ -1,0 +1,1 @@
+tests/negative/keywords/class/method_through_the_class_on_another_object.py:40.11-22 [ERROR] Argument 1 to 'speak' of 'Animal' has incompatible type 'Rock'; expected 'Animal'

@@ -222,6 +222,8 @@ private:
    const NameExpr* superOfTheBaseInitialiser {nullptr};
    //the 'super' of each 'super().method(...)' in a method of a derived class
    std::set<const NameExpr*> supersOfABaseMethodCall;
+   //'self' as the object of 'Animal.speak(self)', where it is the one thing it may be
+   std::set<const NameExpr*> selvesRunOnThroughTheClass;
    //whether a 'super()' in the body being walked was refused already, which says all
    //there is to say about a base initialiser standing anywhere but first
    bool superWasRefused {false};

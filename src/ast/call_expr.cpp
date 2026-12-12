@@ -37,6 +37,7 @@
 #include <cstddef>
 #include <optional>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -395,6 +396,38 @@ namespace {
       return std::make_unique<ir::CallExpr>(
          "", std::make_unique<ir::NameExpr>(name, callType),
          arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
+   }
+
+   /**
+    * 'Animal.speak(my_dog)', which is that one function run on the object the first
+    * argument is: 'my_dog.Animal::speak()'. nullptr for any other call.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredCallThroughTheClass(const MemberAccessExpr& method,
+                                                                  const ArgumentListNode* arguments,
+                                                                  const Type& callType) {
+      const auto* const named = dynamic_cast<const NameExpr*>(method.getLeftExpression());
+      const auto* const called = dynamic_cast<const NameExpr*>(method.getRightExpression());
+      const SymbolTable* const declaring
+         = named == nullptr ? nullptr : named->getSymbolTable()->findClass(named->getName());
+      const Symbol* const declared
+         = declaring == nullptr || called == nullptr ? nullptr : declaring->lookupMember(called->getName());
+      const auto* const object = arguments == nullptr || arguments->getArguments().empty()
+                                  ? nullptr
+                                  : dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+      if (declared == nullptr || declared->isStaticMethod() || object == nullptr) {
+         return nullptr;
+      }
+      const auto& given = arguments->getArguments();
+      std::unique_ptr<ir::ArgumentListNode> rest = std::make_unique<ir::ArgumentListNode>();
+      for (const auto& i : given | std::views::drop(1)) {
+         rest->append(i->cloneAsIr());
+      }
+      const std::string name = named->getName() + "::" + SymbolTable::generatedNameFor(called->getName());
+      return std::make_unique<ir::CallExpr>(
+         "",
+         std::make_unique<ir::MemberAccessExpr>(object->getArgument()->cloneAsIr(),
+                                                std::make_unique<ir::NameExpr>(name, callType), callType),
+         std::move(rest));
    }
 
    std::unique_ptr<ir::ExpressionNode> loweredMethodCall(const MemberAccessExpr& method,
@@ -768,6 +801,9 @@ std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
    if (method != nullptr) {
       std::unique_ptr<ir::ExpressionNode> rewritten = loweredSuperCall(*method, myArguments.get(), getType());
+      if (rewritten == nullptr) {
+         rewritten = loweredCallThroughTheClass(*method, myArguments.get(), getType());
+      }
       if (rewritten == nullptr) {
          rewritten = loweredMethodCall(*method, functionName, myArguments.get(), getType());
       }

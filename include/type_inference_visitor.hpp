@@ -179,6 +179,7 @@ private:
    //the object can be settled across a hierarchy once all of them are known
    std::vector<const ClassDef*> classesWalked;
    void settleAcrossTheHierarchy();
+   bool refuseObjectOfAnotherClass(const CallExpr&);
    //whether what is being walked is a part of an expression whose turn c++ chooses
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);

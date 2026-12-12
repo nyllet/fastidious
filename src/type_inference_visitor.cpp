@@ -2103,6 +2103,55 @@ void TypeInferenceVisitor::refuseWrongArguments(const CallExpr& call, const Symb
                                        + (given == 1 ? " was given" : " were given"));
 }
 
+namespace {
+   /** Whether a value is an object of this class, or of a class derived from it. */
+   bool isAnObjectOf(const Type& value, const SymbolTable& wanted, const SymbolTable& scope) {
+      const SymbolTable* held = value.is(BuiltinType::Instance) ? scope.findClass(value.getClassName()) : nullptr;
+      while (held != nullptr && held != &wanted) {
+         held = held->getBaseClass();
+      }
+      return held != nullptr;
+   }
+}
+
+/**
+ * @brief Refuses 'Animal.speak(x)' where 'x' is not an Animal for the method to run on.
+ *
+ * Answers whether the call is that shape at all, a method reached through its class
+ * with its object as the first argument, which is counted with the object standing for
+ * 'self'.
+ */
+bool TypeInferenceVisitor::refuseObjectOfAnotherClass(const CallExpr& call) {
+   const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const named = through == nullptr ? nullptr : dynamic_cast<const NameExpr*>(through->getLeftExpression());
+   const auto* const method
+      = through == nullptr ? nullptr : dynamic_cast<const NameExpr*>(through->getRightExpression());
+   const SymbolTable* const declaring = named == nullptr ? nullptr : current_symbol_table->findClass(named->getName());
+   const Symbol* const declared
+      = declaring == nullptr || method == nullptr ? nullptr : declaring->lookupMember(method->getName());
+   if (declared == nullptr || !declared->isFunction() || declared->isStaticMethod() || call.getArguments() == nullptr
+       || call.getArguments()->getArguments().empty()) {
+      return false;
+   }
+   const ExpressionNode* const object = argumentInside(*call.getArguments()->getArguments().front());
+   if (object != nullptr && object->getType().is(BuiltinType::Instance)
+       && !isAnObjectOf(object->getType(), *declaring, *current_symbol_table)) {
+      report_error(call.getLocation(), "Argument 1 to '" + method->getName() + "' of '" + named->getName()
+                                          + "' has incompatible type '" + object->getType().getClassName()
+                                          + "'; expected '" + named->getName() + "'");
+      return true;
+   }
+   if (object == nullptr || !isAnObjectOf(object->getType(), *declaring, *current_symbol_table)) {
+      report_error(call.getLocation(), "'" + named->getName()
+                                          + "' is a class, and a method is called on an instance of one rather than "
+                                            "on the class itself. Build one first, as in 'thing = "
+                                          + named->getName() + "(...)', and call the method on that");
+      return true;
+   }
+   refuseWrongArguments(call, *declared, 0, method->getName());
+   return true;
+}
+
 /**
  * @brief Counts a call's arguments against what it is calling.
  *
@@ -2113,6 +2162,9 @@ void TypeInferenceVisitor::refuseWrongArguments(const CallExpr& call, const Symb
  */
 void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
    const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   if (refuseObjectOfAnotherClass(call)) {
+      return;
+   }
    if (through != nullptr) {
       const Type receiver = through->getLeftExpression()->getType();
       const auto* const method = dynamic_cast<const NameExpr*>(through->getRightExpression());

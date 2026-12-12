@@ -527,12 +527,27 @@ void SemanticValidator::permitSuperMethodCall(const CallExpr& call) {
    selfWasUsed = true;
 }
 
+namespace {
+   /** A call's first argument when it is written without a keyword, or nullptr. */
+   const PositionalArgument* firstPositionalArgument(const CallExpr& call) {
+      const ArgumentListNode* const arguments = call.getArguments();
+      if (arguments == nullptr || arguments->getArguments().empty()) {
+         return nullptr;
+      }
+      return dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+   }
+}
+
 /**
- * @brief Refuses a method called on the class that declares it.
+ * @brief Refuses a method called on the class that declares it, with no object to run on.
  *
  * python's unbound form leaves 'self' with nothing to bind to - mypy answers 'Missing
  * positional argument "self"' and pylint E1120 no-value-for-parameter - and c++ has no
  * call of that shape at all, a member function needing an object to act on.
+ *
+ * Given an argument, the first one may be that object: 'Animal.speak(my_dog)' is the
+ * method as 'Animal' declares it, which c++ writes 'my_dog.Animal::speak()'. Whether
+ * it is one is a question about its type, which TypeInferenceVisitor answers.
  */
 void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
    const auto* const throughSomething = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
@@ -546,6 +561,17 @@ void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
       const auto* const field = dynamic_cast<const NameExpr*>(throughSomething->getRightExpression());
       const Symbol* const member
          = declaring == nullptr || field == nullptr ? nullptr : declaring->lookupMember(field->getName());
+      const PositionalArgument* const object = firstPositionalArgument(call);
+      if (declaring != nullptr && member != nullptr && member->isFunction() && !member->isStaticMethod()
+          && object != nullptr) {
+         //'self' is the object here, which is written 'this'
+         if (const auto* const self = dynamic_cast<const NameExpr*>(object->getArgument());
+             self != nullptr && self->getName() == "self") {
+            selvesRunOnThroughTheClass.insert(self);
+            selfWasUsed = true;
+         }
+         return;
+      }
       if (declaring != nullptr && (member == nullptr || !member->isStaticMethod())) {
          report_error(call.getLocation(),
                       "'" + receiver->getName()
@@ -2447,7 +2473,7 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //front of a member - so a bare one reaches the generated c++ as a name c++ never
    //declared. __enter__'s 'return self' is the exception: lowering drops it, a
    //constructor having nothing to return
-   if (ne->getName() == "self" && ne != receiverBeingWalked) {
+   if (ne->getName() == "self" && ne != receiverBeingWalked && !selvesRunOnThroughTheClass.contains(ne)) {
       report_error(ne->getLocation(),
                    "'self' is the object itself rather than one of its values: write "
                    "'self.<attribute>' or call a method on it");
