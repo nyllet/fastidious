@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/catching_what_is_not_an_exception.py:28.5-10 [ERROR] 'Point' is not a class derived from Exception that this program declares, so there is nothing of it to catch

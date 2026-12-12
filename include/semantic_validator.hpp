@@ -62,6 +62,8 @@ class StatementNode;
 class StringExpr;
 class TupleExpr;
 class UnaryExpr;
+class RaiseStatement;
+class TryStatement;
 class WhileStatement;
 class WithStatement;
 
@@ -180,6 +182,8 @@ public:
    void visit(const StringExpr*) override;
    void visit(const TupleExpr*) override;
    void visit(const UnaryExpr*) override;
+   void visit(const RaiseStatement*) override;
+   void visit(const TryStatement*) override;
    void visit(const WhileStatement*) override;
    void visit(const WithStatement*) override;
 

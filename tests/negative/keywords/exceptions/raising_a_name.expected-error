@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/raising_a_name.py:19.5-9 [ERROR] fastidious raises an exception built where it is raised, of a class derived from Exception, as in 'raise CustomError(...)'

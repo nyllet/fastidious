@@ -98,7 +98,8 @@ namespace ir {
       const ArgumentListNode* getBaseArguments() const;
       /** Whatever was written above and beside the call that builds the base. */
       const std::string& getBaseComment() const;
-      void setBaseInitialiser(std::string base, std::unique_ptr<ArgumentListNode> arguments, std::string comment);
+      void setBaseInitialiser(std::string base, std::string header, std::unique_ptr<ArgumentListNode> arguments,
+                              std::string comment);
       bool isUsingCommandLineArguments() const override;
       bool needsStatementTerminator() const override;
       void setPrivate(bool);
@@ -111,6 +112,7 @@ namespace ir {
       bool myOnlyReads {false};
       std::string myInertFlag;
       std::string myBaseName;
+      std::string myBaseHeader;
       std::unique_ptr<ArgumentListNode> myBaseArguments;
       std::string myBaseComment;
       std::string name;

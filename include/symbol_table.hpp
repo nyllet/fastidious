@@ -69,6 +69,14 @@ public:
    [[nodiscard]] Symbol* lookupMember(const std::string& name) const;
    [[nodiscard]] const SymbolTable* getBaseClass() const;
    void setBaseClass(const SymbolTable* base);
+   /** The name the class line gives as the base, whether or not it is a class of the program. */
+   [[nodiscard]] const std::string& getBaseClassName() const;
+   void setBaseClassName(std::string name);
+   /** Whether python's Exception is where this class's bases end, which makes it one c++ can throw. */
+   [[nodiscard]] bool derivesFromException() const;
+   /** The base as c++ spells it, and the header that declares it. */
+   [[nodiscard]] std::string cppBaseName() const;
+   [[nodiscard]] std::string baseHeader() const;
 
    /**
     * @brief A name no scope in this module declares, starting from the one wanted.
@@ -122,6 +130,7 @@ private:
    bool isClass;
    SymbolTable* parent_ {};
    const SymbolTable* base_class_ {};
+   std::string base_class_name_;
    std::vector<std::unique_ptr<SymbolTable>> children_;
    std::string table_name_;
    std::string module_name_;

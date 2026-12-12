@@ -127,7 +127,7 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::loweredAsPaddedFloatTe
       std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments)), myString, padding);
 }
 
-std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr() const {
+std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streamed) const {
    if (std::unique_ptr<ir::FstringMiddleNode> padded = loweredAsPaddedFloatText(); padded != nullptr) {
       return padded;
    }
@@ -136,6 +136,9 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr() const {
    //std::format, which reads a view quite happily - the branches writeExpression takes
    std::unique_ptr<ir::ExpressionNode> placeholder;
    if (myExpression != nullptr) {
+      placeholder = loweredAsMessage(*myExpression, !streamed);
+   }
+   if (myExpression != nullptr && placeholder == nullptr) {
       placeholder = myFormatSpec.empty() ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr();
    }
    return std::make_unique<ir::FstringMiddleNode>(std::move(placeholder), myString, loweredFormatSpec());

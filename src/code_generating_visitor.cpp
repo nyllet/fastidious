@@ -43,6 +43,7 @@
 #include "ast/tuple_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/unary_expr.hpp"
+#include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
 #include "builtin_types.hpp"
@@ -1850,6 +1851,28 @@ void CodeGeneratingVisitor::visit(const ir::UnaryExpr* ue) {
    if (needsBrackets) {
       *currentStream.top() << ')';
    }
+}
+
+void CodeGeneratingVisitor::visit(const ir::RaiseStatement* rs) {
+   *currentStream.top() << "throw ";
+   rs->getRaised()->accept(this);
+}
+
+void CodeGeneratingVisitor::visit(const ir::TryStatement* ts) {
+   *currentStream.top() << "try {";
+   writeTrailingComment(ts->getComment());
+   SymbolTable* const enclosing = current_symbol_table;
+   current_symbol_table = ts->getStatements()->getSymbolTable();
+   ts->getStatements()->accept(this);
+   for (const auto& i : ts->getHandlers()) {
+      //caught by reference, so an object of a derived class arrives whole
+      *currentStream.top() << "} catch (const " << i.className << "& " << i.variable << ") {";
+      writeTrailingComment(i.comment);
+      current_symbol_table = i.statements->getSymbolTable();
+      i.statements->accept(this);
+   }
+   current_symbol_table = enclosing;
+   *currentStream.top() << "}\n";
 }
 
 void CodeGeneratingVisitor::visit(const ir::WhileStatement* ws) {

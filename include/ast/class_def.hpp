@@ -75,6 +75,7 @@ namespace ir {
       void accept(CodeGeneratingVisitor*) const override;
       /** The class this one derives from, or empty. */
       const std::string& getBaseName() const;
+      void setBaseHeader(std::string);
       /** Whether the class is built by its base's constructor, having none of its own. */
       bool inheritsConstructors() const;
       void setInheritsConstructors(bool);
@@ -92,6 +93,7 @@ namespace ir {
       std::string myDocString;
       std::string myName;
       std::string myBaseName;
+      std::string myBaseHeader;
       bool myInheritsConstructors {false};
       std::unique_ptr<FunctionDefList> myFunctions;
       std::vector<MemberVariable> myMemberVariables;

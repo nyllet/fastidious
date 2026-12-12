@@ -51,6 +51,7 @@
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
+#include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
 #include "builtins.hpp"
@@ -1626,7 +1627,7 @@ bool SemanticValidator::answeredAsSuper(const NameExpr& name) {
    }
    superWasRefused = true;
    const SymbolTable* const writtenIn = current_symbol_table->getClosestClass();
-   if (writtenIn != nullptr && writtenIn->getBaseClass() == nullptr) {
+   if (writtenIn != nullptr && writtenIn->getBaseClassName().empty()) {
       report_error(name.getLocation(),
                    "'" + writtenIn->getName() + "' derives from no other class, so 'super()' has no base to name");
       return true;
@@ -1708,6 +1709,15 @@ namespace {
       }
       if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement); loop != nullptr) {
          return loopNeverFallsThrough(*loop);
+      }
+      //a raise leaves as surely as a return, and owes nothing after it
+      if (dynamic_cast<const RaiseStatement*>(statement) != nullptr) {
+         return true;
+      }
+      if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement); attempt != nullptr) {
+         return definitelyReturns(attempt->getStatements())
+             && std::ranges::all_of(attempt->getHandlers(),
+                                    [](const auto& handler) { return definitelyReturns(handler->getStatements()); });
       }
       //a 'for' never counts: it may run no times at all, and then the body proves
       //nothing about what happens after it
@@ -1983,11 +1993,13 @@ void SemanticValidator::refuseMissingBaseInitialiser(const FunctionDefNode& fdn)
    const SymbolTable* const declaring
       = fdn.getCurrentSymbolTable() == nullptr ? nullptr : fdn.getCurrentSymbolTable()->getParent();
    const SymbolTable* const base = declaring == nullptr ? nullptr : declaring->getBaseClass();
-   const bool missing = fdn.isMemberFunction() && fdn.getName() == "__init__" && base != nullptr
+   const bool derives = declaring != nullptr && !declaring->getBaseClassName().empty();
+   const bool missing = fdn.isMemberFunction() && fdn.getName() == "__init__" && derives
                      && fdn.getBaseInitialiser() == nullptr && !superWasRefused;
    superOfTheBaseInitialiser = nullptr;
-   if (missing && base->lookupMember("__init__") != nullptr) {
-      report_error(fdn.getLocation(), "__init__ method from base class '" + base->getName()
+   //an exception is built from its message, which nothing but its base can hold
+   if (missing && (base == nullptr || base->lookupMember("__init__") != nullptr || base->derivesFromException())) {
+      report_error(fdn.getLocation(), "__init__ method from base class '" + declaring->getBaseClassName()
                                          + "' is not called first. c++ builds a base before anything else in the "
                                            "constructor, so 'super().__init__(...)' is its first statement");
    }
@@ -2878,6 +2890,65 @@ void SemanticValidator::visit(const TupleExpr* te) {
 
 void SemanticValidator::visit(const UnaryExpr* ue) {
    ue->getExpression()->accept(this);
+}
+
+/**
+ * @brief Refuses what fastidious cannot throw: anything but an exception built where it is raised.
+ *
+ * c++ throws a copy of what it is given, so raising a name would throw a copy of the
+ * object rather than the object itself, and one caught as its base would be cut down
+ * to it. Built on the spot there is nothing to copy.
+ */
+void SemanticValidator::visit(const RaiseStatement* rs) {
+   rs->getRaised()->accept(this);
+   const auto* const built = dynamic_cast<const CallExpr*>(rs->getRaised());
+   const auto* const named = built == nullptr ? nullptr : dynamic_cast<const NameExpr*>(built->getExpression());
+   const SymbolTable* const raised = named == nullptr ? nullptr : current_symbol_table->findClass(named->getName());
+   if (raised != nullptr && raised->derivesFromException()) {
+      return;
+   }
+   if (raised != nullptr) {
+      report_error(rs->getLocation(),
+                   "'" + named->getName() + "' does not derive from Exception, so it cannot be raised");
+      return;
+   }
+   if (named != nullptr && python::builtins::is_builtin_exception(named->getName())) {
+      report_error(rs->getLocation(), "'" + named->getName()
+                                         + "' is one of python's own exceptions, which fastidious does not raise "
+                                           "yet. Derive a class from Exception and raise that");
+      return;
+   }
+   report_error(rs->getLocation(),
+                "fastidious raises an exception built where it is raised, of a class derived "
+                "from Exception, as in 'raise CustomError(...)'");
+}
+
+/**
+ * @brief Walks a try statement, each handler in a scope of its own.
+ *
+ * What a handler catches has to be a class derived from Exception, which c++ catches
+ * by reference to that class.
+ */
+void SemanticValidator::visit(const TryStatement* ts) {
+   refuseBlockWithNoStatement(ts->getStatements(), ts->getLocation(), "try");
+   SymbolTable* const enclosing = current_symbol_table;   //see visit(ForStatementNode)
+   current_symbol_table = ts->getStatements()->getSymbolTable();
+   ts->getStatements()->accept(this);
+   current_symbol_table = enclosing;
+   for (const auto& handler : ts->getHandlers()) {
+      const SymbolTable* const caught = current_symbol_table->findClass(handler->getClassName());
+      if (caught == nullptr || !caught->derivesFromException()) {
+         report_error(handler->getLocation(), "'" + handler->getClassName()
+                                                 + "' is not a class derived from Exception that this program "
+                                                   "declares, so there is nothing of it to catch");
+      } else {
+         noteClassNamed(handler->getClassName());
+      }
+      refuseBlockWithNoStatement(handler->getStatements(), handler->getLocation(), "except");
+      current_symbol_table = handler->getStatements()->getSymbolTable();
+      handler->getStatements()->accept(this);
+      current_symbol_table = enclosing;
+   }
 }
 
 void SemanticValidator::visit(const WhileStatement* ws) {

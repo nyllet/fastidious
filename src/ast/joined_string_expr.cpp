@@ -54,6 +54,14 @@ namespace ir {
 
 }
 
+std::unique_ptr<ir::ExpressionNode> JoinedStringExpr::cloneAsIrStreamed() const {
+   std::unique_ptr<ir::JoinedStringExpr> res = std::make_unique<ir::JoinedStringExpr>();
+   for (const auto& i : *myMiddleList) {
+      res->append(i->cloneAsIr(true));
+   }
+   return res;
+}
+
 std::unique_ptr<ir::ExpressionNode> JoinedStringExpr::cloneAsIr() const {
    std::unique_ptr<ir::JoinedStringExpr> res = std::make_unique<ir::JoinedStringExpr>();
    for (const auto& i : *myMiddleList) {

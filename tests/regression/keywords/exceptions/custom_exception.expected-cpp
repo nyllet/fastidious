@@ -1,0 +1,112 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(custom_exception LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(custom_exception ${SOURCES})
+
+==== include/CustomError.hpp
+#pragma once
+
+#include <stdexcept>
+#include <string>
+
+/** @brief A custom exception for demonstration purposes ... */
+class CustomError : public std::runtime_error {
+public:
+/** @brief Keep the message, as the base and as an attribute of its own ... */
+explicit CustomError(const std::string& message_);
+
+std::string message;
+};
+
+==== include/EmptyNameError.hpp
+#pragma once
+
+#include "CustomError.hpp"
+
+/** @brief Raised for a name with nothing in it ... */
+class EmptyNameError : public CustomError {
+public:
+using CustomError::CustomError;
+
+};
+
+==== src/classes/CustomError.cpp
+#include "CustomError.hpp"
+#include <stdexcept>
+#include <string>
+
+std::string check_value(int value);
+std::string check_name(const std::string& name);
+
+CustomError::CustomError(const std::string& message_)
+: std::runtime_error(message_) {
+this->message = message_;
+
+}
+
+==== src/custom_exception.cpp
+#include "CustomError.hpp"
+#include "EmptyNameError.hpp"
+#include <iostream>
+#include <string>
+/** @brief Define an exception of its own, raise it and catch it ... */
+std::string check_value(int value);
+std::string check_name(const std::string& name);
+
+/** @brief Raise the custom exception for zero, and describe anything else ... */
+std::string check_value(int value) {
+if (value == 0) {
+throw CustomError("Value cannot be zero!");
+}
+
+return "Value is: " + std::to_string(value);
+
+}
+
+
+/** @brief Raise an exception of a derived class, caught as its base ... */
+std::string check_name(const std::string& name) {
+if (name.empty()) {
+throw EmptyNameError("A name cannot be empty!");
+}
+
+return "Name is: " + name;
+
+}
+
+
+/** @brief Call each check with a good value and a bad one ... */
+int main() {
+try {
+std::cout << check_value(5) << '\n';
+std::cout << check_value(0) << '\n';
+std::cout << "not reached" << '\n';
+} catch (const CustomError& e) {
+std::cout << "Caught an error: " << e.what() << '\n';
+std::cout << e.message << '\n';
+}
+
+try {
+std::cout << check_name("Ada") << '\n';
+std::cout << check_name("") << '\n';
+} catch (const CustomError& e) {
+std::cout << e.what() << '\n';
+}
+
+
+}

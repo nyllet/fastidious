@@ -1,0 +1,2 @@
+tests/negative/keywords/exceptions/exception_built_without_a_message.py:22.9-24 [ERROR] an exception is built from one str, the message it carries - which is what c++'s std::runtime_error holds, and what python answers for str() of it
+tests/negative/keywords/exceptions/exception_built_without_a_message.py:29.15-24 [ERROR] an exception is built from one str, the message it carries - which is what c++'s std::runtime_error holds, and what python answers for str() of it

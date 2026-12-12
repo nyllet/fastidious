@@ -45,6 +45,8 @@ public:
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
+   /** Lowered for a print, which writes each piece to the stream rather than joining them. */
+   std::unique_ptr<ir::ExpressionNode> cloneAsIrStreamed() const;
    const FstringMiddleList* getMiddleList() const;
    Type getType() const override;
 

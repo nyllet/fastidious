@@ -63,6 +63,8 @@ class StatementNode;
 class StringExpr;
 class TupleExpr;
 class UnaryExpr;
+class RaiseStatement;
+class TryStatement;
 class WhileStatement;
 class WithStatement;
 
@@ -113,6 +115,8 @@ public:
    void visit(const StringExpr*) override;
    void visit(const TupleExpr*) override;
    void visit(const UnaryExpr*) override;
+   void visit(const RaiseStatement*) override;
+   void visit(const TryStatement*) override;
    void visit(const WhileStatement*) override;
    void visit(const WithStatement*) override;
 
@@ -182,6 +186,7 @@ private:
    bool refuseObjectOfAnotherClass(const CallExpr&);
    void refuseSlicing(const Type& held, const ExpressionNode& value, const yy::location&);
    bool methodWritesItsObject(const MemberAccessExpr&) const;
+   bool refuseExceptionWithoutItsMessage(const CallExpr&);
    //whether what is being walked is a part of an expression whose turn c++ chooses
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);

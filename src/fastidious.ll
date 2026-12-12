@@ -277,6 +277,21 @@ if (!driver.lexer_state.indent_stack.size())
    return yy::parser::make_CONTINUE(driver.location);
 }
 
+"except" {
+   static_assert(python::builtins::is_keyword("except"), std::string("'except' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_EXCEPT(driver.location);
+}
+
+"raise" {
+   static_assert(python::builtins::is_keyword("raise"), std::string("'raise' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_RAISE(driver.location);
+}
+
+"try" {
+   static_assert(python::builtins::is_keyword("try"), std::string("'try' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_TRY(driver.location);
+}
+
 "del" {
    static_assert(python::builtins::is_keyword("del"), std::string("'del' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
     return yy::parser::make_DEL(driver.location);
@@ -556,6 +571,7 @@ if (!driver.lexer_state.indent_stack.size())
            driver.lexer_state.isOpeningClassSymbolTable = false;
            if (!driver.lexer_state.baseOfClassBeingOpened.empty()) {
               new_st->setBaseClass(st->findClass(driver.lexer_state.baseOfClassBeingOpened));
+              new_st->setBaseClassName(driver.lexer_state.baseOfClassBeingOpened);
            }
         }
         SymbolTable* new_st_raw = new_st.get();

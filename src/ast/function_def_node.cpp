@@ -293,7 +293,7 @@ namespace {
 
 std::optional<std::size_t> FunctionDefNode::baseInitialiserPosition() const {
    const SymbolTable* const declaring = mySymbolTable == nullptr ? nullptr : mySymbolTable->getParent();
-   if (!isClassMember || name != "__init__" || declaring == nullptr || declaring->getBaseClass() == nullptr
+   if (!isClassMember || name != "__init__" || declaring == nullptr || declaring->getBaseClassName().empty()
        || myStatements == nullptr) {
       return std::nullopt;
    }
@@ -325,8 +325,9 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
          }
       }
       const ArgumentListNode* const arguments = getBaseInitialiser()->getArguments();
+      const SymbolTable* const declaring = mySymbolTable->getParent();
       retval->setBaseInitialiser(
-         mySymbolTable->getParent()->getBaseClass()->getName(),
+         declaring->cppBaseName(), declaring->baseHeader(),
          arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr(), std::move(comment));
    }
    retval->setComment(getComment()); //whatever was written above the def
@@ -364,9 +365,10 @@ namespace ir {
       return myBaseComment;
    }
 
-   void FunctionDefNode::setBaseInitialiser(std::string base, std::unique_ptr<ArgumentListNode> arguments,
-                                            std::string comment) {
+   void FunctionDefNode::setBaseInitialiser(std::string base, std::string header,
+                                            std::unique_ptr<ArgumentListNode> arguments, std::string comment) {
       myBaseName = std::move(base);
+      myBaseHeader = std::move(header);
       myBaseArguments = std::move(arguments);
       myBaseComment = std::move(comment);
    }
@@ -468,7 +470,7 @@ namespace ir {
                                                          : myStatements->getSourceIncludes());
       retval.insert(stat_includes.begin(), stat_includes.end());
       if (myBaseArguments != nullptr) {
-         retval.insert('"' + myBaseName + ".hpp\"");
+         retval.insert(myBaseHeader);
          const std::set<std::string> base_includes = myBaseArguments->getSourceIncludes();
          retval.insert(base_includes.begin(), base_includes.end());
       }

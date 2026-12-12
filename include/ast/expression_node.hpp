@@ -78,6 +78,13 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expre
 
 /** A str lowered for a place that stores a std::string, where a view will not convert. */
 std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode& expression);
+/**
+ * @brief An exception as python writes it out: the message it carries, nullptr for anything else.
+ *
+ * c++ answers that from what(), as a C string, so where it is concatenated it is made a
+ * std::string first; a stream takes it as it is.
+ */
+std::unique_ptr<ir::ExpressionNode> loweredAsMessage(const ExpressionNode& expression, bool owned);
 
 /** The value of a declaration, owning its characters unless the declaration is a view. */
 std::unique_ptr<ir::ExpressionNode> loweredForDeclaration(const ExpressionNode& value, const Type& declared);

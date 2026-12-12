@@ -149,7 +149,7 @@ void ClassDef::markOverrides(yy::parser* const myparser) const {
 }
 
 void ClassDef::refuseWhatCannotBeDerivedFrom(yy::parser* const myparser, const yy::location& baseLocation) const {
-   if (!myBaseName.empty() && mySymbolTable->getBaseClass() == nullptr) {
+   if (!myBaseName.empty() && mySymbolTable->getBaseClass() == nullptr && !mySymbolTable->derivesFromException()) {
       myparser->error(baseLocation, "'" + myBaseName + "' is not a class declared above this one, so '" + myName
                                        + "' has nothing to derive from");
    }
@@ -175,6 +175,10 @@ namespace ir {
 
    const std::string& ClassDef::getBaseName() const {
       return myBaseName;
+   }
+
+   void ClassDef::setBaseHeader(std::string header) {
+      myBaseHeader = std::move(header);
    }
 
    bool ClassDef::inheritsConstructors() const {
@@ -203,8 +207,8 @@ namespace ir {
 
    std::set<std::string> ClassDef::getSourceIncludes() const {
       std::set<std::string> retval;
-      if (!myBaseName.empty()) {
-         retval.insert('"' + myBaseName + ".hpp\"");
+      if (!myBaseHeader.empty()) {
+         retval.insert(myBaseHeader);
       }
       //only what the signatures need: the bodies are written to the class's own source,
       //which asks for what they name
@@ -405,12 +409,18 @@ std::unique_ptr<ir::StatementNode> ClassDef::cloneAsIr() const {
       = loweredMethods(myFunctions.get(), enterMethod, mySymbolTable->getBaseClass(), members);
    std::vector<ir::ClassAttribute> attributes = loweredAttributes(myClassAttributes.get());
    std::string inertFlag = inertFlagFor(*functions, mySymbolTable);
-   std::unique_ptr<ir::ClassDef> lowered
-      = std::make_unique<ir::ClassDef>(myDocString, myName, myBaseName, std::move(functions), std::move(members),
-                                       std::move(attributes), std::move(inertFlag));
+   std::unique_ptr<ir::ClassDef> lowered = std::make_unique<ir::ClassDef>(
+      myDocString, myName, myBaseName.empty() ? std::string() : mySymbolTable->cppBaseName(), std::move(functions),
+      std::move(members), std::move(attributes), std::move(inertFlag));
+   if (!myBaseName.empty()) {
+      lowered->setBaseHeader(mySymbolTable->baseHeader());
+   }
+   //a python exception is built from its message, whichever class in between leaves
+   //__init__ to the one above it
    const SymbolTable* const base = mySymbolTable->getBaseClass();
-   lowered->setInheritsConstructors(base != nullptr && base->lookupMember("__init__") != nullptr
-                                    && mySymbolTable->lookupInThisScope("__init__") == nullptr);
+   const bool baseIsBuilt = base != nullptr ? base->lookupMember("__init__") != nullptr || base->derivesFromException()
+                                            : mySymbolTable->derivesFromException();
+   lowered->setInheritsConstructors(baseIsBuilt && mySymbolTable->lookupInThisScope("__init__") == nullptr);
    return lowered;
 }
 

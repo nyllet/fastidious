@@ -64,6 +64,8 @@ namespace ir {
    class StringExpr;
    class TupleExpr;
    class UnaryExpr;
+   class RaiseStatement;
+   class TryStatement;
    class WhileStatement;
    class WithStatement;
 }
@@ -118,6 +120,8 @@ protected:
    virtual void visit(const ir::StringExpr*) = 0;
    virtual void visit(const ir::TupleExpr*) = 0;
    virtual void visit(const ir::UnaryExpr*) = 0;
+   virtual void visit(const ir::RaiseStatement*) = 0;
+   virtual void visit(const ir::TryStatement*) = 0;
    virtual void visit(const ir::WhileStatement*) = 0;
    virtual void visit(const ir::WithStatement*) = 0;
 };

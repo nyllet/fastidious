@@ -78,6 +78,7 @@
     #include "ast/string_expr.hpp"
     #include "ast/tuple_expr.hpp"
     #include "ast/unary_expr.hpp"
+    #include "ast/try_statement.hpp"
     #include "ast/while_statement.hpp"
     #include "ast/with_statement.hpp"
     #include "symbol_table.hpp"
@@ -189,6 +190,7 @@
 %token TRUE
 %token VBAR
 %token WHILE WITH
+%token EXCEPT RAISE TRY
 
 %type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
 %type <std::unique_ptr<AssignStatementNode>> assign_statement
@@ -213,7 +215,9 @@
 %type <std::unique_ptr<ParameterList>> parameter_list optional_parameter_list
 %type <std::unique_ptr<SetExpr>> set_literal
 %type <std::unique_ptr<StatementNode>> statement
-%type <std::unique_ptr<StatementNode>> for_statement if_statement with_statement program_statement while_statement
+%type <std::unique_ptr<StatementNode>> for_statement if_statement with_statement program_statement while_statement try_statement
+%type <std::unique_ptr<ExceptClause>> except_clause
+%type <std::vector<std::unique_ptr<ExceptClause>>> except_clauses
 %type <std::unique_ptr<IfStatement>> elif_clause
 %type <std::string> optional_leading_comments
 %type <std::unique_ptr<StatementList>> statements optional_program_statements
@@ -733,11 +737,47 @@ statement:
         $$ = std::make_unique<ReturnStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
+     | RAISE expression end_of_line {
+        $$ = std::make_unique<RaiseStatement>(@1, std::move($2));
+        $$->add_comment(std::move($3));
+     }
+     | try_statement {
+        $$ = std::move($1);
+     }
      | while_statement {
         $$ = std::move($1);
      }
      | with_statement {
         $$ = std::move($1);
+     }
+;
+
+try_statement:
+     TRY COLON end_of_line INDENT statements DEDENT except_clauses {
+        std::unique_ptr<StatementList> statements(std::move($5));
+        statements->setSymbolTable($4);
+        $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::move($7));
+        $$->add_comment(std::move($3));
+     }
+;
+
+except_clauses:
+     except_clause {
+        $$ = std::vector<std::unique_ptr<ExceptClause>>();
+        $$.push_back(std::move($1));
+     }
+   | except_clauses except_clause {
+        $$ = std::move($1);
+        $$.push_back(std::move($2));
+     }
+;
+
+except_clause:
+     EXCEPT NAME AS NAME COLON end_of_line INDENT statements DEDENT {
+        std::unique_ptr<StatementList> statements(std::move($8));
+        statements->setSymbolTable($7);
+        $$ = std::make_unique<ExceptClause>(@1, std::move($2), std::move($4), std::move(statements));
+        $$->setComment(std::move($6));
      }
 ;
 

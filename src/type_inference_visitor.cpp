@@ -49,6 +49,7 @@
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
+#include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
 #include "builtin_types.hpp"
@@ -2227,6 +2228,45 @@ void TypeInferenceVisitor::refuseSlicing(const Type& held, const ExpressionNode&
 }
 
 /**
+ * @brief Refuses python's Exception built from anything but the one str it carries.
+ *
+ * Asked of 'super().__init__(...)' in a class derived from Exception itself, and of a
+ * class of exceptions built with no __init__ of its own, which is built by Exception's.
+ * python takes any arguments at all; c++'s std::runtime_error holds one message, and
+ * that is what str() of the exception answers in python when it was given one. Answers
+ * whether the call is one of the two.
+ */
+bool TypeInferenceVisitor::refuseExceptionWithoutItsMessage(const CallExpr& call) {
+   const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const super = through == nullptr ? nullptr : dynamic_cast<const CallExpr*>(through->getLeftExpression());
+   const auto* const superName = super == nullptr ? nullptr : dynamic_cast<const NameExpr*>(super->getExpression());
+   const auto* const init = through == nullptr ? nullptr : dynamic_cast<const NameExpr*>(through->getRightExpression());
+   const SymbolTable* const writtenIn = current_symbol_table->getClosestClass();
+   const bool initialisesException = superName != nullptr && superName->getName() == "super" && init != nullptr
+                                  && init->getName() == "__init__" && writtenIn != nullptr
+                                  && writtenIn->getBaseClass() == nullptr && writtenIn->derivesFromException();
+   const auto* const named = dynamic_cast<const NameExpr*>(call.getExpression());
+   const SymbolTable* const built = named == nullptr ? nullptr : current_symbol_table->findClass(named->getName());
+   const bool buildsByException
+      = built != nullptr && built->derivesFromException() && built->lookupMember("__init__") == nullptr;
+   if (!initialisesException && !buildsByException) {
+      return false;
+   }
+   const ArgumentListNode* const given = call.getArguments();
+   const ExpressionNode* const message = given != nullptr && given->getArguments().size() == 1
+                                          ? expressionInside(*given->getArguments().front())
+                                          : nullptr;
+   const bool isAStr
+      = message != nullptr && (message->getType().is(BuiltinType::Str) || message->getType().is(BuiltinType::Unknown));
+   if (!isAStr) {
+      report_error(call.getLocation(),
+                   "an exception is built from one str, the message it carries - which is what "
+                   "c++'s std::runtime_error holds, and what python answers for str() of it");
+   }
+   return true;
+}
+
+/**
  * @brief Counts a call's arguments against what it is calling.
  *
  * Three shapes reach here and all three generated c++ that would not compile: building
@@ -2236,7 +2276,7 @@ void TypeInferenceVisitor::refuseSlicing(const Type& held, const ExpressionNode&
  */
 void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
    const auto* const through = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
-   if (refuseObjectOfAnotherClass(call)) {
+   if (refuseObjectOfAnotherClass(call) || refuseExceptionWithoutItsMessage(call)) {
       return;
    }
    if (through != nullptr) {
@@ -3223,6 +3263,39 @@ void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
       }
    }
 }
+void TypeInferenceVisitor::visit(const RaiseStatement* rs) {
+   rs->getRaised()->accept(this);
+}
+
+/**
+ * @brief Walks a try statement as an if walks its branches.
+ *
+ * An exception may leave the body at any line, so nothing it proves outlives it, and a
+ * handler starts from what was proven before the try. The object a handler catches is
+ * of the class it names.
+ */
+void TypeInferenceVisitor::visit(const TryStatement* ts) {
+   SymbolTable* const enclosingScope = current_symbol_table;
+   const auto walk = [this, enclosingScope](const StatementList& block) {
+      current_symbol_table = block.getSymbolTable();
+      std::set<std::string> before = optionalsProvenPresent;
+      std::set<const Symbol*> reassignedBefore = enterBlock();
+      for (const auto& i : block.getStatements()) {
+         i->accept(this);
+      }
+      leaveBlock(std::move(before), std::move(reassignedBefore), *enclosingScope);
+      current_symbol_table = enclosingScope;
+   };
+   walk(*ts->getStatements());
+   for (const auto& handler : ts->getHandlers()) {
+      Symbol* const caught = handler->getStatements()->getSymbolTable()->lookupInThisScope(handler->getVariable());
+      if (caught != nullptr) {
+         caught->setType(Type::instanceOf(handler->getClassName()));
+      }
+      walk(*handler->getStatements());
+   }
+}
+
 void TypeInferenceVisitor::visit(const WhileStatement* ws) {
    noteTestedForTruth(*ws->getExpression());
    ws->getExpression()->accept(this);

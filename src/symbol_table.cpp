@@ -228,6 +228,28 @@ void SymbolTable::setBaseClass(const SymbolTable* base) {
    base_class_ = base;
 }
 
+const std::string& SymbolTable::getBaseClassName() const {
+   return base_class_name_;
+}
+
+void SymbolTable::setBaseClassName(std::string name) {
+   base_class_name_ = std::move(name);
+}
+
+bool SymbolTable::derivesFromException() const {
+   return base_class_ != nullptr ? base_class_->derivesFromException() : base_class_name_ == "Exception";
+}
+
+std::string SymbolTable::cppBaseName() const {
+   //a python exception carries the message it was raised with, which is what a
+   //std::runtime_error is: an exception that answers a string from what()
+   return base_class_ == nullptr && base_class_name_ == "Exception" ? "std::runtime_error" : base_class_name_;
+}
+
+std::string SymbolTable::baseHeader() const {
+   return base_class_ == nullptr && base_class_name_ == "Exception" ? "<stdexcept>" : '"' + base_class_name_ + ".hpp\"";
+}
+
 [[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {
    auto iter = symbols_.find(name);
    if (iter != symbols_.end()) {

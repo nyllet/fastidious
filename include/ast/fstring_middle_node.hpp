@@ -51,7 +51,8 @@ public:
    FstringMiddleNode(const yy::location&, std::unique_ptr<ExpressionNode>, std::string formatSpec);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
-   std::unique_ptr<ir::FstringMiddleNode> cloneAsIr() const;
+   /** Lowered for concatenation, or, streamed, for a print that writes each piece in turn. */
+   std::unique_ptr<ir::FstringMiddleNode> cloneAsIr(bool streamed = false) const;
    const ExpressionNode* getExpression() const;
    /** The text after the ':' in a placeholder, empty when there was none. */
    std::string loweredFormatSpec() const;

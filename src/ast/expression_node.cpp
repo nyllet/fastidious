@@ -132,6 +132,28 @@ namespace {
    }
 }
 
+std::unique_ptr<ir::ExpressionNode> loweredAsMessage(const ExpressionNode& expression, bool owned) {
+   const auto* const named = dynamic_cast<const NameExpr*>(&expression);
+   const Type held = expression.getType();
+   const SymbolTable* const caught = named == nullptr || !held.is(BuiltinType::Instance)
+                                      ? nullptr
+                                      : named->getSymbolTable()->findClass(held.getClassName());
+   if (caught == nullptr || !caught->derivesFromException()) {
+      return nullptr;
+   }
+   std::unique_ptr<ir::ExpressionNode> message = calledOn(expression.cloneAsIr(), "what", BuiltinType::Str);
+   if (!owned) {
+      return message;
+   }
+   std::unique_ptr<ir::NameExpr> wrapper = std::make_unique<ir::NameExpr>("std::string", BuiltinType::Str);
+   wrapper->setRuntimeHeader("<string>");
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(std::move(message));
+   std::unique_ptr<ir::CallExpr> copy = std::make_unique<ir::CallExpr>("", std::move(wrapper), std::move(arguments));
+   copy->setOwnsACopy();
+   return copy;
+}
+
 std::unique_ptr<ir::ExpressionNode> cloneAsIrEmptinessTest(const ExpressionNode& expression) {
    //x.empty(), built the way len(x) -> x.size() is built: no new node type, just ir
    //that codegen already knows how to print

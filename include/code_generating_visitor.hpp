@@ -79,6 +79,8 @@ namespace ir {
    class StringExpr;
    class TupleExpr;
    class UnaryExpr;
+   class RaiseStatement;
+   class TryStatement;
    class WhileStatement;
    class WithStatement;
 }
@@ -137,6 +139,8 @@ public:
    void visit(const ir::StringExpr*) override;
    void visit(const ir::TupleExpr*) override;
    void visit(const ir::UnaryExpr*) override;
+   void visit(const ir::RaiseStatement*) override;
+   void visit(const ir::TryStatement*) override;
    void visit(const ir::WhileStatement*) override;
    void visit(const ir::WithStatement*) override;
 

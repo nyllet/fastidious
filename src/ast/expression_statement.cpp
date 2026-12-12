@@ -20,6 +20,7 @@
 #include "ast/call_expr.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/expression_statement.hpp"
+#include "ast/joined_string_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/positional_argument.hpp"
 #include "ast/print_statement_node.hpp"
@@ -76,7 +77,13 @@ namespace {
          for (const auto& argument : call->getArguments()->getArguments()) {
          //the positional wrapper carries nothing once the call is gone
             const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
-            retval.push_back(positional == nullptr ? argument->cloneAsIr() : positional->getArgument()->cloneAsIr());
+            const ExpressionNode& printed = positional == nullptr ? *argument : *positional->getArgument();
+            std::unique_ptr<ir::ExpressionNode> message = loweredAsMessage(printed, false);
+            if (const auto* const joined = dynamic_cast<const JoinedStringExpr*>(&printed);
+                message == nullptr && joined != nullptr) {
+               message = joined->cloneAsIrStreamed();
+            }
+            retval.push_back(message != nullptr ? std::move(message) : printed.cloneAsIr());
          }
       }
       return retval;

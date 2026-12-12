@@ -363,7 +363,10 @@ as well as over strings, `range` and an open file, `**`, `/`, `+=` and `-=`, `in
 keyword arguments that name the parameter they already stand in front of,
 `with` — over a file for reading or writing, and over a context manager of
 your own, whose `__enter__` becomes the constructor and `__exit__` the
-destructor — `startswith`/`endswith`/`strip`, an empty container being false
+destructor — exceptions of a class derived from `Exception`, raised with
+`raise` and caught with `try`/`except X as e`, which become `throw` and a
+`catch` by const reference — `startswith`/`endswith`/`strip`, an empty
+container being false
 (an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
 (fastidious follows the import graph and transpiles the whole project),
@@ -371,9 +374,10 @@ comments carried through to the output, and generated code that compiles
 cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
-modes, an `__exit__` that reads or swallows the exception, exceptions,
-generators, every decorator but `@staticmethod`, deriving from more than
-one class, slicing, the ordering
+modes, an `__exit__` that reads or swallows the exception, python's own
+exceptions, `finally`, any `except` but `except X as e`, generators,
+every decorator but `@staticmethod`, deriving from more than one class,
+slicing, the ordering
 comparison operators (`<`, `>`, `<=`, `>=` — only `==` and `!=` are lexed),
 `*=` and `/=`, `//`, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
