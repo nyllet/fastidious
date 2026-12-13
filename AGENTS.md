@@ -192,6 +192,11 @@ which is how one of them silently stopped checking its subject once already.
   includes are bison's and flex's to get right, not ours.
 - `tools/pre-push.sh` rebuilds the project with every g++ (>=14) and clang++ (>=19) found on PATH,
   to confirm portability across compilers — all code must compile cleanly with both.
+- `tools/sweep.py <fastidious> <out>` looks for what no test was written for: it generates a small
+  program per operator and pair of kinds, per builtin and method, runs each through python,
+  fastidious and a c++ compiler, and lists the ones whose c++ does not compile, that print
+  something else than python, or that python raises for. It takes hours and is not part of
+  either script; a refusal is an answer, so only those three are worth reading.
 
 ## Architecture
 
