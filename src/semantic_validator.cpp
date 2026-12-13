@@ -2918,7 +2918,73 @@ void SemanticValidator::visit(const TupleExpr* te) {
    te->getElements()->accept(this);
 }
 
+namespace {
+
+   /** A comparison with an opposite of its own as it is written, empty for any other operation. */
+   std::string spelledComparison(BinaryOperation operation) {
+      switch (operation) {
+         case BinaryOperation::EqEqual:
+            return "==";
+         case BinaryOperation::NotEqual:
+            return "!=";
+         case BinaryOperation::Less:
+            return "<";
+         case BinaryOperation::LessEqual:
+            return "<=";
+         case BinaryOperation::Greater:
+            return ">";
+         case BinaryOperation::GreaterEqual:
+            return ">=";
+         case BinaryOperation::In:
+            return "in";
+         case BinaryOperation::NotIn:
+            return "not in";
+         default:
+            return {};
+      }
+   }
+
+   /** The comparison that says what 'not' in front of this one says, empty where there is none. */
+   std::string oppositeOf(BinaryOperation operation) {
+      switch (operation) {
+         case BinaryOperation::EqEqual:
+            return "!=";
+         case BinaryOperation::NotEqual:
+            return "==";
+         case BinaryOperation::Less:
+            return ">=";
+         case BinaryOperation::LessEqual:
+            return ">";
+         case BinaryOperation::Greater:
+            return "<=";
+         case BinaryOperation::GreaterEqual:
+            return "<";
+         case BinaryOperation::In:
+            return "not in";
+         case BinaryOperation::NotIn:
+            return "in";
+         default:
+            return {};
+      }
+   }
+
+}
+
+/**
+ * @brief Refuses 'not' in front of a comparison that has an opposite of its own.
+ *
+ * pylint says C0117 unnecessary-negation wherever it can tell what the operands are,
+ * and fastidious always can.
+ */
 void SemanticValidator::visit(const UnaryExpr* ue) {
+   const auto* const compared = dynamic_cast<const BinaryExpr*>(ue->getExpression());
+   if (ue->getOperation() == UnaryOperation::Not && compared != nullptr) {
+      const std::string spelled = spelledComparison(compared->getOperation());
+      if (!spelled.empty()) {
+         report_error(ue->getLocation(), "Consider changing \"not ... " + spelled + " ...\" to \"... "
+                                            + oppositeOf(compared->getOperation()) + " ...\"");
+      }
+   }
    ue->getExpression()->accept(this);
 }
 

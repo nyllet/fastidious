@@ -1,19 +1,22 @@
-"""not binds looser than every comparison
+"""not binds looser than every comparison and every arithmetic operator
 
-`not a == b` means `not (a == b)` in python: `not` is the loosest of the operators here,
+`not a - b` means `not (a - b)` in python: `not` is the loosest of the operators here,
 below `==`, `is`, `in` and the arithmetic. c++ is the other way round - `!` binds tighter
-than `==` - so the same characters mean different things in the two languages, and the
+than `-` - so the same characters mean different things in the two languages, and the
 translation has to say which one it meant.
 
 **Getting it wrong is silent**, which is why it is worth a test of its own. If `not`
-sat with the unary minus in the grammar, one level above a primary, `not a == b` would
-parse as `(not a) == b`; and writing the operand of `!` without brackets would do the
+sat with the unary minus in the grammar, one level above a primary, `not a - b` would
+parse as `(not a) - b`; and writing the operand of `!` without brackets would do the
 same damage again. Either way the generated program compiles and answers a different
 question, which is the worst way for a transpiler to be wrong.
 
-    not a == b        !(a == b)
-    not a is b        !(a == b) on addresses
+    not a - b         a - b == 0, a number's truth being whether it is zero
+    not (a or b)      !(a || b)
     -(a + b)          the same bracketing, for the unary minus
+
+`not a == b` is the same question, and is refused for having an opposite of its own:
+tests/negative/datatypes/negating_a_comparison.py.
 
 Nothing here prints a bool: c++ writes one as 1 or 0 on purpose, which would make this
 an extension rather than a regression test - see
@@ -31,9 +34,16 @@ import sys
 
 def report(left: int, right: int) -> str:
     """Say whether the two differ, asked the way python binds it"""
-    if not left == right:
-        return "they differ"
-    return "they are the same"
+    if not left - right:
+        return "they are the same"
+    return "they differ"
+
+
+def neither(left: bool, right: bool) -> str:
+    """Say whether neither is true, which '!left || right' would answer differently"""
+    if not (left or right):
+        return "neither"
+    return "at least one"
 
 
 def main() -> None:
@@ -41,6 +51,8 @@ def main() -> None:
     given = len(sys.argv)   # 1, but not a constant cppcheck can fold away
     print(report(given, given + 1))
     print(report(given, given))
+    print(neither(given == 2, given == 1))
+    print(neither(given == 2, given == 3))
 
 
 if __name__ == '__main__':

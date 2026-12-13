@@ -1,0 +1,1 @@
+tests/negative/datatypes/negating_a_comparison.py:13.8-10 [ERROR] Consider changing "not ... < ..." to "... >= ..."
