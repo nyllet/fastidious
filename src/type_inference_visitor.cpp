@@ -2713,14 +2713,6 @@ void TypeInferenceVisitor::refuseWalkingClassInstances(const NameExpr& callee, c
 }
 
 /**
- * @brief Refuses sorted() or set() over something there is no walking.
- *
- * Both are given a container and hand back its elements, so what may stand there is
- * what `elementTypeOf` can name. python raises TypeError for a number, which is the
- * floor; a tuple it walks happily, so that one waits for a translation rather than
- * being refused for good.
- */
-/**
  * @brief Refuses len() of what has no length, and of a tuple worked out on the spot.
  *
  * python raises TypeError for a number. A tuple's width is part of its type, so
@@ -2746,6 +2738,14 @@ void TypeInferenceVisitor::refuseLengthOfNoLength(const CallExpr& call) {
    }
 }
 
+/**
+ * @brief Refuses sorted() or set() over something there is no walking.
+ *
+ * Both are given a container and hand back its elements, so what may stand there is
+ * what `elementTypeOf` can name. python raises TypeError for a number, which is the
+ * floor; a tuple it walks happily, so that one waits for a translation rather than
+ * being refused for good.
+ */
 void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
    if (callee == nullptr || (callee->getName() != "sorted" && callee->getName() != "set")) {
