@@ -58,12 +58,13 @@ public:
    void markAsParameter();
 
    /**
-    * @brief Whether the body changes the container this parameter names.
+    * @brief Whether the body changes the container this name holds.
     *
     * python hands a function the caller's own container, so a body that appends to one
     * really does change what the caller holds - which a const reference cannot do. The
     * signature is written long after the body is walked, so what the body does is
-    * remembered here and asked for while lowering.
+    * remembered here and asked for while lowering. A local asks it too: a second name
+    * for what nothing changes can be a reference rather than a copy.
     */
    bool isChangedInPlace() const;
    void markChangedInPlace();

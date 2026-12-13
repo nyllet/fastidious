@@ -1,0 +1,63 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(a_second_name_for_what_nothing_changes LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(a_second_name_for_what_nothing_changes ${SOURCES})
+
+==== src/a_second_name_for_what_nothing_changes.cpp
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <vector>
+/** @brief A second name for a str or a container, as a const reference where that is safe ... */
+std::string first_of(const std::vector<std::string>& words);
+void kept_while_growing(std::vector<std::string>& names);
+
+
+/** @brief Name the first word of a list nothing changes ... */
+std::string first_of(const std::vector<std::string>& words) {
+const auto& first = words.at(0);
+return first + "!";
+
+}
+
+
+/** @brief Name an element of a list that grows afterwards, which has to be a copy ... */
+void kept_while_growing(std::vector<std::string>& names) {
+std::string kept = names.at(0);
+names.push_back("zed");
+std::cout << kept << " " << static_cast<int>(std::ssize(names)) << '\n';
+
+}
+
+
+/** @brief Name things that stay put, and things that do not ... */
+int main(int argc, char** argv) {
+const std::vector<std::string> arguments_(argv, argv + argc);
+const auto& arguments = arguments_;
+const auto& program = arguments.at(0);
+std::cout << static_cast<int>(std::ssize(arguments)) << '\n';
+if (!program.empty()) {
+std::cout << "the program has a name" << '\n';
+}
+
+auto words = std::vector<std::string>{"alpha", "beta"};
+std::cout << first_of(words) << '\n';
+auto others = std::vector<std::string>{"gamma"};
+kept_while_growing(others);
+
+}

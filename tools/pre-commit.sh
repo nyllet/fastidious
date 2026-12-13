@@ -418,13 +418,18 @@ while IFS=$'\t' read -r _ file; do
     # filter aims this at the generated sources - the runtime headers are copied in
     # verbatim and are version controlled, not generated.
     #
+    # A copy of something only ever read is the other thing checked here: a person
+    # writing the c++ by hand would have bound a const reference instead.
+    #
     # The message says only what this script knows and clang-tidy cannot: which python
     # file the c++ was transpiled from. What was wrong with it is named by clang-tidy's
     # own output directly above, so naming a kind of problem here would be a second
     # place to keep in step with the checks - and was already wrong for anything but an
     # include.
-    if ! clang-tidy -p . --quiet --header-filter='$^' --checks='-*,misc-include-cleaner' \
-            --warnings-as-errors=misc-include-cleaner "${generated_sources[@]}"; then
+    if ! clang-tidy -p . --quiet --header-filter='$^' \
+            --checks='-*,misc-include-cleaner,performance-unnecessary-copy-initialization' \
+            --warnings-as-errors='misc-include-cleaner,performance-unnecessary-copy-initialization' \
+            "${generated_sources[@]}"; then
         printf 'clang-tidy rejected the c++ transpiled from %s\n' "$file" >&2
         exit 1
     fi

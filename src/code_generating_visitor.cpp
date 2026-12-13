@@ -218,6 +218,35 @@ void CodeGeneratingVisitor::visit(const ir::ArgumentListNode* aln) {
    }
 }
 
+/** What a declaration writes before the name it declares. */
+void CodeGeneratingVisitor::writeDeclarationOf(const ir::AssignStatementNode& asn, const ir::NameExpr& target) {
+   //a leading underscore is how python says a name is there to be ignored, and
+   //pylint reads it that way - so the declaration says the same rather than
+   //drawing -Wunused-variable, which the author could do nothing about
+   if (target.getName().starts_with('_')) {
+      *currentStream.top() << "[[maybe_unused]] ";
+   }
+   //module level holds constants and no variables, so one written in a module's
+   //own source says so as plainly as one written into a header. 'inline' gives it
+   //one definition and keeps an unread one from drawing a warning nobody can act on
+   if (writingModuleLevel) {
+      *currentStream.top() << (asn.isCompileTimeConstant() ? "inline constexpr " : "inline const ");
+   } else if (!writingAConstantDeclaration && asn.isCompileTimeConstant() && asn.bindsTheNameOnce()) {
+      //a local bound once to a written-out value is a constant too, and saying so
+      //lets it stand where a constant expression is wanted. A name given a new
+      //value later is a variable, which is what the second question asks. A
+      //declaration written into a header is spelled by whatever writes it, not here
+      *currentStream.top() << "constexpr ";
+   }
+   if (asn.bindsAReference()) {
+      *currentStream.top() << "const auto& ";
+      return;
+   }
+   //c++ deduces the type unless the author asked for a particular one
+   const Type& declared = asn.getDeclaredType();
+   *currentStream.top() << (declared.getKind() == BuiltinType::Unknown ? "auto" : type_to_string(declared)) << " ";
+}
+
 void CodeGeneratingVisitor::visit(const ir::AssignStatementNode* asn) {
    const auto* const target = dynamic_cast<const ir::NameExpr*>(asn->getLeftExpression());
    if (target != nullptr) {
@@ -226,28 +255,7 @@ void CodeGeneratingVisitor::visit(const ir::AssignStatementNode* asn) {
       //again here would mean asking the table codegen happens to hold, which is the
       //ROOT module's - so a name an imported module declares for itself was not in it
       if (asn->hasTypeDeclaration()) {
-         //a leading underscore is how python says a name is there to be ignored, and
-         //pylint reads it that way - so the declaration says the same rather than
-         //drawing -Wunused-variable, which the author could do nothing about
-         if (target->getName().starts_with('_')) {
-            *currentStream.top() << "[[maybe_unused]] ";
-         }
-         //c++ deduces the type unless the author asked for a particular one
-         const Type& declared = asn->getDeclaredType();
-         //module level holds constants and no variables, so one written in a module's
-         //own source says so as plainly as one written into a header. 'inline' gives it
-         //one definition and keeps an unread one from drawing a warning nobody can act on
-         if (writingModuleLevel) {
-            *currentStream.top() << (asn->isCompileTimeConstant() ? "inline constexpr " : "inline const ");
-         } else if (!writingAConstantDeclaration && asn->isCompileTimeConstant() && asn->bindsTheNameOnce()) {
-            //a local bound once to a written-out value is a constant too, and saying so
-            //lets it stand where a constant expression is wanted. A name given a new
-            //value later is a variable, which is what the second question asks. A
-            //declaration written into a header is spelled by whatever writes it, not here
-            *currentStream.top() << "constexpr ";
-         }
-         *currentStream.top() << (declared.getKind() == BuiltinType::Unknown ? "auto" : type_to_string(declared))
-                              << " ";
+         writeDeclarationOf(*asn, *target);
       }
    } else if (dynamic_cast<const ir::MemberAccessExpr*>(asn->getLeftExpression()) == nullptr) {
       throw std::logic_error("ir::AssignStatementNode is not handled by CodeGeneratingVisitor");

@@ -167,6 +167,7 @@ private:
    void writeExpression(const ir::ExpressionNode*, bool forConcatenation);
    /** The declarations a file writes before it defines anything. */
    void writeDeclarations(const ir::FunctionDefList*);
+   void writeDeclarationOf(const ir::AssignStatementNode&, const ir::NameExpr& target);
    void writeFunctionDefinition(const ir::FunctionDefNode*);
    void writeFunctionSignature(const ir::FunctionDefNode*);
    std::string renderedMainBody(const ir::StatementList& body, const SymbolTable* scope);

@@ -2233,9 +2233,7 @@ void TypeInferenceVisitor::noteChangeInPlace(const ExpressionNode* const contain
       return;
    }
    refuseChangingAModuleConstant(*named, symbol);
-   if (symbol->isParameter()) {
-      symbol->markChangedInPlace();
-   }
+   symbol->markChangedInPlace();
 }
 
 /**

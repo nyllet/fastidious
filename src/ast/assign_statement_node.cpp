@@ -145,6 +145,44 @@ namespace {
       return symbol != nullptr && symbol->isAssignedOnce();
    }
 
+   /** Whether this reads something nothing changes or binds again, sys.argv among them. */
+   bool readsWhatStaysPut(const ExpressionNode& value) {
+      if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(&value); access != nullptr) {
+         const auto* const base = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+         const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+         return base != nullptr && field != nullptr && base->getName() == "sys" && field->getName() == "argv";
+      }
+      const auto* const named = dynamic_cast<const NameExpr*>(&value);
+      const Symbol* const symbol = named == nullptr ? nullptr : named->getSymbol();
+      return symbol != nullptr && !isACharacter(value) && symbol->isAssignedOnce() && !symbol->isChangedInPlace();
+   }
+
+   /**
+    * Whether the target can be a const reference to what it reads rather than a copy.
+    *
+    * python binds a second name to the same object. A copy is what c++ makes of that,
+    * and the only safe one where either side changes; where neither does, which is
+    * asked of both names over the whole function, a reference says the same for less.
+    * A number costs nothing to copy, and is copied.
+    */
+   bool canBindAReference(const ExpressionNode* target, const ExpressionNode* value, const Type& declared) {
+      const auto* const named = dynamic_cast<const NameExpr*>(target);
+      const Symbol* const symbol = named == nullptr ? nullptr : named->getSymbol();
+      if (symbol == nullptr || value == nullptr || named->getSubscript() != nullptr || !symbol->isAssignedOnce()
+          || symbol->isChangedInPlace()) {
+         return false;
+      }
+      //a constant of a module or a class is a declaration of its own, read from elsewhere
+      const SymbolTable* const scope = named->getSymbolTable();
+      if (scope == nullptr || scope->getParent() == nullptr || scope->isClassScope()) {
+         return false;
+      }
+      const Type& type = value->getType();
+      const bool costsACopy = type.is(BuiltinType::Str) || type.is(BuiltinType::List) || type.is(BuiltinType::Tuple)
+                           || type.is(BuiltinType::Set) || type.is(BuiltinType::Dict);
+      return costsACopy && (declared.is(BuiltinType::Unknown) || declared == type) && readsWhatStaysPut(*value);
+   }
+
    std::unique_ptr<ir::ExpressionNode> storedValue(const ExpressionNode* expression, const Type& declared) {
       if (expression == nullptr) {
          throw std::runtime_error("AssignStatementNode:: precondition violated: an assignment needs both sides");
@@ -167,7 +205,8 @@ namespace ir {
            myDeclaredType.is(BuiltinType::Unknown) && re != nullptr ? re->getType() : myDeclaredType, re)),
         //asked here for the same reason: the symbol is reachable from the python-facing
         //node and from nothing the ir keeps
-        myBindsTheNameOnce(nameIsBoundOnce(le)) {
+        myBindsTheNameOnce(nameIsBoundOnce(le)),
+        myBindsAReference(declaresTarget && canBindAReference(le, re, myDeclaredType)) {
       //python's 'd[k] = v' puts the entry there when it is absent, where at() raises -
       //so the target of an assignment into a dict is the one subscript still written
       //with '[]'. Everything else reads, and reading a key or an index that is not
@@ -201,6 +240,10 @@ namespace ir {
 
    bool AssignStatementNode::bindsTheNameOnce() const {
       return myBindsTheNameOnce;
+   }
+
+   bool AssignStatementNode::bindsAReference() const {
+      return myBindsAReference;
    }
 
    bool AssignStatementNode::isCompileTimeConstant() const {

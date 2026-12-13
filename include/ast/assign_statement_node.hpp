@@ -84,6 +84,8 @@ namespace ir {
       bool isCompileTimeConstant() const;
       /** Whether this statement is the only one that binds the name. */
       bool bindsTheNameOnce() const;
+      /** Whether the target is declared a const reference to what it reads, rather than a copy. */
+      bool bindsAReference() const;
       /** Whether this was written '+=' or '-=', its value being the sum or difference. */
       bool isAugmented() const;
       void markAugmented();
@@ -96,6 +98,7 @@ namespace ir {
       Type myDeclaredType;
       bool myIsCompileTimeConstant;
       bool myBindsTheNameOnce;
+      bool myBindsAReference;
       bool myIsAugmented {false};
    };
 
