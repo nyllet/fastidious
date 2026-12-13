@@ -50,7 +50,7 @@ std::unique_ptr<ir::ExpressionNode> PositionalArgument::cloneAsIr() const {
    //expression it held - and the one it wrote by hand for
    //isUsingCommandLineArguments() interrogated the ir tree with dynamic_casts to
    //arrive at exactly what the plain virtual call already answered
-   return myArg->cloneAsIr();
+   return isACharacter(*myArg) ? loweredAsAString(*myArg) : myArg->cloneAsIr();
 }
 
 Type PositionalArgument::getType() const {

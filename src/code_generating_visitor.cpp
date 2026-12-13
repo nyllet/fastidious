@@ -458,7 +458,9 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
          //a bare "a" is a const char[2], which std::ranges::contains will not compare
          //against a std::string - the same wrapping a for loop over a string literal
          //needs, and for the same reason
-         const bool needsString = be->getLeftExpression()->getType().is(BuiltinType::Str);
+         const auto* const built = dynamic_cast<const ir::CallExpr*>(be->getLeftExpression());
+         const bool needsString
+            = be->getLeftExpression()->getType().is(BuiltinType::Str) && (built == nullptr || !built->ownsACopy());
          if (needsString) {
             *currentStream.top() << "std::string(";
          }
@@ -1682,11 +1684,12 @@ void CodeGeneratingVisitor::streamExpression(const ir::ExpressionNode* expressio
       return;
    }
    //a str was wrapped in a std::string so it could be stored; streaming it needs no
-   //copy, std::cout taking a view and a literal as they are
+   //copy, std::cout taking a view, a literal and a char as they are. The char is the
+   //last argument of 'std::string(1, c)'
    const auto* const owning = dynamic_cast<const ir::CallExpr*>(expression);
    if (owning != nullptr && owning->ownsACopy() && owning->getArguments() != nullptr
-       && owning->getArguments()->getArguments().size() == 1) {
-      streamExpression(owning->getArguments()->getArguments().front().get(), concatenated);
+       && !owning->getArguments()->getArguments().empty()) {
+      streamExpression(owning->getArguments()->getArguments().back().get(), concatenated);
       return;
    }
    //a piece of a concatenation is a value rather than something being printed, so an
@@ -1827,6 +1830,10 @@ void CodeGeneratingVisitor::writeStringLiteral(const std::string& text) {
 }
 
 void CodeGeneratingVisitor::visit(const ir::StringExpr* se) {
+   if (se->isACharacter()) {
+      *currentStream.top() << '\'' << se->getString() << '\'';
+      return;
+   }
    writeStringLiteral(se->getString());
 }
 

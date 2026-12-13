@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_two_objects.py:23.8-21 [ERROR] 'Box' has no __eq__, so '==' asks whether the two are the same object. Ask that with 'is'

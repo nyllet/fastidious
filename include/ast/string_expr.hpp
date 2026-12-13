@@ -36,9 +36,13 @@ namespace ir {
       void accept(CodeGeneratingVisitor*) const override;
       const std::string& getString() const;
       Type getType() const override;
+      /** Whether this is written as a char literal, between single quotes. */
+      bool isACharacter() const;
+      void setIsACharacter();
 
    private:
       std::string myString;
+      bool myIsACharacter {false};
    };
 
 }

@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_lists_of_objects.py:22.8-22 [ERROR] comparing these compares the 'Box' objects they hold, which have no __eq__ to compare them with

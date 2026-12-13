@@ -55,7 +55,7 @@ std::unique_ptr<ir::ExpressionNode> KeywordArgument::cloneAsIr() const {
    //value answers every later question itself. An ir wrapper had to forward each one,
    //and forgot isUsingCommandLineArguments(): 'f(n=len(sys.argv))' generated 'f(argc)'
    //in a main() that never declared argc
-   return myExpression->cloneAsIr();
+   return isACharacter(*myExpression) ? loweredAsAString(*myExpression) : myExpression->cloneAsIr();
 }
 
 Type KeywordArgument::getType() const {

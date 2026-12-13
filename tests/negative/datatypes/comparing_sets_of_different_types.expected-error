@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_sets_of_different_types.py:17.8-21 [ERROR] comparing two sets that hold different types is not understood yet

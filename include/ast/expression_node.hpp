@@ -78,6 +78,14 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expre
 
 /** A str lowered for a place that stores a std::string, where a view will not convert. */
 std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode& expression);
+
+/**
+ * @brief Whether this reads one character out of a str, as in 'word[0]'.
+ *
+ * python answers a str of one character, and c++ a char, which no std::string is built
+ * from implicitly and which compares with a literal by its address.
+ */
+bool isACharacter(const ExpressionNode& expression);
 /**
  * @brief An exception as python writes it out: the message it carries, nullptr for anything else.
  *

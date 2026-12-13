@@ -162,6 +162,8 @@ public:
    const ExpressionNode* getRightExpression() const;
    bool isRepetition() const;
    bool looksUpAKey() const;
+   std::unique_ptr<ir::ExpressionNode> loweredCharacterComparison() const;
+   std::unique_ptr<ir::ExpressionNode> loweredMixedContainerEquality() const;
    std::unique_ptr<ir::ExpressionNode> loweredConstantComparison() const;
    std::unique_ptr<ir::ExpressionNode> loweredIntegerComparison() const;
    std::unique_ptr<ir::ExpressionNode> loweredEmptinessComparison() const;

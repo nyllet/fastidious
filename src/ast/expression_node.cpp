@@ -30,6 +30,7 @@
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "python_exceptions.hpp"
+#include "symbol.hpp"
 #include "symbol_table.hpp"
 #include "location.hh"
 #include <limits>
@@ -76,7 +77,30 @@ bool needsEmptinessTest(const Type& type) {
  * has to be made one first. A str held in a name already is one and is left alone,
  * wrapping it being a copy for nothing.
  */
+bool isACharacter(const ExpressionNode& expression) {
+   const auto* const named = dynamic_cast<const NameExpr*>(&expression);
+   return named != nullptr && named->getSubscript() != nullptr && named->getSymbol() != nullptr
+       && named->getSymbol()->getType().is(BuiltinType::Str);
+}
+
+namespace {
+   /** 'std::string(1, c)', the str of one character python answers. */
+   std::unique_ptr<ir::ExpressionNode> loweredCharacterAsAString(const ExpressionNode& character) {
+      std::unique_ptr<ir::NameExpr> built = std::make_unique<ir::NameExpr>("std::string", BuiltinType::Str);
+      built->setRuntimeHeader("<string>");
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {1}));
+      arguments->append(character.cloneAsIr());
+      std::unique_ptr<ir::CallExpr> owned = std::make_unique<ir::CallExpr>("", std::move(built), std::move(arguments));
+      owned->setOwnsACopy();
+      return owned;
+   }
+}
+
 std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expression) {
+   if (isACharacter(expression)) {
+      return loweredCharacterAsAString(expression);
+   }
    //a literal is a const char[]; a constant str is a string_view. Neither is a
    //std::string by itself, and both become one the same way
    const bool isALiteral = dynamic_cast<const StringExpr*>(&expression) != nullptr;
@@ -107,7 +131,8 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expre
  * tests/regression/hello_worlds/constant_str_conversions.
  */
 std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode& expression) {
-   return expression.getType().isAStringView() ? loweredAsAString(expression) : expression.cloneAsIr();
+   return expression.getType().isAStringView() || isACharacter(expression) ? loweredAsAString(expression)
+                                                                           : expression.cloneAsIr();
 }
 
 /**

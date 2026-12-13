@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_nested_lists_of_different_types.py:17.8-21 [ERROR] comparing a 'list' with a 'list' is not understood yet: what they hold differs in type, and c++ compares only numbers and strs of different types

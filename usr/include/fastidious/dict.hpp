@@ -144,6 +144,19 @@ namespace fastidious {
          return byKey.find(key) != byKey.end();
       }
 
+      /**
+       * @brief Whether two dicts hold the same keys with equal values - python's ==.
+       *
+       * The order the entries were inserted in does not matter, as it does not in
+       * python. The other dict may hold another type of value, an int where this one
+       * holds a float, and the values compare as numbers.
+       */
+      template <typename K2, typename V2> bool operator==(const dict<K2, V2>& other) const {
+         return size() == other.size() && std::ranges::all_of(entries(), [&other](const entry& given) {
+            return other.contains(given.first) && other.at(given.first) == given.second;
+         });
+      }
+
       /** @brief Whether there are no entries. python spells it `not d`. */
       [[nodiscard]] bool empty() const {
          return myEntries.empty();

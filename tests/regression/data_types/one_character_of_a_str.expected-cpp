@@ -1,0 +1,96 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(one_character_of_a_str LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(one_character_of_a_str ${SOURCES})
+
+==== src/one_character_of_a_str.cpp
+#include "fastidious/element.hpp"
+#include "fastidious/format.hpp"
+#include "fastidious/str.hpp"
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief One character read out of a str, used everywhere a str can be ... */
+std::string shout(const std::string& text);
+std::string first_of(const std::string& text);
+
+
+/** @brief Add an exclamation mark ... */
+std::string shout(const std::string& text) {
+return text + "!";
+
+}
+
+
+/** @brief Answer the first character ... */
+std::string first_of(const std::string& text) {
+return std::string(1, text.at(0));
+
+}
+
+
+/** @brief Use one character every way there is ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+std::string word = fastidious::repeat(std::string("abc"), argc);
+std::cout << word.at(0) << '\n';
+if (word.at(0) == 'a') {
+std::cout << "starts with a" << '\n';
+}
+
+if (fastidious::at(word, -1) != 'x') {
+std::cout << "does not end with x" << '\n';
+}
+
+if (word.at(0) < 'b') {
+std::cout << "before b" << '\n';
+}
+
+std::string other = fastidious::repeat(std::string("b"), argc);
+if (std::string(1, word.at(1)) == other) {
+std::cout << "b in the middle" << '\n';
+}
+
+if (word.at(0) != word.at(1)) {
+std::cout << "the first two differ" << '\n';
+}
+
+std::string first = std::string(1, word.at(0));
+first = first + "?";
+std::cout << first << '\n';
+std::cout << shout(std::string(1, word.at(0))) << '\n';
+std::cout << first_of(word) << '\n';
+std::cout << word.at(0) << word.at(1) << '\n';
+std::string joined = std::string(1, word.at(0)) + "!";
+std::cout << joined << '\n';
+auto letters = std::vector<std::string>{"x"};
+letters.push_back(std::string(1, word.at(2)));
+std::cout << fastidious::to_string(letters) << '\n';
+if (std::ranges::contains(std::vector<std::string>{"a", "e"}, std::string(1, word.at(0)))) {
+std::cout << "a vowel" << '\n';
+}
+
+if (std::string_view("xyz").contains(word.at(1))) {
+std::cout << "not reached" << '\n';
+} else {
+std::cout << "not in xyz" << '\n';
+}
+
+
+}

@@ -60,8 +60,8 @@ namespace ir {
       }
       const auto* const owning = dynamic_cast<const ir::CallExpr*>(expression);
       if (owning != nullptr && owning->ownsACopy() && owning->getArguments() != nullptr
-          && owning->getArguments()->getArguments().size() == 1) {
-         return streamedIncludesOf(owning->getArguments()->getArguments().front().get());
+          && !owning->getArguments()->getArguments().empty()) {
+         return streamedIncludesOf(owning->getArguments()->getArguments().back().get());
       }
       return expression->getSourceIncludes();
    }

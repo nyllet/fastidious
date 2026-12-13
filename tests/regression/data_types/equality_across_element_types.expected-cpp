@@ -1,0 +1,86 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(equality_across_element_types LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+# a python dict becomes fastidious::dict, which is built on
+# Boost.MultiIndex - header only, so nothing is linked
+find_package(Boost REQUIRED)
+include_directories(${Boost_INCLUDE_DIRS})
+
+add_executable(equality_across_element_types ${SOURCES})
+
+==== src/equality_across_element_types.cpp
+#include "fastidious/dict.hpp"
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <tuple>
+#include <vector>
+/** @brief Two containers of different element types compared with == and != ... */
+void lists(int given);
+void dicts(int given);
+
+
+/** @brief Compare a list of floats with lists of ints ... */
+void lists(int given) {
+auto floats = std::vector<double>{1.0 * given, 2.0};
+auto ints = std::vector<int>{given, 2};
+if (std::ranges::equal(floats, ints)) {
+std::cout << "the lists are equal" << '\n';
+}
+
+if (!std::ranges::equal(floats, std::vector<int>{given, 3})) {
+std::cout << "the lists differ" << '\n';
+}
+
+
+}
+
+
+/** @brief Compare dicts inserted in another order, and holding another type of value ... */
+void dicts(int given) {
+auto counts = fastidious::dict<std::string, int>{{"x", given}, {"y", 2}};
+auto reordered = fastidious::dict<std::string, int>{{"y", 2}, {"x", 1}};
+if (counts == reordered) {
+std::cout << "the dicts are equal" << '\n';
+}
+
+auto weights = fastidious::dict<std::string, double>{{"x", 1.0 * given}, {"y", 2.0}};
+if (counts == weights) {
+std::cout << "an int and a float value are equal" << '\n';
+}
+
+if (counts != fastidious::dict<std::string, int>{{"x", 3}}) {
+std::cout << "the dicts differ" << '\n';
+}
+
+
+}
+
+
+/** @brief Compare containers that python finds equal although their types differ ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto given = argc;
+lists(given);
+dicts(given);
+auto pair = std::tuple<double, std::string>{1.0 * given, "x"};
+if (pair == std::tuple<int, std::string>{given, "x"}) {
+std::cout << "the tuples are equal" << '\n';
+}
+
+
+}

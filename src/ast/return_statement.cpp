@@ -60,7 +60,11 @@ std::unique_ptr<ir::StatementNode> ReturnStatement::cloneAsIr() const {
    if (callsSysExit(myExpression.get())) {
       return std::make_unique<ir::ExpressionStatement>(myExpression->cloneAsIr());
    }
-   return std::make_unique<ir::ReturnStatement>(myExpression == nullptr ? nullptr : myExpression->cloneAsIr());
+   if (myExpression == nullptr) {
+      return std::make_unique<ir::ReturnStatement>(nullptr);
+   }
+   return std::make_unique<ir::ReturnStatement>(isACharacter(*myExpression) ? loweredAsAString(*myExpression)
+                                                                            : myExpression->cloneAsIr());
 }
 
 namespace ir {

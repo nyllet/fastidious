@@ -53,6 +53,14 @@ namespace ir {
    const std::string& StringExpr::getString() const {
       return myString;
    }
+
+   bool StringExpr::isACharacter() const {
+      return myIsACharacter;
+   }
+
+   void StringExpr::setIsACharacter() {
+      myIsACharacter = true;
+   }
 }
 
 const std::string& StringExpr::getString() const {

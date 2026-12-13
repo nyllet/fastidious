@@ -240,6 +240,84 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredIntegerComparison() const
    return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
 }
 
+namespace {
+
+   /** A str literal of one character c++ can write between single quotes. */
+   bool isOneCharacterLiteral(const ExpressionNode& operand) {
+      const auto* const text = dynamic_cast<const StringExpr*>(&operand);
+      return text != nullptr && text->getString().size() == 1 && text->getString() != "\\" && text->getString() != "'"
+          && static_cast<unsigned char>(text->getString().front()) < 0x80;
+   }
+
+   std::unique_ptr<ir::ExpressionNode> loweredAsACharacter(const ExpressionNode& literal) {
+      std::unique_ptr<ir::StringExpr> retval
+         = std::make_unique<ir::StringExpr>(dynamic_cast<const StringExpr&>(literal).getString());
+      retval->setIsACharacter();
+      return retval;
+   }
+
+}
+
+/**
+ * @brief A comparison with one character of a str, or nothing.
+ *
+ * c++ reads 'word[0]' as a char. Against a literal of one character that is a char
+ * literal; against two characters of a str each, two chars; anything else is compared
+ * with the str of one character python means.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredCharacterComparison() const {
+   const bool leftIsOne = isACharacter(*leftExpression);
+   const bool rightIsOne = isACharacter(*rightExpression);
+   if (!isAComparison(myOperation) || myOperation == BinaryOperation::Is || myOperation == BinaryOperation::IsNot
+       || (!leftIsOne && !rightIsOne) || (leftIsOne && rightIsOne)) {
+      return nullptr;
+   }
+   if (myOperation == BinaryOperation::In || myOperation == BinaryOperation::NotIn) {
+      //a str answers contains() for a char as well, and a list holds strs
+      if (!leftIsOne || rightExpression->getType().is(BuiltinType::Str)) {
+         return nullptr;
+      }
+      return std::make_unique<ir::BinaryExpr>(loweredAsAString(*leftExpression), myOperation,
+                                              rightExpression->cloneAsIr());
+   }
+   const ExpressionNode& other = leftIsOne ? *rightExpression : *leftExpression;
+   if (isOneCharacterLiteral(other)) {
+      return leftIsOne
+              ? std::make_unique<ir::BinaryExpr>(leftExpression->cloneAsIr(), myOperation, loweredAsACharacter(other))
+              : std::make_unique<ir::BinaryExpr>(loweredAsACharacter(other), myOperation, rightExpression->cloneAsIr());
+   }
+   return std::make_unique<ir::BinaryExpr>(
+      leftIsOne ? loweredAsAString(*leftExpression) : loweredOperand(*leftExpression, false), myOperation,
+      rightIsOne ? loweredAsAString(*rightExpression) : loweredOperand(*rightExpression, false));
+}
+
+/**
+ * @brief Two lists of different element types compared element by element, or nothing.
+ *
+ * python asks whether [1.0] == [1], and answers True. c++ has no == between a
+ * std::vector<double> and a std::vector<int>, and std::ranges::equal compares the
+ * elements as python does.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredMixedContainerEquality() const {
+   const Type& left = leftExpression->getType();
+   const Type& right = rightExpression->getType();
+   if ((myOperation != BinaryOperation::EqEqual && myOperation != BinaryOperation::NotEqual)
+       || !left.is(BuiltinType::List) || !right.is(BuiltinType::List)
+       || left.getParameters() == right.getParameters()) {
+      return nullptr;
+   }
+   std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>("std::ranges::equal", BuiltinType::Bool);
+   callee->setRuntimeHeader("<algorithm>");
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(leftExpression->cloneAsIr());
+   arguments->append(rightExpression->cloneAsIr());
+   std::unique_ptr<ir::ExpressionNode> equal
+      = std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+   return myOperation == BinaryOperation::EqEqual
+           ? std::move(equal)
+           : std::make_unique<ir::UnaryExpr>(UnaryOperation::Not, std::move(equal));
+}
+
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
    if (myOperation == BinaryOperation::Power) {
       return loweredPower();
@@ -261,6 +339,12 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
       return myOperation == BinaryOperation::IsNot
               ? std::move(present)
               : std::make_unique<ir::UnaryExpr>(UnaryOperation::Not, std::move(present));
+   }
+   if (std::unique_ptr<ir::ExpressionNode> compared = loweredCharacterComparison(); compared != nullptr) {
+      return compared;
+   }
+   if (std::unique_ptr<ir::ExpressionNode> compared = loweredMixedContainerEquality(); compared != nullptr) {
+      return compared;
    }
    //'text == ""' is how python asks whether a str is empty, and empty() is how c++
    //says it. The same question 'if text:' asks, so it goes through the same pair

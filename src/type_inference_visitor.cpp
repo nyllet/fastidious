@@ -1199,6 +1199,87 @@ void TypeInferenceVisitor::refuseUnorderedOperands(const BinaryExpr& comparison)
    }
 }
 
+namespace {
+
+   /** The class of an object this type is or holds anywhere, empty where there is none. */
+   std::string classInside(const Type& type) {
+      if (type.is(BuiltinType::Instance)) {
+         return type.getClassName();
+      }
+      for (const Type& i : type.getParameters()) {
+         if (std::string found = classInside(i); !found.empty()) {
+            return found;
+         }
+      }
+      return {};
+   }
+
+   bool isAScalar(const Type& type) {
+      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool)
+          || type.is(BuiltinType::Str);
+   }
+
+   /** Whether two containers of one kind hold elements c++ compares with each other. */
+   bool elementsCompare(const Type& left, const Type& right) {
+      const std::vector<Type>& leftHeld = left.getParameters();
+      const std::vector<Type>& rightHeld = right.getParameters();
+      if (leftHeld == rightHeld) {
+         return true;
+      }
+      if (leftHeld.size() != rightHeld.size()) {
+         return false;
+      }
+      for (std::size_t i = 0; i < leftHeld.size(); ++i) {
+         if (!(leftHeld[i] == rightHeld[i]) && !(isAScalar(leftHeld[i]) && isAScalar(rightHeld[i]))) {
+            return false;
+         }
+      }
+      return true;
+   }
+
+}
+
+/**
+ * @brief Refuses == and != where c++ has no answer to give.
+ *
+ * An object of a class compares by identity in python until the class declares
+ * __eq__, and a class here has no operator==. Two containers of different element
+ * types are compared element by element, which c++ manages for numbers and strs and
+ * not for containers of different types inside them. A set is unordered, so two of
+ * different types have no sequence to walk side by side.
+ */
+void TypeInferenceVisitor::refuseEqualityWithoutAnAnswer(const BinaryExpr& comparison) {
+   if (comparison.getOperation() != BinaryOperation::EqEqual
+       && comparison.getOperation() != BinaryOperation::NotEqual) {
+      return;
+   }
+   const Type left = heldByAnOptional(comparison.getLeftExpression()->getType());
+   const Type right = heldByAnOptional(comparison.getRightExpression()->getType());
+   std::string className = classInside(left);
+   if (className.empty()) {
+      className = classInside(right);
+   }
+   if (!className.empty() && current_symbol_table->classDeclares(className, "__eq__")) {
+      report_error(comparison.getLocation(), "'==' over a '" + className + "' is not supported yet: its '__eq__' "
+                                                "would have to become c++'s 'operator=='");
+   } else if (!className.empty() && left.is(BuiltinType::Instance) && right.is(BuiltinType::Instance)) {
+      report_error(comparison.getLocation(), "'" + className
+                                                + "' has no __eq__, so '==' asks whether the two are the same "
+                                                  "object. Ask that with 'is'");
+   } else if (!className.empty()) {
+      report_error(comparison.getLocation(), "comparing these compares the '" + className
+                                                + "' objects they hold, which have no __eq__ to compare them with");
+   } else if (left.is(BuiltinType::Set) && right.is(BuiltinType::Set)
+              && left.getParameters() != right.getParameters()) {
+      report_error(comparison.getLocation(), "comparing two sets that hold different types is not understood yet");
+   } else if (left.getKind() == right.getKind() && !elementsCompare(left, right)) {
+      report_error(comparison.getLocation(), "comparing " + describeWithArticle(left) + " with "
+                                                + describeWithArticle(right)
+                                                + " is not understood yet: what they hold differs in type, and c++ "
+                                                  "compares only numbers and strs of different types");
+   }
+}
+
 void TypeInferenceVisitor::refuseComparisonOfDisjointKinds(const BinaryExpr& comparison) {
    if (comparison.getOperation() != BinaryOperation::EqEqual
        && comparison.getOperation() != BinaryOperation::NotEqual) {
@@ -1428,6 +1509,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       refuseExponentOfUnknownSign(*be);
       refuseDivisionByWrittenOutZero(*be);
       refuseComparisonOfDisjointKinds(*be);
+      refuseEqualityWithoutAnAnswer(*be);
       refuseUnorderedOperands(*be);
       return;
    }
