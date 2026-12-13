@@ -1,0 +1,1 @@
+tests/negative/datatypes/ordering_two_objects.py:22.8-20 [ERROR] 'Box' says nothing about how two objects are ordered, and fastidious does not understand __lt__ yet

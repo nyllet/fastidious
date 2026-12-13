@@ -155,6 +155,7 @@ private:
    void refuseAttributeOfABuiltin(const MemberAccessExpr& access);
    void refuseCallOfANonMethod(const MemberAccessExpr& access);
    void refuseComparisonOfDisjointKinds(const BinaryExpr& comparison);
+   void refuseUnorderedOperands(const BinaryExpr& comparison);
    void validateIdentityComparison(const BinaryExpr& comparison);
    void refuseTupleArgumentThatDoesNotFit(const ExpressionNode& argument, const Type& wanted, const Type& given,
                                           const std::string& named, const std::string& parameter);

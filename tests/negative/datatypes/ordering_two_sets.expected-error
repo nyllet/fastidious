@@ -1,0 +1,1 @@
+tests/negative/datatypes/ordering_two_sets.py:15.8-20 [ERROR] '<' between two sets asks whether one is a subset of the other, which fastidious does not understand yet

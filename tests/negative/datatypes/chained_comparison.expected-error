@@ -1,0 +1,1 @@
+tests/negative/datatypes/chained_comparison.py:15.8-22 [ERROR] a comparison cannot be chained yet: compare two values at a time

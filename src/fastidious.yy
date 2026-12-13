@@ -179,8 +179,9 @@
 %token DEDENT DEF DOT DOUBLESTAR
 %token ELIF ELSE EQEQUAL EQUAL
 %token FALSE FOR FROM FSTRING_START FSTRING_END
+%token GREATER GREATEREQUAL
 %token IF IMPORT IN IS
-%token LBRACE LSQB LPAR
+%token LBRACE LESS LESSEQUAL LSQB LPAR
 %token MINEQUAL MINUS
 %token NEWLINE NL NONE NOT NOTEQUAL
 %token OR
@@ -435,6 +436,18 @@ equality_expression:
       }
     | equality_expression NOTEQUAL additive_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotEqual, std::move($3));
+      }
+    | equality_expression LESS additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Less, std::move($3));
+      }
+    | equality_expression LESSEQUAL additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::LessEqual, std::move($3));
+      }
+    | equality_expression GREATER additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Greater, std::move($3));
+      }
+    | equality_expression GREATEREQUAL additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::GreaterEqual, std::move($3));
       }
     | equality_expression IS NOT additive_expression {
          //one operator in python, exactly as 'not in' is, rather than a negated 'is'

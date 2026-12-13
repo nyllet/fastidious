@@ -1,0 +1,1 @@
+tests/negative/datatypes/ordering_a_str_against_an_int.py:14.8-18 [ERROR] Unsupported operand types for < ("str" and "int")

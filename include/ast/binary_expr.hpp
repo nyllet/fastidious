@@ -26,12 +26,16 @@
 enum class BinaryOperation {
    And,
    EqEqual,
+   Greater,
+   GreaterEqual,
    //ir only: nothing in python parses to this. Lowering builds it for f.write(x),
    //c++ writing to a stream with << where python calls a method
    StreamInsertion,
    In,
    Is,
    IsNot,
+   Less,
+   LessEqual,
    Minus,
    NotEqual,
    NotIn,
@@ -55,6 +59,9 @@ bool isBooleanOperation(BinaryOperation operation);
 
 /** Whether this works a number out: '+', '-', '*', '/' and '**'. */
 bool isArithmetic(BinaryOperation operation);
+
+/** Whether this is '<', '<=', '>' or '>='. */
+bool isOrdering(BinaryOperation operation);
 
 /**
  * @brief What two operand kinds mean together, for arithmetic and joining.
@@ -156,6 +163,7 @@ public:
    bool isRepetition() const;
    bool looksUpAKey() const;
    std::unique_ptr<ir::ExpressionNode> loweredConstantComparison() const;
+   std::unique_ptr<ir::ExpressionNode> loweredIntegerComparison() const;
    std::unique_ptr<ir::ExpressionNode> loweredEmptinessComparison() const;
    std::unique_ptr<ir::ExpressionNode> loweredRepetition() const;
    /** The optional an 'is None' asks about, whichever side of it was written first. */

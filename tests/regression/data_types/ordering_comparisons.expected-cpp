@@ -1,0 +1,93 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(ordering_comparisons LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(ordering_comparisons ${SOURCES})
+
+==== src/ordering_comparisons.cpp
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+/** @brief Order numbers and strs with <, <=, > and >= ... */
+std::string described(bool answer);
+std::string classify(int value);
+
+
+/** @brief Spell an answer the way python prints it ... */
+std::string described(bool answer) {
+if (answer) {
+return "True";
+}
+
+return "False";
+
+}
+
+
+/** @brief Say where a value lies ... */
+std::string classify(int value) {
+if (value < 0) {
+return "negative";
+}
+
+if (value >= 10) {
+return "large";
+}
+
+if (value <= 1) {
+return "tiny";
+}
+
+return "small";
+
+}
+
+
+/** @brief Order a few things ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+for (const auto& value : std::vector<int>{-5, 0, 3, 10}) {
+std::cout << classify(value) << '\n';
+}
+
+auto price = argc * 2.5;
+std::cout << described(price > 2) << '\n';
+std::cout << described(price <= 2.5) << '\n';
+constexpr std::string_view name = "ada";
+std::cout << described(name < "bob") << '\n';
+constexpr std::string_view accented = "é";
+std::cout << described(accented > "z") << '\n';
+auto counted = argc;
+std::cout << described(counted < 1 + 1) << '\n';
+std::cout << described(std::cmp_less(counted, 5000000000)) << '\n';
+std::cout << described(std::cmp_equal(counted, 5000000000)) << '\n';
+unsigned int widened = 5;
+auto lowered = -1;
+widened += 1;
+lowered -= 1;
+std::cout << described(std::cmp_less(widened, lowered)) << '\n';
+std::cout << described(std::cmp_greater(widened, lowered)) << '\n';
+std::cout << described(std::cmp_equal(widened, lowered)) << '\n';
+auto steps = 0;
+while (steps < 3 && price > 1) {
+steps += 1;
+}
+
+std::cout << steps << '\n';
+
+}

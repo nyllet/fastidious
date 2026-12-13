@@ -345,6 +345,22 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_NOTEQUAL(driver.location);
 }
 
+"<" {
+    return yy::parser::make_LESS(driver.location);
+}
+
+"<=" {
+    return yy::parser::make_LESSEQUAL(driver.location);
+}
+
+">" {
+    return yy::parser::make_GREATER(driver.location);
+}
+
+">=" {
+    return yy::parser::make_GREATEREQUAL(driver.location);
+}
+
 "+=" {
     return yy::parser::make_PLUSEQUAL(driver.location);
 }

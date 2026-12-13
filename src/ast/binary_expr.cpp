@@ -183,6 +183,63 @@ namespace {
    }
 }
 
+namespace {
+
+   /** The c++ type of a whole number, empty for anything else. A literal past an int is a long long. */
+   std::string integerTypeOf(const ExpressionNode& operand) {
+      if (!operand.getType().is(BuiltinType::Int)) {
+         return {};
+      }
+      if (const ConstantNumber constant = wholeNumberValueOf(operand); constant.isConstant && constant.exceededInt) {
+         return "long long";
+      }
+      return operand.getType().getCppName().empty() ? "int" : operand.getType().getCppName();
+   }
+
+   /** The function that compares two integers by value, empty for an operation that is not a comparison. */
+   std::string comparedByValue(BinaryOperation operation) {
+      switch (operation) {
+         case BinaryOperation::EqEqual:
+            return "std::cmp_equal";
+         case BinaryOperation::NotEqual:
+            return "std::cmp_not_equal";
+         case BinaryOperation::Less:
+            return "std::cmp_less";
+         case BinaryOperation::LessEqual:
+            return "std::cmp_less_equal";
+         case BinaryOperation::Greater:
+            return "std::cmp_greater";
+         case BinaryOperation::GreaterEqual:
+            return "std::cmp_greater_equal";
+         default:
+            return {};
+      }
+   }
+
+}
+
+/**
+ * @brief Two integers of different c++ types compared by value, as python compares them, or nothing.
+ *
+ * The built-in operators convert one side first: -1 is then larger than an unsigned
+ * 1, and an int compared with a literal past an int is a question gcc answers at
+ * compile time and refuses.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredIntegerComparison() const {
+   const std::string compare = comparedByValue(myOperation);
+   const std::string left = integerTypeOf(*leftExpression);
+   const std::string right = integerTypeOf(*rightExpression);
+   if (compare.empty() || left.empty() || right.empty() || left == right) {
+      return nullptr;
+   }
+   std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>(compare, BuiltinType::Bool);
+   callee->setRuntimeHeader("<utility>");
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(leftExpression->cloneAsIr());
+   arguments->append(rightExpression->cloneAsIr());
+   return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+}
+
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
    if (myOperation == BinaryOperation::Power) {
       return loweredPower();
@@ -240,6 +297,9 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
    }
    if (std::unique_ptr<ir::ExpressionNode> answered = loweredConstantComparison(); answered != nullptr) {
       return answered;
+   }
+   if (std::unique_ptr<ir::ExpressionNode> compared = loweredIntegerComparison(); compared != nullptr) {
+      return compared;
    }
    //python computes with whatever width the answer needs; c++ computes a constant
    //expression of int literals IN int, so '771295 * 4175' overflows where python
@@ -369,6 +429,14 @@ namespace {
             return left == right;
          case BinaryOperation::NotEqual:
             return left != right;
+         case BinaryOperation::Less:
+            return left < right;
+         case BinaryOperation::LessEqual:
+            return left <= right;
+         case BinaryOperation::Greater:
+            return left > right;
+         case BinaryOperation::GreaterEqual:
+            return left >= right;
          default:
             return std::nullopt;
       }
@@ -573,6 +641,10 @@ namespace ir {
 bool isAComparison(BinaryOperation operation) {
    switch (operation) {
       case BinaryOperation::EqEqual:
+      case BinaryOperation::Greater:
+      case BinaryOperation::GreaterEqual:
+      case BinaryOperation::Less:
+      case BinaryOperation::LessEqual:
       case BinaryOperation::In:
       case BinaryOperation::Is:
       case BinaryOperation::IsNot:
@@ -590,6 +662,11 @@ bool isAComparison(BinaryOperation operation) {
          return false;
    }
    throw std::logic_error("unknown binary operation");
+}
+
+bool isOrdering(BinaryOperation operation) {
+   return operation == BinaryOperation::Less || operation == BinaryOperation::LessEqual
+       || operation == BinaryOperation::Greater || operation == BinaryOperation::GreaterEqual;
 }
 
 bool isBooleanOperation(BinaryOperation operation) {
@@ -656,9 +733,13 @@ namespace {
    Type typeOfBinaryOperation(BinaryOperation operation, const Type& left, const Type& right) {
       switch (operation) {
          case BinaryOperation::EqEqual:
+         case BinaryOperation::Greater:
+         case BinaryOperation::GreaterEqual:
          case BinaryOperation::In:
          case BinaryOperation::Is:
          case BinaryOperation::IsNot:
+         case BinaryOperation::Less:
+         case BinaryOperation::LessEqual:
          case BinaryOperation::NotEqual:
          case BinaryOperation::NotIn:
             return BuiltinType::Bool;

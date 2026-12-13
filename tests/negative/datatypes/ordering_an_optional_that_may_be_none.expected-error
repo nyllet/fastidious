@@ -1,0 +1,1 @@
+tests/negative/datatypes/ordering_an_optional_that_may_be_none.py:21.8-12 [ERROR] 'found' may be None, so it cannot be used as an 'int': check it first, as in 'if found is not None:'

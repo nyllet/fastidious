@@ -5,16 +5,9 @@ two line up exactly - `std::ranges::sort` would take a class that has one. Until
 `sorted()` over a list of instances is refused,
 tests/negative/builtin_functions/sorted_or_set_over_a_class.py.
 
-**Two things are missing, and the first is the larger.** `<`, `>`, `<=` and `>=` are in
-neither the lexer nor the grammar, so the body below cannot be written at all today -
-this file stops at the `<` rather than at the sort. The second is `__lt__`, which
-appears nowhere in the source: like every other dunder it would reach c++ under its own
-name, which [lex.name]/3 reserves, so it wants mapping to `operator<` the way `__del__`
-is mapped to the destructor.
-
-**The ordering operators are worth far more than sorting.** Nothing in fastidious can
-ask whether one number is smaller than another, which is why several tests compare with
-`==` where they would rather not.
+What is missing is `__lt__`, which appears nowhere in the source: like every other
+dunder it would reach c++ under its own name, which [lex.name]/3 reserves, so it wants
+mapping to `operator<` the way `__del__` is mapped to the destructor.
 
 python runs this program and prints `fido` and then `rex`.
 """

@@ -348,18 +348,23 @@ namespace {
          case BinaryOperation::Is:
          case BinaryOperation::IsNot:
             return 2;
-         case BinaryOperation::StreamInsertion:
+         case BinaryOperation::Greater:
+         case BinaryOperation::GreaterEqual:
+         case BinaryOperation::Less:
+         case BinaryOperation::LessEqual:
             return 3;
+         case BinaryOperation::StreamInsertion:
+            return 4;
          case BinaryOperation::Minus:
          case BinaryOperation::Plus:
-            return 4;
+            return 5;
          case BinaryOperation::Slash:
          case BinaryOperation::Star:
-            return 5;
+            return 6;
          case BinaryOperation::In:
          case BinaryOperation::NotIn:
          case BinaryOperation::Power:   //written as a call
-            return 6;
+            return 7;
       }
       throw std::logic_error("unknown binary operation");
    }
@@ -496,6 +501,18 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
          break;
       case BinaryOperation::NotEqual:
          *currentStream.top() << " != ";
+         break;
+      case BinaryOperation::Less:
+         *currentStream.top() << " < ";
+         break;
+      case BinaryOperation::LessEqual:
+         *currentStream.top() << " <= ";
+         break;
+      case BinaryOperation::Greater:
+         *currentStream.top() << " > ";
+         break;
+      case BinaryOperation::GreaterEqual:
+         *currentStream.top() << " >= ";
          break;
       case BinaryOperation::StreamInsertion:
          *currentStream.top() << " << ";

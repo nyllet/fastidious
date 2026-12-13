@@ -947,7 +947,7 @@ namespace {
  * alone: c++ and python agree that an absent optional is simply not equal.
  */
 void TypeInferenceVisitor::refuseUnprovenOperands(const BinaryExpr& be) {
-   if (!isArithmetic(be.getOperation())) {
+   if (!isArithmetic(be.getOperation()) && !isOrdering(be.getOperation())) {
       return;
    }
    refuseUnprovenOptional(*be.getLeftExpression());
@@ -1141,6 +1141,62 @@ namespace {
       return container.getParameters().empty() ? Type() : container.getParameters().front();
    }
 
+}
+
+namespace {
+
+   std::string spelledOperator(BinaryOperation operation) {
+      switch (operation) {
+         case BinaryOperation::Less:
+            return "<";
+         case BinaryOperation::LessEqual:
+            return "<=";
+         case BinaryOperation::Greater:
+            return ">";
+         default:
+            return ">=";
+      }
+   }
+
+}
+
+/**
+ * @brief Refuses an order c++ would answer differently from python, or not at all.
+ *
+ * Two numbers and two strs mean the same in both: a std::string compares its bytes as
+ * unsigned, which orders utf-8 as python orders code points. python's '<' on two sets
+ * asks for a subset where c++'s compares them element by element.
+ */
+void TypeInferenceVisitor::refuseUnorderedOperands(const BinaryExpr& comparison) {
+   if (!isOrdering(comparison.getOperation())) {
+      return;
+   }
+   const Type left = heldByAnOptional(comparison.getLeftExpression()->getType());
+   const Type right = heldByAnOptional(comparison.getRightExpression()->getType());
+   if (left.is(BuiltinType::Unknown) || right.is(BuiltinType::Unknown)) {
+      return;
+   }
+   const auto isANumber = [](const Type& type) {
+      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
+   };
+   if ((isANumber(left) && isANumber(right)) || (left.is(BuiltinType::Str) && right.is(BuiltinType::Str))) {
+      return;
+   }
+   const std::string spelled = spelledOperator(comparison.getOperation());
+   if (left.is(BuiltinType::Set) && right.is(BuiltinType::Set)) {
+      report_error(comparison.getLocation(), "'" + spelled + "' between two sets asks whether one is a subset of the "
+                                             "other, which fastidious does not understand yet");
+   } else if (left.is(BuiltinType::Instance) && right.is(BuiltinType::Instance)) {
+      report_error(comparison.getLocation(), "'" + left.getClassName()
+                                                + "' says nothing about how two objects are ordered, and "
+                                                  "fastidious does not understand __lt__ yet");
+   } else if (left.getKind() == right.getKind() && (left.is(BuiltinType::List) || left.is(BuiltinType::Tuple))) {
+      report_error(comparison.getLocation(),
+                   "fastidious orders numbers and strs, and does not order two " + describe(left) + "s yet");
+   } else {
+      report_error(comparison.getLocation(), "Unsupported operand types for " + spelled + " (\"" + describe(left)
+                                                + "\" and \"" + describe(right) + "\")");
+   }
 }
 
 void TypeInferenceVisitor::refuseComparisonOfDisjointKinds(const BinaryExpr& comparison) {
@@ -1372,6 +1428,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       refuseExponentOfUnknownSign(*be);
       refuseDivisionByWrittenOutZero(*be);
       refuseComparisonOfDisjointKinds(*be);
+      refuseUnorderedOperands(*be);
       return;
    }
    //python asks 'is this in that' of anything iterable. fastidious answers it for the
