@@ -280,6 +280,11 @@ namespace {
          } else if (const auto* const managed = dynamic_cast<const WithStatement*>(statement.get());
                     managed != nullptr) {
             collectAssignedNames(managed->getStatements(), found);
+         } else if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement.get());
+                    attempt != nullptr) {
+            for (const StatementList* const block : attempt->getBlocks()) {
+               collectAssignedNames(block, found);
+            }
          }
       }
    }
@@ -3283,7 +3288,8 @@ void TypeInferenceVisitor::visit(const RaiseStatement* rs) {
  *
  * An exception may leave the body at any line, so nothing it proves outlives it, and a
  * handler starts from what was proven before the try. The object a handler catches is
- * of the class it names.
+ * of the class it names. A finally block may run after any of them, so it too starts
+ * from before the try.
  */
 void TypeInferenceVisitor::visit(const TryStatement* ts) {
    SymbolTable* const enclosingScope = current_symbol_table;
@@ -3306,6 +3312,9 @@ void TypeInferenceVisitor::visit(const TryStatement* ts) {
          caught->setType(Type::instanceOf(handler->getClassName()));
       }
       walk(*handler->getStatements());
+   }
+   if (ts->getFinally() != nullptr) {
+      walk(*ts->getFinally()->getStatements());
    }
 }
 

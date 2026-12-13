@@ -19,6 +19,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -51,10 +52,18 @@ namespace ir {
       std::string comment;
    };
 
+   /** 'finally:', which runs from the destructor of a fastidious::finally declared before the try. */
+   struct FinallyClause {
+      std::unique_ptr<StatementList> statements;
+      std::string comment;
+   };
+
    class TryStatement : public StatementNode {
    public:
-      TryStatement(std::unique_ptr<StatementList> statements, std::vector<ExceptClause> handlers);
+      TryStatement(std::unique_ptr<StatementList> statements, std::vector<ExceptClause> handlers,
+                   std::optional<FinallyClause> cleanup);
       void accept(CodeGeneratingVisitor*) const override;
+      const std::optional<FinallyClause>& getFinally() const;
       const std::vector<ExceptClause>& getHandlers() const;
       std::set<std::string> getSourceIncludes() const override;
       const StatementList* getStatements() const;
@@ -64,6 +73,7 @@ namespace ir {
    private:
       std::unique_ptr<StatementList> myStatements;
       std::vector<ExceptClause> myHandlers;
+      std::optional<FinallyClause> myFinally;
    };
 
 }
@@ -101,16 +111,37 @@ private:
    std::string myComment;
 };
 
+/** The 'finally:' of a try statement. */
+class FinallyClause {
+public:
+   FinallyClause(const yy::location&, std::unique_ptr<StatementList> statements);
+   const std::string& getComment() const;
+   const yy::location& getLocation() const;
+   const StatementList* getStatements() const;
+   void setComment(std::string);
+
+private:
+   yy::location myLocation;
+   std::unique_ptr<StatementList> myStatements;
+   std::string myComment;
+};
+
 class TryStatement : public StatementNode {
 public:
-   TryStatement(const yy::location&, std::unique_ptr<StatementList>, std::vector<std::unique_ptr<ExceptClause>>);
+   TryStatement(const yy::location&, std::unique_ptr<StatementList>, std::vector<std::unique_ptr<ExceptClause>>,
+                std::unique_ptr<FinallyClause>);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::StatementNode> cloneAsIr() const override;
+   /** The body, each handler's and the finally block, in the order written. */
+   std::vector<const StatementList*> getBlocks() const;
+   /** The finally clause, null where there is none. */
+   const FinallyClause* getFinally() const;
    const std::vector<std::unique_ptr<ExceptClause>>& getHandlers() const;
    const StatementList* getStatements() const;
 
 private:
    std::unique_ptr<StatementList> myStatements;
    std::vector<std::unique_ptr<ExceptClause>> myHandlers;
+   std::unique_ptr<FinallyClause> myFinally;
 };

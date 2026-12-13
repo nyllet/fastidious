@@ -314,6 +314,7 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    //module level rather than a class body or a function. A module dunder is exempt:
    //PEP 8 spells __version__ and __all__ in lower case and pylint exempts them.
    const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
+   noteTargetInFinally(asn->getLeftExpression());
    if (target != nullptr && current_symbol_table != nullptr && current_symbol_table->getParent() == nullptr) {
       const std::string& declared = target->getName();
       const bool isModuleDunder = declared.starts_with("__") && declared.ends_with("__");
@@ -920,6 +921,12 @@ namespace {
       }
       if (const auto* const block = dynamic_cast<const WithStatement*>(statement); block != nullptr) {
          collectAttributeAssignments(block->getStatements(), found);
+         return;
+      }
+      if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement); attempt != nullptr) {
+         for (const StatementList* const block : attempt->getBlocks()) {
+            collectAttributeAssignments(block, found);
+         }
       }
    }
 
@@ -961,6 +968,12 @@ namespace {
       }
       if (const auto* const block = dynamic_cast<const WithStatement*>(statement); block != nullptr) {
          collectLocalDeclarations(block->getStatements(), found);
+         return;
+      }
+      if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement); attempt != nullptr) {
+         for (const StatementList* const block : attempt->getBlocks()) {
+            collectLocalDeclarations(block, found);
+         }
       }
    }
 
@@ -2354,6 +2367,7 @@ void SemanticValidator::visit(const MemberAccessExpr* mae) {
       //reaching through a name is reading it, and two of the branches below answer and
       //return before the left side is ever walked
       namesUsedAnywhere.insert(firstName);
+      noteMentionInFinally(firstName);
       if (firstName == "self") {
          selfWasUsed = true;
       }
@@ -2461,6 +2475,7 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //the declaration check below having to see them all anyway
    namesUsed.insert(ne->getName());
    namesUsedAnywhere.insert(ne->getName());
+   noteMentionInFinally(ne->getName());
    //counted here because this is the one place every read passes through. What it is
    //for is the other half of the question a lowering answers when it takes a name's
    //text: whether anything was left to read it
@@ -2575,7 +2590,11 @@ void SemanticValidator::visit(const ContinueStatement* cs) {
  * block it is written in.
  */
 void SemanticValidator::requireEnclosingLoop(const yy::location& loc, const std::string& keyword) {
-   if (loopDepth == 0) {
+   if (loopDepth == 0 && insideFinally) {
+      report_error(loc, keyword
+                           + " statement in finally block may swallow exception, and fastidious runs a finally "
+                             "block from a destructor, which cannot leave the loop around it");
+   } else if (loopDepth == 0) {
       report_error(loc, keyword + " can only be written inside a for or a while loop");
    }
 }
@@ -2589,6 +2608,14 @@ void SemanticValidator::visit(const PositionalArgument* parg) {
 }
 
 void SemanticValidator::visit(const ReturnStatement* rs) {
+   for (auto& i : returnsAFinallyFollows) {
+      i.push_back(rs);
+   }
+   if (insideFinally) {
+      report_error(rs->getLocation(),
+                   "return statement in finally block may swallow exception, and fastidious runs "
+                   "a finally block from a destructor, which cannot return from the function");
+   }
    const ExpressionNode* en = rs->getExpression();
    if (en == nullptr) {
       return;
@@ -2936,6 +2963,12 @@ namespace {
  * a handler caught, which is the one thing it can mean.
  */
 void SemanticValidator::visit(const RaiseStatement* rs) {
+   if (insideFinally) {
+      report_error(rs->getLocation(),
+                   "fastidious runs a finally block from a destructor, and an exception raised "
+                   "out of one ends the program");
+      return;
+   }
    if (rs->getRaised() == nullptr) {
       if (handlerDepth == 0) {
          report_error(rs->getLocation(),
@@ -3023,6 +3056,9 @@ void SemanticValidator::refuseBroadHandler(const ExceptClause& handler) {
  * that fastidious understands, or one of those - which c++ catches by reference.
  */
 void SemanticValidator::visit(const TryStatement* ts) {
+   if (ts->getFinally() != nullptr) {
+      returnsAFinallyFollows.emplace_back();
+   }
    refuseBlockWithNoStatement(ts->getStatements(), ts->getLocation(), "try");
    SymbolTable* const enclosing = current_symbol_table;   //see visit(ForStatementNode)
    current_symbol_table = ts->getStatements()->getSymbolTable();
@@ -3047,6 +3083,68 @@ void SemanticValidator::visit(const TryStatement* ts) {
       handler->getStatements()->accept(this);
       --handlerDepth;
       current_symbol_table = enclosing;
+   }
+   if (ts->getFinally() != nullptr) {
+      const std::vector<const ReturnStatement*> returns = std::move(returnsAFinallyFollows.back());
+      returnsAFinallyFollows.pop_back();
+      visitFinally(*ts->getFinally(), returns);
+   }
+}
+
+/**
+ * @brief Walks a finally block, which leaves only by reaching its end.
+ *
+ * It becomes the action of a guard's destructor, which returns nothing to the
+ * function, leaves no loop around it, and ends the program by throwing.
+ */
+void SemanticValidator::visitFinally(const FinallyClause& cleanup, const std::vector<const ReturnStatement*>& returns) {
+   refuseBlockWithNoStatement(cleanup.getStatements(), cleanup.getLocation(), "finally");
+   SymbolTable* const enclosing = current_symbol_table;
+   current_symbol_table = cleanup.getStatements()->getSymbolTable();
+   const unsigned int enclosingLoopDepth = std::exchange(loopDepth, 0);
+   const bool enclosingFinally = std::exchange(insideFinally, true);
+   std::set<std::string> enclosingMentions = std::exchange(namesAFinallyMentions, {});
+   cleanup.getStatements()->accept(this);
+   refuseReturnedObjectTheFinallyUses(returns);
+   namesAFinallyMentions.merge(enclosingMentions);
+   insideFinally = enclosingFinally;
+   loopDepth = enclosingLoopDepth;
+   current_symbol_table = enclosing;
+}
+
+void SemanticValidator::noteMentionInFinally(const std::string& name) {
+   if (insideFinally) {
+      namesAFinallyMentions.insert(name);
+   }
+}
+
+/** The left of an assignment is never walked, so a name it binds is noted here. */
+void SemanticValidator::noteTargetInFinally(const ExpressionNode* target) {
+   if (const auto* const named = dynamic_cast<const NameExpr*>(target); named != nullptr) {
+      noteMentionInFinally(named->getName());
+   }
+}
+
+/**
+ * @brief Refuses returning a variable the finally block uses after the return.
+ *
+ * python returns the object itself, which the finally block may go on to change. c++
+ * runs the finally block once the value to return has been made, and whether that
+ * value is the variable itself, a copy of it or what was moved out of it is the
+ * compiler's choice.
+ */
+void SemanticValidator::refuseReturnedObjectTheFinallyUses(const std::vector<const ReturnStatement*>& returns) {
+   for (const ReturnStatement* const i : returns) {
+      const ExpressionNode* root = i->getExpression();
+      while (const auto* const access = dynamic_cast<const MemberAccessExpr*>(root)) {
+         root = access->getLeftExpression();
+      }
+      const auto* const named = dynamic_cast<const NameExpr*>(root);
+      if (named != nullptr && namesAFinallyMentions.contains(named->getName())) {
+         report_error(i->getLocation(), "'" + named->getName()
+                                           + "' is returned and then used by the finally block. python returns the "
+                                             "object itself, and c++ a copy of it or what was moved out of it");
+      }
    }
 }
 

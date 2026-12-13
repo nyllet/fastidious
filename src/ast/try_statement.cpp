@@ -32,6 +32,7 @@
 #include "type_inference_visitor.hpp"
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -133,9 +134,30 @@ void ExceptClause::setComment(std::string comment) {
    myComment = std::move(comment);
 }
 
+FinallyClause::FinallyClause(const yy::location& loc, std::unique_ptr<StatementList> statements)
+   : myLocation(loc), myStatements(std::move(statements)) {
+}
+
+const std::string& FinallyClause::getComment() const {
+   return myComment;
+}
+
+const yy::location& FinallyClause::getLocation() const {
+   return myLocation;
+}
+
+const StatementList* FinallyClause::getStatements() const {
+   return myStatements.get();
+}
+
+void FinallyClause::setComment(std::string comment) {
+   myComment = std::move(comment);
+}
+
 TryStatement::TryStatement(const yy::location& loc, std::unique_ptr<StatementList> statements,
-                           std::vector<std::unique_ptr<ExceptClause>> handlers)
-   : StatementNode(loc), myStatements(std::move(statements)), myHandlers(std::move(handlers)) {
+                           std::vector<std::unique_ptr<ExceptClause>> handlers, std::unique_ptr<FinallyClause> cleanup)
+   : StatementNode(loc), myStatements(std::move(statements)), myHandlers(std::move(handlers)),
+     myFinally(std::move(cleanup)) {
 }
 
 void TryStatement::accept(SemanticValidator* sv) const {
@@ -159,7 +181,25 @@ std::unique_ptr<ir::StatementNode> TryStatement::cloneAsIr() const {
          .statements = i->getStatements()->cloneAsIr(),
          .comment = i->getComment()};
    });
-   return std::make_unique<ir::TryStatement>(myStatements->cloneAsIr(), std::move(handlers));
+   std::optional<ir::FinallyClause> cleanup;
+   if (myFinally != nullptr) {
+      cleanup = ir::FinallyClause {.statements = myFinally->getStatements()->cloneAsIr(),
+                                   .comment = myFinally->getComment()};
+   }
+   return std::make_unique<ir::TryStatement>(myStatements->cloneAsIr(), std::move(handlers), std::move(cleanup));
+}
+
+std::vector<const StatementList*> TryStatement::getBlocks() const {
+   std::vector<const StatementList*> retval {myStatements.get()};
+   std::ranges::transform(myHandlers, std::back_inserter(retval), [](const auto& i) { return i->getStatements(); });
+   if (myFinally != nullptr) {
+      retval.push_back(myFinally->getStatements());
+   }
+   return retval;
+}
+
+const FinallyClause* TryStatement::getFinally() const {
+   return myFinally.get();
 }
 
 const std::vector<std::unique_ptr<ExceptClause>>& TryStatement::getHandlers() const {
@@ -171,8 +211,13 @@ const StatementList* TryStatement::getStatements() const {
 }
 
 namespace ir {
-   TryStatement::TryStatement(std::unique_ptr<StatementList> statements, std::vector<ExceptClause> handlers)
-      : myStatements(std::move(statements)), myHandlers(std::move(handlers)) {
+   TryStatement::TryStatement(std::unique_ptr<StatementList> statements, std::vector<ExceptClause> handlers,
+                              std::optional<FinallyClause> cleanup)
+      : myStatements(std::move(statements)), myHandlers(std::move(handlers)), myFinally(std::move(cleanup)) {
+   }
+
+   const std::optional<FinallyClause>& TryStatement::getFinally() const {
+      return myFinally;
    }
 
    void TryStatement::accept(CodeGeneratingVisitor* cv) const {
@@ -190,6 +235,11 @@ namespace ir {
          const std::set<std::string> handled = i.statements->getSourceIncludes();
          retval.insert(handled.begin(), handled.end());
       }
+      if (myFinally.has_value()) {
+         retval.insert("\"fastidious/finally.hpp\"");
+         const std::set<std::string> cleanup = myFinally->statements->getSourceIncludes();
+         retval.insert(cleanup.begin(), cleanup.end());
+      }
       return retval;
    }
 
@@ -200,7 +250,7 @@ namespace ir {
    bool TryStatement::isUsingCommandLineArguments() const {
       return myStatements->isUsingCommandLineArguments() || std::ranges::any_of(myHandlers, [](const ExceptClause& i) {
          return i.statements->isUsingCommandLineArguments();
-      });
+      }) || (myFinally.has_value() && myFinally->statements->isUsingCommandLineArguments());
    }
 
    bool TryStatement::needsStatementTerminator() const {

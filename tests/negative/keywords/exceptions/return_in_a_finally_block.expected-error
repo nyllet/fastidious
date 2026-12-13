@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/return_in_a_finally_block.py:16.9-14 [ERROR] return statement in finally block may swallow exception, and fastidious runs a finally block from a destructor, which cannot return from the function

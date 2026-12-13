@@ -365,7 +365,8 @@ keyword arguments that name the parameter they already stand in front of,
 your own, whose `__enter__` becomes the constructor and `__exit__` the
 destructor — exceptions, `raise` and `try`/`except`, which become `throw`
 and a `catch` by const reference, for a class derived from `Exception`,
-`ValueError` or `IndexError` and for those three themselves —
+`ValueError` or `IndexError` and for those three themselves, and `finally`,
+which runs from the destructor of a guard declared before the `try` —
 `startswith`/`endswith`/`strip`, an empty container being false
 (an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
@@ -375,7 +376,7 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, the rest of
-python's own exceptions, `finally`, generators,
+python's own exceptions, generators,
 every decorator but `@staticmethod`, deriving from more than one class,
 slicing, the ordering
 comparison operators (`<`, `>`, `<=`, `>=` — only `==` and `!=` are lexed),

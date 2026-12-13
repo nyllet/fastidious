@@ -1872,10 +1872,41 @@ void CodeGeneratingVisitor::visit(const ir::RaiseStatement* rs) {
    }
 }
 
+/**
+ * A finally block becomes the action of a guard declared before the try, in a scope
+ * of its own, so that it runs however that scope is left - after a handler, too.
+ */
 void CodeGeneratingVisitor::visit(const ir::TryStatement* ts) {
-   *currentStream.top() << "try {";
-   writeTrailingComment(ts->getComment());
    SymbolTable* const enclosing = current_symbol_table;
+   const auto& cleanup = ts->getFinally();
+   if (cleanup.has_value()) {
+      *currentStream.top() << "{";
+      writeTrailingComment(ts->getComment());
+      //a guard inside another one's scope would shadow it, which -Wshadow refuses
+      std::string guard = current_symbol_table->nameNoScopeDeclares("cleanup");
+      while (std::ranges::contains(finallyGuards, guard)) {
+         guard = current_symbol_table->nameNoScopeDeclares(guard + "_");
+      }
+      finallyGuards.push_back(guard);
+      *currentStream.top() << "const auto " << guard << " = fastidious::finally([&] {";
+      writeTrailingComment(cleanup->comment);
+      current_symbol_table = cleanup->statements->getSymbolTable();
+      cleanup->statements->accept(this);
+      current_symbol_table = enclosing;
+      *currentStream.top() << "});\n";
+   }
+   if (ts->getHandlers().empty()) {
+      current_symbol_table = ts->getStatements()->getSymbolTable();
+      ts->getStatements()->accept(this);
+      current_symbol_table = enclosing;
+      finallyGuards.pop_back();
+      *currentStream.top() << "}\n";
+      return;
+   }
+   *currentStream.top() << "try {";
+   if (!cleanup.has_value()) {
+      writeTrailingComment(ts->getComment());
+   }
    current_symbol_table = ts->getStatements()->getSymbolTable();
    ts->getStatements()->accept(this);
    for (const auto& i : ts->getHandlers()) {
@@ -1888,6 +1919,10 @@ void CodeGeneratingVisitor::visit(const ir::TryStatement* ts) {
    }
    current_symbol_table = enclosing;
    *currentStream.top() << "}\n";
+   if (cleanup.has_value()) {
+      finallyGuards.pop_back();
+      *currentStream.top() << "}\n";
+   }
 }
 
 void CodeGeneratingVisitor::visit(const ir::WhileStatement* ws) {

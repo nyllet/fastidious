@@ -282,6 +282,11 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_EXCEPT(driver.location);
 }
 
+"finally" {
+   static_assert(python::builtins::is_keyword("finally"), std::string("'finally' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_FINALLY(driver.location);
+}
+
 "raise" {
    static_assert(python::builtins::is_keyword("raise"), std::string("'raise' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
     return yy::parser::make_RAISE(driver.location);

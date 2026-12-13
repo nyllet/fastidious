@@ -80,6 +80,9 @@ closing one costs more than it is worth so far.
 - **`except IndexError` also catches a key a dict does not have**, both being the
   std::out_of_range that at() throws, where python raises KeyError for the key.
   `tests/regression/keywords/exceptions/pythons_own_exceptions.py`
+- **An exception out of a finally block ends the program**, the block running from a
+  destructor. A `raise` written there is refused; one from a function it calls is not.
+  `tests/negative/keywords/exceptions/raise_in_a_finally_block.py`
 - **An int held as a float prints as one**, and a whole float inside a container prints
   without its point: `x: float = 35` is `35.0` and `[1.0, 2.5]` is `[1, 2.5]`, so that an
   int among floats keeps python's spelling.

@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/raise_in_a_finally_block.py:16.9-13 [ERROR] fastidious runs a finally block from a destructor, and an exception raised out of one ends the program

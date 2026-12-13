@@ -1,0 +1,158 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(finally_block LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(finally_block ${SOURCES})
+
+==== include/ParseError.hpp
+#pragma once
+
+#include <stdexcept>
+
+/** @brief Raised for text that is not a number ... */
+class ParseError : public std::runtime_error {
+public:
+using std::runtime_error::runtime_error;
+
+};
+
+==== src/finally_block.cpp
+#include "ParseError.hpp"
+#include "fastidious/finally.hpp"
+#include <iostream>
+#include <string>
+#include <vector>
+/** @brief Run a finally block however the try statement is left ... */
+void cleanup(const std::string& step);
+int parse(const std::string& text);
+void caught(const std::string& text);
+int passed_on(const std::string& text);
+std::string first_known(const std::vector<std::string>& words);
+void nested();
+
+/** @brief Say which step has been cleaned up after ... */
+void cleanup(const std::string& step) {
+std::cout << "cleaned up after " << step << '\n';
+
+}
+
+
+/** @brief Raise ParseError for anything but the two numbers it knows ... */
+int parse(const std::string& text) {
+if (text == "one") {
+return 1;
+}
+
+if (text == "two") {
+return 2;
+}
+
+throw ParseError("not a number: " + text);
+
+}
+
+
+/** @brief Catch the exception, and clean up after the handler ... */
+void caught(const std::string& text) {
+{
+const auto cleanup_ = fastidious::finally([&] {
+cleanup(text);
+});
+try {std::cout << parse(text) << '\n';
+} catch (const ParseError& e) {
+std::cout << "caught: " << e.what() << '\n';
+}
+}
+
+
+}
+
+
+/** @brief Clean up on the way out, the exception still going ... */
+int passed_on(const std::string& text) {
+{
+const auto cleanup_ = fastidious::finally([&] {
+cleanup(text);
+});
+return parse(text);
+}
+
+
+}
+
+
+/** @brief Leave the loop with break and continue, cleaning up after each turn ... */
+std::string first_known(const std::vector<std::string>& words) {
+std::string found = "nothing";
+for (const auto& word : words) {
+{
+const auto cleanup_ = fastidious::finally([&] {
+cleanup(word);
+});
+if (word == "skip") {
+continue;
+}
+
+if (word == "one") {
+found = word;
+break;
+}
+
+std::cout << "looked at " << word << '\n';
+}
+
+}
+
+return found;
+
+}
+
+
+/** @brief Run the inner finally block before the outer one ... */
+void nested() {
+auto attempts = 0;
+{
+const auto cleanup_ = fastidious::finally([&] {
+std::cout << "outer after " << std::to_string(attempts) << " attempts" << '\n';
+});
+try {{
+const auto cleanup__ = fastidious::finally([&] {
+std::cout << "inner" << '\n';
+attempts = attempts + 1;
+});
+attempts = attempts + 1;
+std::cout << passed_on("three") << '\n';
+}
+
+} catch (const ParseError& e) {
+std::cout << "outer caught: " << e.what() << '\n';
+}
+}
+
+
+}
+
+
+/** @brief Leave a try statement every way there is ... */
+int main() {
+caught("one");
+caught("ten");
+std::cout << passed_on("two") << '\n';
+std::cout << first_known(std::vector<std::string>{"two", "skip", "one", "four"}) << '\n';
+nested();
+
+}

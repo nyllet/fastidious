@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/break_in_a_finally_block.py:17.13-17 [ERROR] break statement in finally block may swallow exception, and fastidious runs a finally block from a destructor, which cannot leave the loop around it

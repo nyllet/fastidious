@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/returning_what_the_finally_block_uses.py:17.9-14 [ERROR] 'values' is returned and then used by the finally block. python returns the object itself, and c++ a copy of it or what was moved out of it

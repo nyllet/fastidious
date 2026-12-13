@@ -28,6 +28,7 @@
 #include "ast/name_expr.hpp"
 #include "ast/return_statement.hpp"
 #include "ast/statement_list.hpp"
+#include "ast/try_statement.hpp"
 #include "ast/with_statement.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
@@ -226,6 +227,9 @@ namespace {
       if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement); conditional != nullptr) {
          return holdsABreak(conditional->getThenStatements()) || holdsABreak(conditional->getElseStatements())
              || (conditional->getElseIf() != nullptr && statementHoldsABreak(conditional->getElseIf()));
+      }
+      if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement); attempt != nullptr) {
+         return std::ranges::any_of(attempt->getBlocks(), holdsABreak);
       }
       const auto* const block = dynamic_cast<const WithStatement*>(statement);
       return block != nullptr && holdsABreak(block->getStatements());

@@ -24,6 +24,8 @@
 #include <set>
 #include <mutex>
 #include <stack>
+#include <string>
+#include <vector>
 #include "ast/function_def_node.hpp"
 #include "cpp_node_visitor.hpp"
 #include "symbol_table.hpp"
@@ -171,6 +173,8 @@ private:
    void writeSourceIncludes(const std::set<std::string>& includes);
    void streamExpression(const ir::ExpressionNode*, bool concatenated);
    SymbolTable* current_symbol_table;
+   //the guards of the finally blocks whose scope is being written
+   std::vector<std::string> finallyGuards;
    bool hasErrors;
    std::stack<std::unique_ptr<std::ostream>> currentStream;
    std::filesystem::path output_path;

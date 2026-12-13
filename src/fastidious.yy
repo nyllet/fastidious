@@ -190,7 +190,7 @@
 %token TRUE
 %token VBAR
 %token WHILE WITH
-%token EXCEPT RAISE TRY
+%token EXCEPT FINALLY RAISE TRY
 
 %type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
 %type <std::unique_ptr<AssignStatementNode>> assign_statement
@@ -217,6 +217,7 @@
 %type <std::unique_ptr<StatementNode>> statement
 %type <std::unique_ptr<StatementNode>> for_statement if_statement with_statement program_statement while_statement try_statement
 %type <std::unique_ptr<ExceptClause>> except_clause
+%type <std::unique_ptr<FinallyClause>> finally_clause
 %type <std::vector<std::unique_ptr<ExceptClause>>> except_clauses
 %type <std::unique_ptr<IfStatement>> elif_clause
 %type <std::string> optional_leading_comments
@@ -761,8 +762,30 @@ try_statement:
      TRY COLON end_of_line INDENT statements DEDENT except_clauses {
         std::unique_ptr<StatementList> statements(std::move($5));
         statements->setSymbolTable($4);
-        $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::move($7));
+        $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::move($7), nullptr);
         $$->add_comment(std::move($3));
+     }
+   | TRY COLON end_of_line INDENT statements DEDENT except_clauses finally_clause {
+        std::unique_ptr<StatementList> statements(std::move($5));
+        statements->setSymbolTable($4);
+        $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::move($7), std::move($8));
+        $$->add_comment(std::move($3));
+     }
+   | TRY COLON end_of_line INDENT statements DEDENT finally_clause {
+        std::unique_ptr<StatementList> statements(std::move($5));
+        statements->setSymbolTable($4);
+        $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::vector<std::unique_ptr<ExceptClause>>(),
+                                            std::move($7));
+        $$->add_comment(std::move($3));
+     }
+;
+
+finally_clause:
+     FINALLY COLON end_of_line INDENT statements DEDENT {
+        std::unique_ptr<StatementList> statements(std::move($5));
+        statements->setSymbolTable($4);
+        $$ = std::make_unique<FinallyClause>(@1, std::move(statements));
+        $$->setComment(std::move($3));
      }
 ;
 

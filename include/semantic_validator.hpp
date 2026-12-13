@@ -64,6 +64,7 @@ class TupleExpr;
 class UnaryExpr;
 class ExceptClause;
 class RaiseStatement;
+class FinallyClause;
 class TryStatement;
 class WhileStatement;
 class WithStatement;
@@ -165,6 +166,10 @@ public:
    bool answeredAsSuper(const NameExpr&);
    void permitSuperMethodCall(const CallExpr&);
    void refuseUnreachableHandlers(const TryStatement&);
+   void noteMentionInFinally(const std::string& name);
+   void noteTargetInFinally(const ExpressionNode* target);
+   void refuseReturnedObjectTheFinallyUses(const std::vector<const ReturnStatement*>& returns);
+   void visitFinally(const FinallyClause&, const std::vector<const ReturnStatement*>& returns);
    void refuseBroadHandler(const ExceptClause&);
    void refuseMissingBaseInitialiser(const FunctionDefNode&);
    void validateDelMethod(const FunctionDefNode&);
@@ -237,6 +242,12 @@ private:
    //how many except handlers the statement being walked stands in, which is where a
    //bare 'raise' has something to raise again
    unsigned int handlerDepth {0};
+   //whether the statement being walked stands in a finally block
+   bool insideFinally {false};
+   //the names the finally block being walked mentions
+   std::set<std::string> namesAFinallyMentions;
+   //for each try with a finally being walked, the returns its finally block will follow
+   std::vector<std::vector<const ReturnStatement*>> returnsAFinallyFollows;
    //the name of one of python's own exceptions while the raise building it is walked
    const NameExpr* pythonsOwnBeingRaised {nullptr};
    const MemberAccessExpr* reachedCalleeBeingWalked {nullptr};
