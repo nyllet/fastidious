@@ -173,6 +173,7 @@ printf '\n'
 printf 'Checking how it answers when it is called wrongly\n'
 check_cli_error "no arguments at all" "usage:"
 check_cli_error "a file that does not exist" "does not exist" --output-dir "$scratch/out" no_such_file.py
+check_cli_error "a directory" "is a directory" --output-dir "$scratch/out" "$scratch"
 
 # A file that exists and cannot be read. Skipped for root, who may open it anyway; the
 # permissions go back however this exits, so a failure leaves nothing unreadable behind.

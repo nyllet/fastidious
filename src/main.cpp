@@ -290,6 +290,11 @@ namespace {
       if (!std::filesystem::exists(name)) {
          return name + " does not exist";
       }
+      if (std::filesystem::is_directory(name)) {
+         return name
+              + " is a directory. Give fastidious the python file with main() in it: the files it imports "
+                "are found from there";
+      }
       const std::string moduleName(getFilenameWithoutSuffix(name));
       if (python::builtins::is_builtin_module(moduleName)) {
          return "Illegal module name: '" + moduleName + "'. Redefinition of stdlib modules not permitted.";
