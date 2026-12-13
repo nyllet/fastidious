@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_a_name_with_itself.py:14.8-21 [ERROR] Redundant comparison - count compared with itself

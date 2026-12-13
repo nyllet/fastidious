@@ -42,6 +42,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace ir {
@@ -544,6 +545,9 @@ namespace {
    std::unique_ptr<ir::ExpressionNode> countableText(const ExpressionNode& argument) {
    //the argument is lowered first and the result inspected, as the fold of two literals
    //is what leaves a single one behind: 'a' + 'b' is an addition until then
+      if (isACharacter(argument)) {
+         return loweredAsAString(argument);
+      }
       std::unique_ptr<ir::ExpressionNode> lowered
          = argument.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(argument) : argument.cloneAsIr();
       if (dynamic_cast<const ir::StringExpr*>(lowered.get()) == nullptr) {
@@ -625,20 +629,27 @@ namespace {
                                             std::move(ends));
    }
 
+/** len() of one argument. */
+   std::unique_ptr<ir::ExpressionNode> loweredLength(const ExpressionNode& argument) {
+      if (isCommandLineArguments(&argument)) {
+         //the number of command line arguments is what main() was handed
+         std::unique_ptr<ir::NameExpr> count = std::make_unique<ir::NameExpr>("argc", BuiltinType::Int);
+         count->setUsesCommandLineArguments();
+         return count;
+      }
+      //a tuple's width is part of its type
+      if (argument.getType().is(BuiltinType::Tuple)) {
+         return std::make_unique<ir::NumberExpr>(
+            std::variant<double, int, long long> {static_cast<int>(argument.getType().getParameters().size())});
+      }
+      return loweredCount(argument);
+   }
+
 /** The c++ shape a call to len, sorted or set lowers to, or nullptr for anything else. */
    std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const std::string& rawName,
                                                           const ArgumentListNode* arguments, const Type& callType) {
-      if (callee.getName() == "len" && rawName.empty()) {
-         const ExpressionNode* argument = singleArgumentOf(arguments);
-         if (argument != nullptr) {
-            if (isCommandLineArguments(argument)) {
-            //the number of command line arguments is what main() was handed
-               std::unique_ptr<ir::NameExpr> count = std::make_unique<ir::NameExpr>("argc", BuiltinType::Int);
-               count->setUsesCommandLineArguments();
-               return count;
-            }
-            return loweredCount(*argument);
-         }
+      if (callee.getName() == "len" && rawName.empty() && singleArgumentOf(arguments) != nullptr) {
+         return loweredLength(*singleArgumentOf(arguments));
       }
       if (callee.getName() == "getenv" && rawName.empty() && argumentCountOf(arguments) != 0
           && importedFrom(callee, "os")) {

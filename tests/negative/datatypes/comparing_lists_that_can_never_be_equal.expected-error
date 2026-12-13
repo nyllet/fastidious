@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_lists_that_can_never_be_equal.py:16.8-22 [ERROR] a 'list' of str and a 'list' of int can never be equal, so comparing them asks nothing

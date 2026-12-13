@@ -5,7 +5,7 @@ char, which compares with a string literal by the literal's address, and from wh
 std::string is built implicitly. So the char stays a char where c++ means the same
 by it - printed, compared with another char, compared with a literal of one character
 written as a char literal, looked for in a str - and is made 'std::string(1, c)'
-everywhere a str is stored, passed, returned or compared with one.
+everywhere a str is stored, passed, returned, counted, looked in or compared with one.
 
 The spelling of each use is the subject, so the generated c++ is pinned beside this
 file.
@@ -55,6 +55,9 @@ def main() -> None:
         print("not reached")
     else:
         print("not in xyz")
+    if "b" in word[1]:
+        print("b is the second")
+    print(len(word[0]))
 
 
 if __name__ == '__main__':

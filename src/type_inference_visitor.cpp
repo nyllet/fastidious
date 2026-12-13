@@ -525,6 +525,41 @@ void TypeInferenceVisitor::refuseSecondNameForWhatEnds(const AssignStatementNode
                                              + ", which is not supported yet. Read it where it is");
 }
 
+/**
+ * @brief Refuses an element a list or a set cannot hold, given to one of its methods.
+ *
+ * python lets a list hold anything, and mypy refuses what its declaration does not
+ * allow. c++ either has no push_back for it or converts it, which turns 3.5 into 3.
+ */
+void TypeInferenceVisitor::refuseElementThatDoesNotFit(const MemberAccessExpr& method,
+                                                       const ArgumentListNode* arguments) {
+   const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
+   const Type container = heldByAnOptional(method.getLeftExpression()->getType());
+   if (name == nullptr || arguments == nullptr || arguments->getArguments().empty()
+       || container.getParameters().empty()) {
+      return;
+   }
+   const std::string& called = name->getName();
+   const bool takesAnElement
+      = (container.is(BuiltinType::List)
+         && (called == "append" || called == "insert" || called == "remove" || called == "index" || called == "count"))
+     || (container.is(BuiltinType::Set) && (called == "add" || called == "discard" || called == "remove"));
+   if (!takesAnElement) {
+      return;
+   }
+   const std::size_t position = called == "insert" ? 1 : 0;
+   if (arguments->getArguments().size() <= position) {
+      return;
+   }
+   const Type& element = container.getParameters().front();
+   const Type given = expressionInside(*arguments->getArguments()[position])->getType();
+   if (!element.is(BuiltinType::Unknown) && !given.is(BuiltinType::Unknown) && !fitsDeclaredType(element, given)) {
+      report_error(method.getLocation(), "Argument " + std::to_string(position + 1) + " to '" + called + "' of '"
+                                            + describe(container) + "' has incompatible type '" + describe(given)
+                                            + "'; expected '" + describe(element) + "'");
+   }
+}
+
 /** The append whose argument a list did not build. @see refuseGivingAwayWhatEnds */
 void TypeInferenceVisitor::refuseAppendingWhatEnds(const MemberAccessExpr& method, const ArgumentListNode* arguments) {
    const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
@@ -609,6 +644,10 @@ void TypeInferenceVisitor::validateElementAssignment(const NameExpr& target, con
    //a list is indexed by position, which is an int; a dict by whatever its keys are
    const std::vector<Type>& holds = container.getParameters();
    const bool isDict = container.is(BuiltinType::Dict);
+   if (container.is(BuiltinType::Int) || container.is(BuiltinType::Float) || container.is(BuiltinType::Bool)) {
+      report_error(loc, "'" + describe(container) + "' object does not support item assignment");
+      return;
+   }
    if (!isDict && !container.is(BuiltinType::List)) {
       return;
    }
@@ -1214,9 +1253,29 @@ namespace {
       return {};
    }
 
-   bool isAScalar(const Type& type) {
-      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool)
-          || type.is(BuiltinType::Str);
+   bool isANumberKind(const Type& type) {
+      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
+   }
+
+   /** Two scalars c++ compares with each other: two numbers, or two strs. */
+   bool scalarsCompare(const Type& left, const Type& right) {
+      return (isANumberKind(left) && isANumberKind(right)) || (left.is(BuiltinType::Str) && right.is(BuiltinType::Str));
+   }
+
+   /** Whether two containers of one kind hold a str in one where the other holds a number. */
+   bool elementsNeverMeet(const Type& left, const Type& right) {
+      const std::vector<Type>& leftHeld = left.getParameters();
+      const std::vector<Type>& rightHeld = right.getParameters();
+      if (leftHeld.size() != rightHeld.size()) {
+         return false;
+      }
+      for (std::size_t i = 0; i < leftHeld.size(); ++i) {
+         if ((leftHeld[i].is(BuiltinType::Str) && isANumberKind(rightHeld[i]))
+             || (isANumberKind(leftHeld[i]) && rightHeld[i].is(BuiltinType::Str))) {
+            return true;
+         }
+      }
+      return false;
    }
 
    /** Whether two containers of one kind hold elements c++ compares with each other. */
@@ -1230,7 +1289,7 @@ namespace {
          return false;
       }
       for (std::size_t i = 0; i < leftHeld.size(); ++i) {
-         if (!(leftHeld[i] == rightHeld[i]) && !(isAScalar(leftHeld[i]) && isAScalar(rightHeld[i]))) {
+         if (!(leftHeld[i] == rightHeld[i]) && !scalarsCompare(leftHeld[i], rightHeld[i])) {
             return false;
          }
       }
@@ -1269,6 +1328,11 @@ void TypeInferenceVisitor::refuseEqualityWithoutAnAnswer(const BinaryExpr& compa
    } else if (!className.empty()) {
       report_error(comparison.getLocation(), "comparing these compares the '" + className
                                                 + "' objects they hold, which have no __eq__ to compare them with");
+   } else if (left.getKind() == right.getKind() && elementsNeverMeet(left, right)) {
+      report_error(comparison.getLocation(), describeWithArticle(left) + " of " + describe(left.getParameters().back())
+                                                + " and " + describeWithArticle(right) + " of "
+                                                + describe(right.getParameters().back())
+                                                + " can never be equal, so comparing them asks nothing");
    } else if (left.is(BuiltinType::Set) && right.is(BuiltinType::Set)
               && left.getParameters() != right.getParameters()) {
       report_error(comparison.getLocation(), "comparing two sets that hold different types is not understood yet");
@@ -1277,6 +1341,30 @@ void TypeInferenceVisitor::refuseEqualityWithoutAnAnswer(const BinaryExpr& compa
                                                 + describeWithArticle(right)
                                                 + " is not understood yet: what they hold differs in type, and c++ "
                                                   "compares only numbers and strs of different types");
+   }
+}
+
+/**
+ * @brief Refuses a bool compared with a number written out.
+ *
+ * A bool is False or True, 0 or 1, so a comparison with any other number has the
+ * same answer every run, which gcc refuses (-Wbool-compare); one with 0 or 1 asks
+ * what the bool itself already says.
+ */
+void TypeInferenceVisitor::refuseBoolAgainstANumber(const BinaryExpr& comparison) {
+   if (!isAComparison(comparison.getOperation()) || comparison.getOperation() == BinaryOperation::In
+       || comparison.getOperation() == BinaryOperation::NotIn) {
+      return;
+   }
+   const ExpressionNode* const left = comparison.getLeftExpression();
+   const ExpressionNode* const right = comparison.getRightExpression();
+   const bool leftIsANumber = dynamic_cast<const NumberExpr*>(left) != nullptr;
+   const bool rightIsANumber = dynamic_cast<const NumberExpr*>(right) != nullptr;
+   if ((leftIsANumber && right->getType().is(BuiltinType::Bool))
+       || (rightIsANumber && left->getType().is(BuiltinType::Bool))) {
+      report_error(comparison.getLocation(),
+                   "a bool is compared with a number here, and a bool is only ever "
+                   "False or True: use it as a condition, or 'not' it");
    }
 }
 
@@ -1510,6 +1598,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       refuseDivisionByWrittenOutZero(*be);
       refuseComparisonOfDisjointKinds(*be);
       refuseEqualityWithoutAnAnswer(*be);
+      refuseBoolAgainstANumber(*be);
       refuseUnorderedOperands(*be);
       return;
    }
@@ -1535,6 +1624,14 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       const Type held = heldBy(container);
       if (held.is(BuiltinType::Instance)) {
          refuseMembershipOfAClass(held.getClassName(), be->getLocation());
+         return;
+      }
+      //a set and a dict look a key up by the type they hash, so a float would be made an
+      //int first and 1.5 found as 1. A list compares each element as a number instead
+      if ((container.is(BuiltinType::Set) || container.is(BuiltinType::Dict)) && held.is(BuiltinType::Int)
+          && heldByAnOptional(sought).is(BuiltinType::Float)) {
+         report_error(be->getLocation(), "this " + describe(container) + " is looked up by an int, and c++ would "
+                                            "make the float one first, dropping its fraction");
          return;
       }
       if (!kindsCanOverlap(held, sought)) {
@@ -1979,8 +2076,8 @@ void TypeInferenceVisitor::refuseUnknownMethod(const MemberAccessExpr& access) {
    const Type receiver = held.is(BuiltinType::Optional) ? held.getValueType() : held;
    const bool isBuiltin = receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
                        || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict)
-                       || receiver.is(BuiltinType::Int) || receiver.is(BuiltinType::Float)
-                       || receiver.is(BuiltinType::Bool);
+                       || receiver.is(BuiltinType::Tuple) || receiver.is(BuiltinType::Int)
+                       || receiver.is(BuiltinType::Float) || receiver.is(BuiltinType::Bool);
    if (named == nullptr || !isBuiltin || isLoweredMethod(receiver, named->getName())) {
       return;
    }
@@ -2546,6 +2643,15 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
          noteChangeInPlace(receiver->getLeftExpression());
       }
       refuseAppendingWhatEnds(*receiver, ce->getArguments());
+      refuseElementThatDoesNotFit(*receiver, ce->getArguments());
+      //.items() is lowered as what a for loop walks, and there is nothing else for it
+      //to become: c++ has no view of the pairs to hand back
+      if (named != nullptr && named->getName() == "items"
+          && heldByAnOptional(receiver->getLeftExpression()->getType()).is(BuiltinType::Dict) && walkedByAFor != ce) {
+         report_error(ce->getLocation(),
+                      "'.items()' is understood as what a for loop walks, as in 'for key, value "
+                      "in d.items():', and not yet anywhere else");
+      }
    }
 
    validatePop(*ce);
@@ -2569,6 +2675,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    }
    refuseUncheckedWalk(*ce);
    refuseUnwalkableArgument(*ce);
+   refuseLengthOfNoLength(*ce);
 }
 
 /**
@@ -2615,6 +2722,32 @@ void TypeInferenceVisitor::refuseWalkingClassInstances(const NameExpr& callee, c
  * floor; a tuple it walks happily, so that one waits for a translation rather than
  * being refused for good.
  */
+/**
+ * @brief Refuses len() of what has no length, and of a tuple worked out on the spot.
+ *
+ * python raises TypeError for a number. A tuple's width is part of its type, so
+ * len() of one is written as the width - and that would drop a call that built it.
+ */
+void TypeInferenceVisitor::refuseLengthOfNoLength(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   const ArgumentListNode* const arguments = call.getArguments();
+   if (callee == nullptr || callee->getName() != "len" || arguments == nullptr
+       || arguments->getArguments().size() != 1) {
+      return;
+   }
+   const ExpressionNode* const given = arguments->getArguments().front().get();
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(given);
+   const ExpressionNode* const counted = positional == nullptr ? given : positional->getArgument();
+   const Type held = counted->getType();
+   if (held.is(BuiltinType::Int) || held.is(BuiltinType::Float) || held.is(BuiltinType::Bool)) {
+      report_error(counted->getLocation(), "object of type '" + describe(held) + "' has no len()");
+   } else if (held.is(BuiltinType::Tuple) && dynamic_cast<const NameExpr*>(counted) == nullptr) {
+      report_error(counted->getLocation(),
+                   "len() of a tuple is its width, which is known without building it: "
+                   "name the tuple first");
+   }
+}
+
 void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
    if (callee == nullptr || (callee->getName() != "sorted" && callee->getName() != "set")) {
@@ -2958,7 +3091,9 @@ void TypeInferenceVisitor::refuseWideRangeArgument(const ExpressionNode& iterabl
 }
 
 void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
+   const ExpressionNode* const enclosingWalk = std::exchange(walkedByAFor, fsn->getExpression());
    fsn->getExpression()->accept(this);
+   walkedByAFor = enclosingWalk;
    refuseUnprovenOptional(*fsn->getExpression());
    refuseWideRangeArgument(*fsn->getExpression());
    //saved and put back, or everything AFTER the loop would be typed inside the loop's
@@ -3052,6 +3187,11 @@ void TypeInferenceVisitor::refuseUnusableFormatSpec(const FstringMiddleNode& pla
       return;
    }
    const Type held = en->getType();
+   if (held.is(BuiltinType::List) || held.is(BuiltinType::Tuple) || held.is(BuiltinType::Set)
+       || held.is(BuiltinType::Dict) || held.is(BuiltinType::Instance)) {
+      report_error(placeholder.getLocation(), "unsupported format string passed to " + describe(held) + ".__format__");
+      return;
+   }
    const bool isWholeNumber = held.is(BuiltinType::Int) || held.is(BuiltinType::Bool);
    //a sign and the alternate form are about how a number is written, and python refuses
    //both for anything else - 'Sign not allowed in string format specifier'
@@ -3401,6 +3541,9 @@ void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
       noteTestedForTruth(*ue->getExpression());
    }
    ue->getExpression()->accept(this);
+   if (ue->getOperation() == UnaryOperation::Not) {
+      validateCondition(*ue->getExpression(), "the operand of 'not'");
+   }
    //'-a' needs the value where 'not a' asks only whether there is one
    if (ue->getOperation() == UnaryOperation::Minus) {
       refuseUnprovenOptional(*ue->getExpression());

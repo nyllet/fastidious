@@ -1,0 +1,1 @@
+tests/negative/datatypes/items_outside_a_for_loop.py:14.13-24 [ERROR] '.items()' is understood as what a for loop walks, as in 'for key, value in d.items():', and not yet anywhere else

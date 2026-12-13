@@ -1,0 +1,1 @@
+tests/negative/datatypes/format_spec_on_a_container.py:13.13 [ERROR] unsupported format string passed to list.__format__

@@ -24,6 +24,7 @@ add_executable(one_character_of_a_str ${SOURCES})
 #include "fastidious/str.hpp"
 #include <algorithm>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -92,5 +93,10 @@ std::cout << "not reached" << '\n';
 std::cout << "not in xyz" << '\n';
 }
 
+if (std::string(1, word.at(1)).contains("b")) {
+std::cout << "b is the second" << '\n';
+}
+
+std::cout << static_cast<int>(std::ssize(std::string(1, word.at(0)))) << '\n';
 
 }

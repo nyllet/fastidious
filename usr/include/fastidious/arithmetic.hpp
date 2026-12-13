@@ -30,6 +30,7 @@
 #pragma once
 
 #include <concepts>
+#include <type_traits>
 
 namespace fastidious {
 
@@ -38,9 +39,10 @@ namespace fastidious {
     *
     * c++ has std::pow for floats only. One multiplication per step, where squaring
     * would square the base once more than the answer needs and overflow on the way.
+    * A bool is raised as the int python takes it for.
     */
-   template <std::integral Base, std::integral Exponent> constexpr Base power(Base base, Exponent exponent) {
-      Base answer = 1;
+   template <std::integral Base, std::integral Exponent> constexpr auto power(Base base, Exponent exponent) {
+      std::conditional_t<std::same_as<Base, bool>, int, Base> answer = 1;
       for (Exponent step = 0; step < exponent; ++step) {
          answer *= base;
       }

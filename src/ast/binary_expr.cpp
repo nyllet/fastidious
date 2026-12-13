@@ -268,17 +268,22 @@ namespace {
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredCharacterComparison() const {
    const bool leftIsOne = isACharacter(*leftExpression);
    const bool rightIsOne = isACharacter(*rightExpression);
-   if (!isAComparison(myOperation) || myOperation == BinaryOperation::Is || myOperation == BinaryOperation::IsNot
-       || (!leftIsOne && !rightIsOne) || (leftIsOne && rightIsOne)) {
-      return nullptr;
-   }
    if (myOperation == BinaryOperation::In || myOperation == BinaryOperation::NotIn) {
-      //a str answers contains() for a char as well, and a list holds strs
+      //a char has no contains(), where a str answers it for a char as well; a list
+      //holds strs
+      if (rightIsOne) {
+         return std::make_unique<ir::BinaryExpr>(loweredOperand(*leftExpression, false), myOperation,
+                                                 loweredAsAString(*rightExpression));
+      }
       if (!leftIsOne || rightExpression->getType().is(BuiltinType::Str)) {
          return nullptr;
       }
       return std::make_unique<ir::BinaryExpr>(loweredAsAString(*leftExpression), myOperation,
                                               rightExpression->cloneAsIr());
+   }
+   if (!isAComparison(myOperation) || myOperation == BinaryOperation::Is || myOperation == BinaryOperation::IsNot
+       || (!leftIsOne && !rightIsOne) || (leftIsOne && rightIsOne)) {
+      return nullptr;
    }
    const ExpressionNode& other = leftIsOne ? *rightExpression : *leftExpression;
    if (isOneCharacterLiteral(other)) {

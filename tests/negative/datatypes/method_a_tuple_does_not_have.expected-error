@@ -1,0 +1,1 @@
+tests/negative/datatypes/method_a_tuple_does_not_have.py:14.5-8 [ERROR] a 'tuple' has no attribute 'append'

@@ -1,0 +1,1 @@
+tests/negative/datatypes/appending_what_a_list_cannot_hold.py:14.5-10 [ERROR] Argument 1 to 'append' of 'list' has incompatible type 'float'; expected 'int'

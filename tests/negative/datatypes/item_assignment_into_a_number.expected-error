@@ -1,0 +1,1 @@
+tests/negative/datatypes/item_assignment_into_a_number.py:13.5-12 [ERROR] 'int' object does not support item assignment

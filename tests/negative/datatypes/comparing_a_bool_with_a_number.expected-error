@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_a_bool_with_a_number.py:14.8-15 [ERROR] a bool is compared with a number here, and a bool is only ever False or True: use it as a condition, or 'not' it

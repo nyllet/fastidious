@@ -166,6 +166,7 @@ public:
    bool answeredAsSuper(const NameExpr&);
    void permitSuperMethodCall(const CallExpr&);
    void refuseUnreachableHandlers(const TryStatement&);
+   void refuseComparisonWithItself(const BinaryExpr&);
    void noteMentionInFinally(const std::string& name);
    void noteTargetInFinally(const ExpressionNode* target);
    void refuseReturnedObjectTheFinallyUses(const std::vector<const ReturnStatement*>& returns);

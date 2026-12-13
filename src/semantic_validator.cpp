@@ -450,11 +450,32 @@ void SemanticValidator::refuseComparisonOfConstants(const BinaryExpr& be) {
    report_error(be.getLocation(), "both sides of this comparison are written out, so it has the same answer every run");
 }
 
+/**
+ * @brief Refuses comparing a name with itself, which answers the same thing every run.
+ *
+ * pylint says R0124 comparison-with-itself, and gcc refuses it for a number
+ * (-Wtautological-compare).
+ */
+void SemanticValidator::refuseComparisonWithItself(const BinaryExpr& be) {
+   if (!isAComparison(be.getOperation()) || be.getOperation() == BinaryOperation::Is
+       || be.getOperation() == BinaryOperation::IsNot) {
+      return;
+   }
+   const auto* const left = dynamic_cast<const NameExpr*>(be.getLeftExpression());
+   const auto* const right = dynamic_cast<const NameExpr*>(be.getRightExpression());
+   if (left == nullptr || right == nullptr || left->getName() != right->getName() || left->getSubscript() != nullptr
+       || right->getSubscript() != nullptr) {
+      return;
+   }
+   report_error(be.getLocation(), "Redundant comparison - " + left->getName() + " compared with itself");
+}
+
 void SemanticValidator::visit(const BinaryExpr* be) {
    //the rule about what 'is' may compare lives in TypeInferenceVisitor: it has to let
    //'x is None' through when x is an optional, and a name has no type until that pass
    refuseChainedComparison(*be);
    refuseComparisonOfConstants(*be);
+   refuseComparisonWithItself(*be);
    refuseArithmeticNoIntegerCanHold(*be);
    be->getLeftExpression()->accept(this);
    be->getRightExpression()->accept(this);

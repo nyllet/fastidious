@@ -1,0 +1,1 @@
+tests/negative/datatypes/length_of_a_tuple_built_on_the_spot.py:20.15-18 [ERROR] len() of a tuple is its width, which is known without building it: name the tuple first

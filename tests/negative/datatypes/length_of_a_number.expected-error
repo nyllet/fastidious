@@ -1,0 +1,1 @@
+tests/negative/datatypes/length_of_a_number.py:13.15-19 [ERROR] object of type 'int' has no len()

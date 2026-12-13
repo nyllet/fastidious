@@ -124,6 +124,8 @@ private:
    bool isWrittenOutAsAConstant() const;
 
    SymbolTable* current_symbol_table;
+   //the iterable of the for loop being walked, the one place '.items()' means something
+   const ExpressionNode* walkedByAFor {nullptr};
    //Only an imported module's constants are written into a header, and a str written
    //out there is a view rather than a std::string. A read of such a name has to know
    //that, so the spelling goes on the symbol while the name is being declared.
@@ -157,6 +159,9 @@ private:
    void refuseComparisonOfDisjointKinds(const BinaryExpr& comparison);
    void refuseUnorderedOperands(const BinaryExpr& comparison);
    void refuseEqualityWithoutAnAnswer(const BinaryExpr& comparison);
+   void refuseLengthOfNoLength(const CallExpr& call);
+   void refuseBoolAgainstANumber(const BinaryExpr& comparison);
+   void refuseElementThatDoesNotFit(const MemberAccessExpr& method, const ArgumentListNode* arguments);
    void validateIdentityComparison(const BinaryExpr& comparison);
    void refuseTupleArgumentThatDoesNotFit(const ExpressionNode& argument, const Type& wanted, const Type& given,
                                           const std::string& named, const std::string& parameter);

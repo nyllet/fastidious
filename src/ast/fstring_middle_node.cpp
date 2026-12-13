@@ -141,6 +141,14 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streame
    if (myExpression != nullptr && placeholder == nullptr) {
       placeholder = myFormatSpec.empty() ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr();
    }
+   //python formats a bool given a spec as the number it is, where std::format writes
+   //'true'
+   if (!myFormatSpec.empty() && myExpression != nullptr && myExpression->getType().is(BuiltinType::Bool)) {
+      std::unique_ptr<ir::ArgumentListNode> number = std::make_unique<ir::ArgumentListNode>();
+      number->append(std::move(placeholder));
+      placeholder = std::make_unique<ir::CallExpr>(
+         "", std::make_unique<ir::NameExpr>("static_cast<int>", BuiltinType::Int), std::move(number));
+   }
    return std::make_unique<ir::FstringMiddleNode>(std::move(placeholder), myString, loweredFormatSpec());
 }
 

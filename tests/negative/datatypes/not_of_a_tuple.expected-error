@@ -1,0 +1,1 @@
+tests/negative/datatypes/not_of_a_tuple.py:15.15-18 [ERROR] a tuple cannot stand on its own as the operand of 'not'. Its width is fixed, so the answer is the same every time the program runs - ask about what it holds instead
