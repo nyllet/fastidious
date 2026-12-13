@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/handler_variable_after_the_handler.py:18.11 [ERROR] 'e' has not been declared

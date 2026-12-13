@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/several_exceptions_in_one_handler.py:15.12 [ERROR] c++ catches one type in each handler, so each exception needs an except clause of its own

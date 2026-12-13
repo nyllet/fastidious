@@ -747,6 +747,12 @@ statement:
         $$ = std::make_unique<RaiseStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
+     | RAISE expression FROM expression end_of_line {
+        error(@3, "an exception raised from another is not understood yet. Raise it on its own, with what the "
+                  "other one says in its message");
+        $$ = std::make_unique<RaiseStatement>(@1, std::move($2));
+        $$->add_comment(std::move($5));
+     }
      | try_statement {
         $$ = std::move($1);
      }
@@ -769,6 +775,15 @@ try_statement:
         std::unique_ptr<StatementList> statements(std::move($5));
         statements->setSymbolTable($4);
         $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::move($7), std::move($8));
+        $$->add_comment(std::move($3));
+     }
+   | TRY COLON end_of_line INDENT statements DEDENT except_clauses ELSE COLON end_of_line INDENT statements DEDENT {
+        error(@8, "c++ has no else clause for a try statement. Its statements can end the try body, where the "
+                  "handlers may catch what they raise, or follow the try statement, where every handler returns "
+                  "or raises");
+        std::unique_ptr<StatementList> statements(std::move($5));
+        statements->setSymbolTable($4);
+        $$ = std::make_unique<TryStatement>(@1, std::move(statements), std::move($7), nullptr);
         $$->add_comment(std::move($3));
      }
    | TRY COLON end_of_line INDENT statements DEDENT finally_clause {
@@ -813,6 +828,38 @@ except_clause:
         $$ = std::make_unique<ExceptClause>(@1, std::move($2), std::string(), std::move(statements));
         $$->setComment(std::move($4));
      }
+   | EXCEPT COLON end_of_line INDENT statements DEDENT {
+        error(@1, "No exception type(s) specified. Name the exception expected here, as in 'except ValueError:'");
+        std::unique_ptr<StatementList> statements(std::move($5));
+        statements->setSymbolTable($4);
+        $$ = std::make_unique<ExceptClause>(@1, std::string(), std::string(), std::move(statements));
+     }
+   | EXCEPT LPAR NAME COMMA further_bases RPAR optional_handler_variable COLON end_of_line INDENT statements DEDENT {
+        error(@2, "c++ catches one type in each handler, so each exception needs an except clause of its own");
+        std::unique_ptr<StatementList> statements(std::move($11));
+        statements->setSymbolTable($10);
+        $$ = std::make_unique<ExceptClause>(@1, std::move($3), std::string(), std::move(statements));
+     }
+   | EXCEPT STAR NAME optional_handler_variable COLON end_of_line INDENT statements DEDENT {
+        error(@2, "an exception group is not understood: c++ throws one exception at a time");
+        std::unique_ptr<StatementList> statements(std::move($8));
+        statements->setSymbolTable($7);
+        $$ = std::make_unique<ExceptClause>(@1, std::move($3), std::string(), std::move(statements));
+     }
+   | EXCEPT NAME DOT NAME optional_handler_variable COLON end_of_line INDENT statements DEDENT {
+        const std::string module(std::move($2));
+        const std::string caught(std::move($4));
+        error(@2 + @4, "'" + module + "." + caught + "' is an exception of a module, and fastidious understands "
+                       "only Exception, ValueError, IndexError and the program's own exceptions");
+        std::unique_ptr<StatementList> statements(std::move($9));
+        statements->setSymbolTable($8);
+        $$ = std::make_unique<ExceptClause>(@1, caught, std::string(), std::move(statements));
+     }
+;
+
+optional_handler_variable:
+     %empty
+   | AS NAME
 ;
 
 function_def:

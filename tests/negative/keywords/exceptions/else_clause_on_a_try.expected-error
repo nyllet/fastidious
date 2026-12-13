@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/else_clause_on_a_try.py:29.5-8 [ERROR] c++ has no else clause for a try statement. Its statements can end the try body, where the handlers may catch what they raise, or follow the try statement, where every handler returns or raises

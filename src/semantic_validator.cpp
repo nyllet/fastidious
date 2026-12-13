@@ -2977,6 +2977,14 @@ void SemanticValidator::visit(const RaiseStatement* rs) {
       }
       return;
    }
+   //python builds an object of a class raised by name, with no message to carry
+   if (const auto* const bare = dynamic_cast<const NameExpr*>(rs->getRaised());
+       bare != nullptr && !exceptionAncestry(bare->getName(), *current_symbol_table).empty()) {
+      report_error(rs->getLocation(), "'" + bare->getName() + "' is raised without being built. fastidious builds "
+                                         "it where it is raised, with its message, as in '" + bare->getName()
+                                         + "(\"...\")'");
+      return;
+   }
    const auto* const built = dynamic_cast<const CallExpr*>(rs->getRaised());
    const auto* const named = built == nullptr ? nullptr : dynamic_cast<const NameExpr*>(built->getExpression());
    const bool pythonsOwn = named != nullptr && python::builtins::is_builtin_exception(named->getName())

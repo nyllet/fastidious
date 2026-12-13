@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/exception_of_a_module.py:16.12-31 [ERROR] 'json.JSONDecodeError' is an exception of a module, and fastidious understands only Exception, ValueError, IndexError and the program's own exceptions

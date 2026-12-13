@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/raising_a_class.py:13.5-9 [ERROR] 'ValueError' is raised without being built. fastidious builds it where it is raised, with its message, as in 'ValueError("...")'

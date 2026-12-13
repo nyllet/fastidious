@@ -1,0 +1,1 @@
+tests/negative/keywords/exceptions/raise_from_another.py:15.44-47 [ERROR] an exception raised from another is not understood yet. Raise it on its own, with what the other one says in its message
