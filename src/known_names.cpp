@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "builtins.hpp"
 #include "known_names.hpp"
 #include <algorithm>
 #include <array>
@@ -37,7 +38,8 @@ namespace {
       std::string_view name;
       bool isAFunction {false};
    };
-   constexpr std::array<ModuleName, 5> supportedFromModules {{{"os", "getenv", true},
+   constexpr std::array<ModuleName, 6> supportedFromModules {{{"collections.abc", "Iterator", false},
+                                                              {"os", "getenv", true},
                                                               {"os", "remove", true},
                                                               {"random", "choice", true},
                                                               {"sys", "argv", false},
@@ -53,6 +55,10 @@ bool isSupportedModuleName(std::string_view module, std::string_view name) {
    return std::ranges::any_of(supportedFromModules, [module, name](const ModuleName& known) {
       return known.module == module && known.name == name;
    });
+}
+
+bool isStandardLibraryModule(std::string_view module) {
+   return python::builtins::is_builtin_module(module.substr(0, module.find('.')));
 }
 
 bool isSupportedModuleFunction(std::string_view module, std::string_view name) {

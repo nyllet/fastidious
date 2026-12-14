@@ -1,0 +1,1 @@
+tests/negative/linux-only/yield_without_an_iterator.py:9.5-9 [ERROR] The return type of a generator function should be 'Iterator[...]': a function that yields has to say what it yields

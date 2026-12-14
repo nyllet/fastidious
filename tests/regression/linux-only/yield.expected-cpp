@@ -1,0 +1,143 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(yield LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+# g++ reports a mismatched new and delete inside libstdc++'s std::generator
+# where there is none: its operator delete hands the frame back to what allocated it
+add_compile_options($<$<CXX_COMPILER_ID:GNU>:-Wno-mismatched-new-delete>)
+
+add_executable(yield ${SOURCES})
+
+==== include/Countdown.hpp
+#pragma once
+
+#include <generator>
+
+/** @brief Counts down from where it starts ... */
+class Countdown {
+public:
+/** @brief Remember where to start ... */
+explicit Countdown(int start_);
+
+/** @brief Each step down to one ... */
+std::generator<int> steps() const;
+
+int start;
+};
+
+==== src/classes/Countdown.cpp
+#include "Countdown.hpp"
+#include <generator>
+#include <string>
+#include <vector>
+
+std::generator<int> count_up(int limit);
+std::generator<std::string> words_until_empty(std::string last, std::vector<std::string> words);
+std::generator<std::string> first_letters(std::vector<std::string> words);
+
+Countdown::Countdown(int start_) {
+this->start = start_;
+
+}
+
+std::generator<int> Countdown::steps() const {
+auto current = this->start;
+while (current > 0) {
+co_yield current;
+current -= 1;
+}
+
+
+}
+
+==== src/yield.cpp
+#include "Countdown.hpp"
+#include <generator>
+#include <iostream>
+#include <string>
+#include <vector>
+/** @brief A function that yields, walked by a for loop ... */
+std::generator<int> count_up(int limit);
+std::generator<std::string> words_until_empty(std::string last, std::vector<std::string> words);
+std::generator<std::string> first_letters(std::vector<std::string> words);
+
+
+
+/** @brief Count from zero to just below the limit ... */
+std::generator<int> count_up(int limit) {
+auto number = 0;
+while (number < limit) {
+co_yield number;
+number += 1;
+}
+
+
+}
+
+
+/** @brief Each word, stopping at an empty one, then the last word and 'done' ... */
+std::generator<std::string> words_until_empty(std::string last, std::vector<std::string> words) {
+for (const auto& word : words) {
+if (word.empty()) {
+co_return;
+}
+
+co_yield word;
+}
+
+co_yield last;
+co_yield "done";
+
+}
+
+
+/** @brief The first letter of each word ... */
+std::generator<std::string> first_letters(std::vector<std::string> words) {
+for (const auto& word : words) {
+co_yield std::string(1, word.at(0));
+}
+
+
+}
+
+
+/** @brief Walk each generator ... */
+int main(int argc, char** argv) {
+const std::vector<std::string> arguments(argv, argv + argc);
+for (const auto& number : count_up(3)) {
+std::cout << number << '\n';
+}
+
+Countdown countdown(2);
+for (const auto& step : countdown.steps()) {
+std::cout << step << '\n';
+}
+
+for (const auto& word : words_until_empty("tail", std::vector<std::string>{"alpha", "beta"})) {
+std::cout << word << '\n';
+}
+
+for (const auto& word : words_until_empty(arguments.at(0), std::vector<std::string>{"gamma", "", "delta"})) {
+std::cout << word << '\n';
+}
+
+for (const auto& letter : first_letters(std::vector<std::string>{"xray", "yankee"})) {
+std::cout << letter << '\n';
+}
+
+
+}

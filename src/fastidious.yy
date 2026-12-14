@@ -98,6 +98,7 @@
 %code
 {
    #include "builtins.hpp" //to tell a stdlib module from one of our own
+   #include <version> //for __cpp_lib_generator
    #include "diagnostic_colour.hpp" //a parse error is coloured only on a terminal
 
    namespace {
@@ -191,6 +192,7 @@
 %token TRUE
 %token VBAR
 %token WHILE WITH
+%token YIELD
 %token EXCEPT FINALLY RAISE TRY
 
 %type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
@@ -372,6 +374,16 @@ import_statement:
       Symbol* const brought_in = driver.getCurrentSymbolTable()->insert(@4, imported);
       //and it remembers which module, so that a lowering can recognise os.remove by
       //where it came from rather than by its spelling
+      if (brought_in != nullptr) {
+         brought_in->setImportedFrom(module);
+      }
+      $$ = std::make_unique<ImportStatement>(@1, module, imported);
+   }
+   | FROM NAME DOT NAME IMPORT NAME NEWLINE {
+      //a module inside a package: 'from collections.abc import Iterator'
+      const std::string module(std::string($2) + "." + std::string($4));
+      const std::string imported($6);
+      Symbol* const brought_in = driver.getCurrentSymbolTable()->insert(@6, imported);
       if (brought_in != nullptr) {
          brought_in->setImportedFrom(module);
       }
@@ -751,6 +763,29 @@ statement:
         $$ = std::make_unique<ReturnStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
+     | YIELD expression end_of_line {
+#ifdef __cpp_lib_generator
+        $$ = std::make_unique<YieldStatement>(@1, std::move($2));
+        $$->add_comment(std::move($3));
+#else
+        //a generator is written as a std::generator, so a standard library without one
+        //could not build the program. The library fastidious is built with stands in for
+        //the one the program will be
+        error(@1, "a generator becomes a c++ coroutine returning std::generator, which this c++ standard "
+                  "library does not have yet. It will work here once libc++ has it; until then generators "
+                  "work where the standard library is libstdc++, as on linux");
+        $$ = nullptr;
+#endif
+     }
+     | YIELD end_of_line {
+        error(@1, "a bare 'yield' hands None to whoever walks the generator, which an 'Iterator[...]' of "
+                  "anything else cannot hold. Yield a value");
+        $$ = nullptr;
+     }
+     | YIELD FROM expression end_of_line {
+        error(@2, "'yield from' is not understood yet. Walk it with a for loop and yield each value");
+        $$ = nullptr;
+     }
      | RAISE end_of_line {
         //what a handler caught, raised again
         $$ = std::make_unique<RaiseStatement>(@1, nullptr);
@@ -1034,6 +1069,8 @@ type_hint:
            $$ = Type::listOf(std::move(parameters.front()));
         } else if (container == "set" && parameters.size() == 1) {
            $$ = Type::setOf(std::move(parameters.front()));
+        } else if (container == "Iterator" && parameters.size() == 1) {
+           $$ = Type::iteratorOf(std::move(parameters.front()));
         } else if (container == "tuple") {
            $$ = Type::tupleOf(std::move(parameters));
         } else if (container == "dict" && parameters.size() == 2) {

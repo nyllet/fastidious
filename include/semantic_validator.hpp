@@ -56,6 +56,7 @@ class ContinueStatement;
 class PassStatement;
 class PositionalArgument;
 class ReturnStatement;
+class YieldStatement;
 class SetExpr;
 class StatementList;
 class StatementNode;
@@ -83,7 +84,9 @@ public:
    SemanticValidator(SymbolTable*, const std::string&);
    bool has_errors() const;
    void report_error(const yy::location& loc, const std::string&);
-   void validateType(const Type&, const yy::location&, BuiltinType storedBy = BuiltinType::Unknown);
+   void validateType(const Type&, const yy::location&, BuiltinType storedBy = BuiltinType::Unknown,
+                     bool returned = false);
+   void refuseMisplacedIterator(const yy::location&, bool returned);
    bool refuseDunderWithNoCppMeaning(const NameExpr& name);
    void refuseCLibraryName(const FunctionDefNode& function);
    void refuseInstanceBoundOverAnother(const AssignStatementNode& assignment, const NameExpr* target);
@@ -186,6 +189,7 @@ public:
    void visit(const PassStatement*) override;
    void visit(const PositionalArgument*) override;
    void visit(const ReturnStatement*) override;
+   void visit(const YieldStatement*) override;
    void visit(const SetExpr*) override;
    void visit(const StatementList*) override;
    void visit(const StringExpr*) override;
@@ -245,6 +249,10 @@ private:
    unsigned int handlerDepth {0};
    //whether the statement being walked stands in a finally block
    bool insideFinally {false};
+   //whether the function being walked is declared '-> Iterator[...]', and whether its
+   //body has yielded yet: the two have to agree by the time the body ends
+   bool insideAGenerator {false};
+   bool sawAYield {false};
    //the names the finally block being walked mentions
    std::set<std::string> namesAFinallyMentions;
    //for each try with a finally being walked, the returns its finally block will follow

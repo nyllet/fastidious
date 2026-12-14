@@ -1,0 +1,1 @@
+tests/negative/linux-only/iterator_not_imported.py:8.1-3 [ERROR] Name 'Iterator' is not defined: import it with 'from collections.abc import Iterator'

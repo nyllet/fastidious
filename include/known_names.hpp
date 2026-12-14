@@ -38,4 +38,7 @@ bool isSupportedBuiltin(std::string_view name);
  * rather than written out as it stands.
  */
 bool isSupportedModuleName(std::string_view module, std::string_view name);
+
+/** Whether this module, or the package it is in, is python's own: 'collections.abc' is. */
+bool isStandardLibraryModule(std::string_view module);
 bool isSupportedModuleFunction(std::string_view module, std::string_view name);

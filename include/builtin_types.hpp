@@ -32,6 +32,7 @@ enum class BuiltinType {
    Float,
    Instance,
    Int,
+   Iterator,
    List,
    None,
    Optional,
@@ -73,6 +74,14 @@ public:
    /** What an optional holds, or Unknown when it is not one or holds nothing known. */
    Type getValueType() const {
       return myKind == BuiltinType::Optional && myParameters.size() == 1 ? myParameters.front() : Type();
+   }
+
+   /**
+    * What a generator function answers: a single pass over values worked out one at a
+    * time. c++ spells it std::generator, which is a coroutine's return type.
+    */
+   static Type iteratorOf(Type element) {
+      return Type(BuiltinType::Iterator, {std::move(element)});
    }
 
    static Type setOf(Type element) {
@@ -192,6 +201,9 @@ public:
             //every class is written to a header of its own name
             retval.insert('"' + myClassName + ".hpp\"");
             break;
+         case BuiltinType::Iterator:
+            retval.insert("<generator>");
+            break;
          case BuiltinType::List:
             retval.insert("<vector>");
             break;
@@ -305,7 +317,7 @@ inline Type elementTypeOf(const Type& container) {
    if (container.is(BuiltinType::Dict) && parameters.size() == 2) {
       return parameters.front();
    }
-   if (container.is(BuiltinType::List) || container.is(BuiltinType::Set)) {
+   if (container.is(BuiltinType::List) || container.is(BuiltinType::Set) || container.is(BuiltinType::Iterator)) {
       return parameters.size() == 1 ? parameters.front() : Type();
    }
    return {};
@@ -373,6 +385,8 @@ inline std::string describe(const Type& type) {
          return type.getClassName();
       case BuiltinType::Int:
          return "int";
+      case BuiltinType::Iterator:
+         return "Iterator";
       case BuiltinType::List:
          return "list";
       case BuiltinType::None:

@@ -40,6 +40,13 @@ if [ ! -x build_debug/fastidious ]; then
     exit 1
 fi
 
+# a linux-only directory holds what needs a standard library only linux has yet:
+# std::generator is in libstdc++ and not yet in the libc++ of FreeBSD and macOS
+linux_only=()
+if [ "$(uname -s)" != Linux ]; then
+    linux_only=(-path '*/linux-only' -prune -o)
+fi
+
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT
 problems=0
@@ -92,7 +99,7 @@ check_positive() {
 report_positive() { # $1 = directory, $2 = what a failure means
     local dir=$1 meaning=$2 pass=0 fail=0 f
     printf '\n%s\n' "$dir"
-    for f in $(find "$dir" -type f -name '*.py' | sort); do
+    for f in $(find "$dir" "${linux_only[@]}" -type f -name '*.py' -print | sort); do
         if check_positive "$f"; then
             pass=$((pass + 1))
         else
@@ -153,7 +160,7 @@ printf '  %d not refused for their own reason yet, %d ready to promote\n' "$open
 printf '\ntests/negative\n'
 rejected=0
 accepted=0
-for f in $(find tests/negative -type f -name '*.py' | sort); do
+for f in $(find tests/negative "${linux_only[@]}" -type f -name '*.py' -print | sort); do
     if transpile "$SCRATCH/neg" "$f"; then
         accepted=$((accepted + 1))
         printf '  ACCEPTED  %s  (should have been rejected)\n' "$f"

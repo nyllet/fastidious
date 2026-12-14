@@ -2674,6 +2674,22 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseUncheckedWalk(*ce);
    refuseUnwalkableArgument(*ce);
    refuseLengthOfNoLength(*ce);
+   refuseGeneratorOutsideAFor(*ce);
+}
+
+/**
+ * @brief Refuses a generator anywhere but as what a for loop walks.
+ *
+ * python finds a spent generator empty, and c++ may not walk a std::generator twice at
+ * all, so one kept in a name is a promise fastidious cannot check yet.
+ */
+void TypeInferenceVisitor::refuseGeneratorOutsideAFor(const CallExpr& call) {
+   if (!call.getType().is(BuiltinType::Iterator) || walkedByAFor == &call) {
+      return;
+   }
+   report_error(call.getLocation(),
+                "a generator is understood as what a for loop walks, as in 'for value in "
+                "generator():', and not yet anywhere else");
 }
 
 /**
@@ -3218,6 +3234,29 @@ void TypeInferenceVisitor::visit(const FstringMiddleNode* fmn) {
    }
 }
 
+/**
+ * @brief Refuses a generator that changes a parameter in place.
+ *
+ * A coroutine outlives the call that made it, so it holds copies of its arguments
+ * rather than references that could dangle, and a change to a copy never reaches the
+ * caller that python's own list would.
+ */
+void TypeInferenceVisitor::refuseGeneratorChangingAParameter(const FunctionDefNode& function) {
+   const ParameterList* const parameters = function.getParameters();
+   if (!function.getReturnType().is(BuiltinType::Iterator) || parameters == nullptr) {
+      return;
+   }
+   for (const auto& parameter : parameters->getParameters()) {
+      const Symbol* const symbol = function.getStatements()->getSymbolTable()->lookup(parameter->getName());
+      if (symbol != nullptr && symbol->isChangedInPlace()) {
+         report_error(parameter->getLocation(),
+                      "'" + function.getName() + "' changes '" + parameter->getName()
+                         + "', and a generator is handed a copy of it: c++ may not keep a reference "
+                           "past the call, so the change would never reach the caller");
+      }
+   }
+}
+
 void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    if (fdn->isMain()) {
       hasProperMainFunction = true;
@@ -3244,6 +3283,7 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    for (const auto& i : statements->getStatements()) {
       i->accept(this);
    }
+   refuseGeneratorChangingAParameter(*fdn);
    optionalsProvenPresent = std::move(enclosingProven);
    reassignedInBlock = enclosingReassigned;
    functionBeingWalked = enclosingFunction;
@@ -3457,6 +3497,10 @@ void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
       en->accept(this);
       noteDeclaredContainer(*en, currentReturnType);
    }
+   //a generator's return only ends it, and one carrying a value is refused before here
+   if (currentReturnType.is(BuiltinType::Iterator)) {
+      return;
+   }
    //a bare 'return' answers None, which is what python means by it
    const Type returned = en == nullptr ? Type(BuiltinType::None) : en->getType();
    if (currentReturnType.is(BuiltinType::None) && dynamic_cast<const NoneExpr*>(en) != nullptr) {
@@ -3494,6 +3538,18 @@ void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
    report_error(rs->getLocation(), "incompatible return type: " + describeWithArticle(returned)
                                       + " cannot be returned from a function declared to return "
                                       + describeWithArticle(currentReturnType));
+}
+
+/** Refuses a value the generator was not declared to yield, in mypy's words. */
+void TypeInferenceVisitor::visit(const YieldStatement* ys) {
+   const ExpressionNode* const yielded = ys->getExpression();
+   yielded->accept(this);
+   const Type expected = elementTypeOf(currentReturnType);
+   if (!currentReturnType.is(BuiltinType::Iterator) || fitsDeclaredType(expected, yielded->getType())) {
+      return;
+   }
+   report_error(ys->getLocation(), "Incompatible types in 'yield' (actual type '" + describe(yielded->getType())
+                                      + "', expected type '" + describe(expected) + "')");
 }
 
 void TypeInferenceVisitor::visit(const SetExpr* se) {

@@ -139,6 +139,10 @@ This produces a runnable executable (named after the input file) built from the 
   only about the exit code. `fastidious` colours a diagnostic only when stderr is a terminal
   (`include/diagnostic_colour.hpp`), so the file holds plain text.
 
+**A `linux-only` directory** under `tests/regression` or `tests/negative` holds tests that need
+something only libstdc++ has yet - `std::generator`, which libc++ has not implemented. Both scripts
+below skip it on any other system, where fastidious refuses a `yield` instead.
+
 **A test that runs cannot see the *shape* of the generated C++** — a
 `# fastidious_type: unsigned long` declaration and an `int` one print the same text — so a test
 whose subject is the output rather than the behaviour may check in what fastidious wrote, as

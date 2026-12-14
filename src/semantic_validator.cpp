@@ -1690,7 +1690,10 @@ void SemanticValidator::noteClassNamed(const std::string& name) {
  * not name something that does not exist at all, and neither a set nor a dict can hold
  * a class.
  */
-void SemanticValidator::validateType(const Type& type, const yy::location& loc, BuiltinType storedBy) {
+void SemanticValidator::validateType(const Type& type, const yy::location& loc, BuiltinType storedBy, bool returned) {
+   if (type.is(BuiltinType::Iterator)) {
+      refuseMisplacedIterator(loc, returned);
+   }
    if (type.is(BuiltinType::Instance)) {
       noteClassNamed(type.getClassName());
       if (current_symbol_table->findClass(type.getClassName()) == nullptr) {
@@ -1706,6 +1709,22 @@ void SemanticValidator::validateType(const Type& type, const yy::location& loc, 
                     || type.is(BuiltinType::Tuple);
    for (const auto& i : type.getParameters()) {
       validateType(i, loc, stores ? type.getKind() : storedBy);
+   }
+}
+
+/**
+ * @brief Refuses an Iterator nothing imported, or one anywhere but a function's return type.
+ *
+ * A generator is walked once and then is spent, so it is passed on by moving it, and
+ * fastidious does not track that yet. As what a function answers, it is a coroutine.
+ */
+void SemanticValidator::refuseMisplacedIterator(const yy::location& loc, bool returned) {
+   namesUsedAnywhere.insert("Iterator");
+   const Symbol* const imported = current_symbol_table->lookup("Iterator");
+   if (imported == nullptr || imported->getImportedFrom() != "collections.abc") {
+      report_error(loc, "Name 'Iterator' is not defined: import it with 'from collections.abc import Iterator'");
+   } else if (!returned) {
+      report_error(loc, "an Iterator is understood only as what a generator function returns yet");
    }
 }
 
@@ -2049,6 +2068,8 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    loopDepth = 0;
    const bool enclosingEnter = insideTheEnterMethod;
    insideTheEnterMethod = fdn->getName() == "__enter__";
+   const bool enclosingGenerator = std::exchange(insideAGenerator, fdn->getReturnType().is(BuiltinType::Iterator));
+   const bool enclosingYield = std::exchange(sawAYield, false);
    if (fdn->isMain()) {
       hasProperMainFunction = true;
       isInsideMain = true;
@@ -2085,7 +2106,7 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
          isFirst = false;
       }
    }
-   validateType(fdn->getReturnType(), fdn->getLocation());
+   validateType(fdn->getReturnType(), fdn->getLocation(), BuiltinType::None, true);
    //through the StatementList rather than over it, so the rules that belong to a
    //whole scope - such as where a pass may stand - are actually applied
    validateLifetimeDunder(*fdn);
@@ -2103,11 +2124,17 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    //so with -Werror=return-type and **mypy says 'Missing return statement'**, so this
    //is the floor rather than fastidious being strict
    const Type& answers = fdn->getReturnType();
-   if (!answers.is(BuiltinType::None) && !answers.is(BuiltinType::Unknown)
-       && !definitelyReturns(fdn->getStatements())) {
+   if (insideAGenerator && !sawAYield) {
+      report_error(fdn->getLocation(), "'" + fdn->getName()
+                                          + "' is declared '-> Iterator[...]' and never yields. fastidious writes "
+                                            "a generator as a coroutine, and only a yield makes it one");
+   } else if (!insideAGenerator && !answers.is(BuiltinType::None) && !answers.is(BuiltinType::Unknown)
+              && !definitelyReturns(fdn->getStatements())) {
       report_error(fdn->getLocation(), "'" + fdn->getName() + "' is declared '-> " + describe(answers)
                                           + "', so every path through it has to return a value");
    }
+   insideAGenerator = enclosingGenerator;
+   sawAYield = enclosingYield;
    reportUnreadLocals();
    namesUsed = enclosingNamesUsed;
    //a method that never mentions 'self' is a function that happens to live in a class.
@@ -2260,21 +2287,22 @@ void SemanticValidator::visit(const IfStatement* is) {
 }
 
 void SemanticValidator::visit(const ImportStatement* is) {
+   const bool fromTheStandardLibrary = isStandardLibraryModule(is->getModuleName());
    //a name taken out of a stdlib module is written into the generated c++ as it stands,
    //so one fastidious has no rule for is a name c++ never heard of. Asked here rather
    //than where it is used: the import is where the module and the name are both known
-   if (python::builtins::is_builtin_module(is->getModuleName()) && !is->getImportedName().empty()
+   if (fromTheStandardLibrary && !is->getImportedName().empty()
        && !isSupportedModuleName(is->getModuleName(), is->getImportedName())) {
       report_error(is->getLocation(),
                    "fastidious has no c++ meaning for '" + is->getModuleName() + "." + is->getImportedName() + "' yet");
       return;
    }
-   if (python::builtins::is_builtin_module(is->getModuleName()) && is->getImportedName().empty()) {
+   if (fromTheStandardLibrary && is->getImportedName().empty()) {
       //'import os' binds the name 'os' and declares no symbol, so this is what lets a
       //later 'os.remove' be told apart from a name nothing ever imported
       importedModules.insert(is->getModuleName());
    }
-   if (!python::builtins::is_builtin_module(is->getModuleName())) {
+   if (!fromTheStandardLibrary) {
       const std::filesystem::path filePath = main_file_name.parent_path() / std::string(is->getModuleName() + ".py");
       if (!std::filesystem::exists(filePath)) {
          report_error(is->getLocation(), std::string("module ") + filePath.string() + " not found");
@@ -2641,6 +2669,11 @@ void SemanticValidator::visit(const ReturnStatement* rs) {
    if (en == nullptr) {
       return;
    }
+   if (insideAGenerator) {
+      report_error(rs->getLocation(),
+                   "No return value expected: a generator ends with a bare 'return', and the "
+                   "value python would hand to StopIteration has no c++ counterpart");
+   }
    //'return self' is what nearly every __enter__ ends with, and lowering drops it: a
    //constructor has nothing to return, the object being self. It is the ONE bare
    //'self' that means something here, so it is let past rather than walked - anywhere
@@ -2650,6 +2683,24 @@ void SemanticValidator::visit(const ReturnStatement* rs) {
       return;
    }
    en->accept(this);
+}
+
+void SemanticValidator::visit(const YieldStatement* ys) {
+   sawAYield = true;
+   if (!insideAGenerator) {
+      report_error(ys->getLocation(),
+                   "The return type of a generator function should be 'Iterator[...]': a "
+                   "function that yields has to say what it yields");
+   } else if (insideFinally) {
+      report_error(ys->getLocation(),
+                   "'yield' in a finally block: fastidious runs one from a destructor, "
+                   "which cannot hand a value to the caller");
+   } else if (handlerDepth > 0) {
+      report_error(ys->getLocation(),
+                   "'yield' in an except block: c++ cannot suspend a coroutine while it "
+                   "is handling an exception. Yield after the try statement instead");
+   }
+   ys->getExpression()->accept(this);
 }
 
 void SemanticValidator::visit(const SetExpr* se) {

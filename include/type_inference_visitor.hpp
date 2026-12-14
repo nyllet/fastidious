@@ -57,6 +57,7 @@ class ContinueStatement;
 class PassStatement;
 class PositionalArgument;
 class ReturnStatement;
+class YieldStatement;
 class SetExpr;
 class StatementList;
 class StatementNode;
@@ -110,6 +111,7 @@ public:
    void visit(const PassStatement*) override;
    void visit(const PositionalArgument*) override;
    void visit(const ReturnStatement*) override;
+   void visit(const YieldStatement*) override;
    void visit(const SetExpr*) override;
    void visit(const StatementList*) override;
    void visit(const StringExpr*) override;
@@ -160,6 +162,8 @@ private:
    void refuseUnorderedOperands(const BinaryExpr& comparison);
    void refuseEqualityWithoutAnAnswer(const BinaryExpr& comparison);
    void refuseLengthOfNoLength(const CallExpr& call);
+   void refuseGeneratorOutsideAFor(const CallExpr& call);
+   void refuseGeneratorChangingAParameter(const FunctionDefNode& function);
    void refuseBoolAgainstANumber(const BinaryExpr& comparison);
    void refuseElementThatDoesNotFit(const MemberAccessExpr& method, const ArgumentListNode* arguments);
    void validateIdentityComparison(const BinaryExpr& comparison);

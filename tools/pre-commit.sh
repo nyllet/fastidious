@@ -210,6 +210,13 @@ else
     echo "Warning: valgrind is not installed, so fastidious will not be checked for memory errors. On a debian based system it's as easy as just apt install valgrind" >&2
 fi
 
+# a linux-only directory holds what needs a standard library only linux has yet:
+# std::generator is in libstdc++ and not yet in the libc++ of FreeBSD and macOS
+linux_only=()
+if [ "$(uname -s)" != Linux ]; then
+    linux_only=(-path '*/linux-only' -prune -o)
+fi
+
 # vulture reads the test programs for code nothing reaches - a function never called, a
 # name never read. Only the three directories that must pass are given to it: a negative
 # test is full of names nothing uses, on purpose, and a backlog entry is a program that
@@ -218,7 +225,7 @@ fi
 # Used when it is there and skipped when it is not, like valgrind and mdl, and the file
 # list is what gets passed so that the count printed is the set actually read.
 if command -v vulture &> /dev/null; then
-    mapfile -t vulture_files < <(find tests/deviations tests/extensions tests/regression -type f -name '*.py' -print | sort)
+    mapfile -t vulture_files < <(find tests/deviations tests/extensions tests/regression "${linux_only[@]}" -type f -name '*.py' -print | sort)
     if [ "${#vulture_files[@]}" -eq 0 ]; then
         printf 'No test programs found to give vulture, which cannot be right\n' >&2
         exit 1
@@ -248,6 +255,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 find tests \
     -path 'tests/negative' -prune -o \
     -path 'tests/backlog' -prune -o \
+    "${linux_only[@]}" \
     -type f -name '*.py' \
     -print |
 # the size is measured here rather than by find, which spells -printf only in its GNU
@@ -377,6 +385,12 @@ while IFS=$'\t' read -r _ file; do
     else
         echo "File '$name_without_suffix' does not exist in $SCRATCH/out/build. This is probably a library then"
         cppcheck_suppress=(--suppress=unusedFunction)
+    fi
+
+    # A coroutine takes its parameters by value, because a reference would dangle once
+    # the call that made it has returned - which cppcheck does not know
+    if grep -rqs 'co_yield' ../src; then
+        cppcheck_suppress+=(--suppress=passedByValue)
     fi
 
     if [ -d "../include" ]; then
@@ -598,7 +612,7 @@ while IFS= read -r file; do
         negative_verified=$((negative_verified + 1))
     fi
     negative_checked=$((negative_checked + 1))
-done < <(find tests/negative -type f -name '*.py' | sort)
+done < <(find tests/negative "${linux_only[@]}" -type f -name '*.py' -print | sort)
 
 if [ "$negative_checked" -eq 0 ]; then
     printf 'No files found under tests/negative, which cannot be right\n' >&2

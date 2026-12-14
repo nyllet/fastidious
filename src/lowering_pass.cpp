@@ -26,7 +26,7 @@
 #include "ast/function_def_node.hpp"
 #include "ast/statement_list.hpp"
 #include "ast/statement_node.hpp"
-#include "builtins.hpp"
+#include "known_names.hpp"
 #include "lowering_pass.hpp"
 #include "symbol.hpp"
 #include "symbol_table.hpp"
@@ -110,7 +110,7 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
    std::set<std::string> extraIncludes;
    //what this module imports from the project it must be able to declare
    for (const std::string& imported : fmn->getImportedModules()) {
-      if (!python::builtins::is_builtin_module(imported)) {
+      if (!isStandardLibraryModule(imported)) {
          extraIncludes.insert('"' + imported + ".hpp\"");
       }
    }

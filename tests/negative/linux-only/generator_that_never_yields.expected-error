@@ -1,0 +1,1 @@
+tests/negative/linux-only/generator_that_never_yields.py:11.1-3 [ERROR] 'numbers' is declared '-> Iterator[...]' and never yields. fastidious writes a generator as a coroutine, and only a yield makes it one

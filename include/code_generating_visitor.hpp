@@ -75,6 +75,7 @@ namespace ir {
    class PassStatement;
    class PrintStatement;
    class ReturnStatement;
+   class YieldStatement;
    class SetExpr;
    class StatementList;
    class StatementNode;
@@ -92,8 +93,8 @@ public:
    CodeGeneratingVisitor(SymbolTable*, const std::string&, std::string, bool formatTheOutput = true);
    bool has_errors() const;
    void setSymbolTable(SymbolTable*);
-   /** Whether any module in the project uses a dict, which only the caller can see. */
-   void setProjectUsesADict(bool);
+   /** Every header any module of the project includes, which only the caller can see. */
+   void setProjectIncludes(std::set<std::string>);
    int safe_system(const char*);
    void visit(const ir::ArgumentListNode*) override;
    void visit(const ir::AssignStatementNode*) override;
@@ -136,6 +137,7 @@ public:
    void visit(const ir::PassStatement*) override;
    void visit(const ir::PrintStatement*) override;
    void visit(const ir::ReturnStatement*) override;
+   void visit(const ir::YieldStatement*) override;
    void visit(const ir::SetExpr*) override;
    void visit(const ir::StatementList*) override;
    void visit(const ir::StringExpr*) override;
@@ -183,7 +185,7 @@ private:
    //it off, which is what a machine with no clang-format installed wants: without it
    //every output file reports a failure nobody can act on
    bool formatsTheOutput {true};
-   bool projectUsesADict {false};
+   std::set<std::string> projectIncludes;
    std::string main_file_name;
    std::string currentClassName;
    /** A method written outside its class names it, and drops 'explicit'. */
@@ -204,5 +206,8 @@ private:
    //a bare return in a '-> None' function, but the same words in a '-> int | None' one
    //mean the empty optional - and the statement cannot tell which without this.
    Type currentReturnType;
+   //a coroutine's parameters are copied into its frame, so a reference one would
+   //outlive what it refers to as soon as the caller's argument was a temporary
+   bool parametersPassedByValue {false};
    std::mutex system_mutex;
 };

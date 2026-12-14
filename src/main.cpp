@@ -421,12 +421,15 @@ namespace {
          }
       }
 
-      //the CMakeLists is written by the root module alone, so whether the project needs
-      //Boost is a question about every file rather than about that one
-      cg_visitor.setProjectUsesADict(std::ranges::any_of(cpp_ast, [](const auto& file) {
-         return file->getContent() != nullptr
-             && file->getContent()->getSourceIncludes().contains("\"fastidious/dict.hpp\"");
-      }));
+      //the CMakeLists is written by the root module alone, so what the project needs -
+      //Boost for a dict, among others - is a question about every file
+      std::set<std::string> projectIncludes;
+      for (const auto& file : cpp_ast) {
+         if (file->getContent() != nullptr) {
+            projectIncludes.merge(file->getContent()->getSourceIncludes());
+         }
+      }
+      cg_visitor.setProjectIncludes(std::move(projectIncludes));
       for (const auto& file : cpp_ast) {
          if (cg_visitor.has_errors()) {
             break;

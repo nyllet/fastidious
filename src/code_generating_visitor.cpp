@@ -107,8 +107,8 @@ bool CodeGeneratingVisitor::has_errors() const {
    return hasErrors;
 }
 
-void CodeGeneratingVisitor::setProjectUsesADict(bool uses) {
-   projectUsesADict = uses;
+void CodeGeneratingVisitor::setProjectIncludes(std::set<std::string> includes) {
+   projectIncludes = std::move(includes);
 }
 
 void CodeGeneratingVisitor::setSymbolTable(SymbolTable* symbols) {
@@ -1020,10 +1020,15 @@ void CodeGeneratingVisitor::visit(const ir::FastModuleNode* fmn) {
    //boost to build hello world
    //asked of the whole project rather than of this module: the CMakeLists is written
    //once, by the root, and a dict in a module it imports is just as much a dependency
-   if (projectUsesADict || fmn->getSourceIncludes().contains("\"fastidious/dict.hpp\"")) {
+   if (projectIncludes.contains("\"fastidious/dict.hpp\"")) {
       myCmakeStream << "# a python dict becomes fastidious::dict, which is built on\n"
                        "# Boost.MultiIndex - header only, so nothing is linked\n"
                        "find_package(Boost REQUIRED)\ninclude_directories(${Boost_INCLUDE_DIRS})\n\n";
+   }
+   if (projectIncludes.contains("<generator>")) {
+      myCmakeStream << "# g++ reports a mismatched new and delete inside libstdc++'s std::generator\n"
+                       "# where there is none: its operator delete hands the frame back to what allocated it\n"
+                       "add_compile_options($<$<CXX_COMPILER_ID:GNU>:-Wno-mismatched-new-delete>)\n\n";
    }
    if (fmn->hasMainIf() || fmn->hasMainFunction()) {
       myCmakeStream << "add_executable(" << main_file_name << " ${SOURCES})" << '\n';
@@ -1191,6 +1196,8 @@ static std::string type_to_string(const Type& t) {
          return parameters.size() == 2 ? "fastidious::dict<" + parametersAsString() + ">" : "auto";
       case BuiltinType::List:
          return parameters.size() == 1 ? "std::vector<" + parametersAsString() + ">" : "auto";
+      case BuiltinType::Iterator:
+         return parameters.size() == 1 ? "std::generator<" + parametersAsString() + ">" : "auto";
       case BuiltinType::Set:
          return parameters.size() == 1 ? "std::unordered_set<" + parametersAsString() + ">" : "auto";
       case BuiltinType::Tuple:
@@ -1461,7 +1468,9 @@ void CodeGeneratingVisitor::writeFunctionSignature(const ir::FunctionDefNode* fd
    }
    const ir::ParameterList* pl = fdn->getParameters();
    if (pl != nullptr) {
+      parametersPassedByValue = fdn->getReturnType().is(BuiltinType::Iterator);
       pl->accept(this);
+      parametersPassedByValue = false;
    }
    *currentStream.top() << ")";
    //a method that writes nothing of its instance is const, which is what lets a const
@@ -1656,7 +1665,7 @@ void CodeGeneratingVisitor::visit(const ir::ParameterNode* pn) {
    //translation as well as the cheap one - and const unless the body really does change
    //it, which is what says in the signature whether the caller's value can come back
    //different
-   if (parameterPassedByValue(type)) {
+   if (parameterPassedByValue(type) || parametersPassedByValue) {
       *currentStream.top() << type_to_string(type);
    } else if (pn->isChangedInPlace()) {
       *currentStream.top() << type_to_string(type) << "&";
@@ -1752,6 +1761,10 @@ void CodeGeneratingVisitor::visit(const ir::ReturnStatement* rs) {
    //empty one and a bare return does not compile at all: 'return-statement with no
    //value, in function returning std::optional<int>'. Letting it fall through writes
    //'return std::nullopt', visit(ir::NoneExpr) already spelling a None that way.
+   if (currentReturnType.is(BuiltinType::Iterator)) {
+      *currentStream.top() << "co_return";
+      return;
+   }
    const bool returnsAnOptional = currentReturnType.is(BuiltinType::Optional);
    if (en == nullptr || (dynamic_cast<const ir::NoneExpr*>(en) != nullptr && !returnsAnOptional)) {
       //main() is declared -> None in python and is 'int main' in c++, which has to
@@ -1768,6 +1781,21 @@ void CodeGeneratingVisitor::visit(const ir::ReturnStatement* rs) {
       *currentStream.top() << "std::string(";
    }
    en->accept(this);
+   if (asAString) {
+      *currentStream.top() << ')';
+   }
+}
+
+void CodeGeneratingVisitor::visit(const ir::YieldStatement* ys) {
+   const ir::ExpressionNode* const yielded = ys->getExpression();
+   //a constant str is a std::string_view, which a generator of std::string will not
+   //take without being asked
+   const bool asAString = yielded->getType().getCppName() == "std::string_view";
+   *currentStream.top() << "co_yield ";
+   if (asAString) {
+      *currentStream.top() << "std::string(";
+   }
+   yielded->accept(this);
    if (asAString) {
       *currentStream.top() << ')';
    }

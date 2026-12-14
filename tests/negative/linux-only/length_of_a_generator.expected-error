@@ -1,0 +1,1 @@
+tests/negative/linux-only/length_of_a_generator.py:17.16-22 [ERROR] a generator is understood as what a for loop walks, as in 'for value in generator():', and not yet anywhere else

@@ -537,6 +537,11 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_WITH(driver.location);
 }
 
+"yield" {
+   static_assert(python::builtins::is_keyword("yield"), std::string("'yield' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_YIELD(driver.location);
+}
+
 
 <INITIAL,FSTRING_EXPR>{NAME} {
    if (python::builtins::is_keyword(yytext)) {

@@ -89,3 +89,45 @@ namespace ir {
 const ExpressionNode* ReturnStatement::getExpression() const {
    return myExpression.get();
 }
+
+YieldStatement::YieldStatement(const yy::location& loc, std::unique_ptr<ExpressionNode> en)
+   : StatementNode(loc), myExpression(std::move(en)) {
+}
+
+void YieldStatement::accept(SemanticValidator* sv) const {
+   sv->visit(this);
+}
+
+void YieldStatement::accept(TypeInferenceVisitor* tiv) const {
+   tiv->visit(this);
+}
+
+std::unique_ptr<ir::StatementNode> YieldStatement::cloneAsIr() const {
+   return std::make_unique<ir::YieldStatement>(isACharacter(*myExpression) ? loweredAsAString(*myExpression)
+                                                                           : myExpression->cloneAsIr());
+}
+
+const ExpressionNode* YieldStatement::getExpression() const {
+   return myExpression.get();
+}
+
+namespace ir {
+   YieldStatement::YieldStatement(std::unique_ptr<ExpressionNode> expression) : myExpression(std::move(expression)) {
+   }
+
+   void YieldStatement::accept(CodeGeneratingVisitor* cv) const {
+      cv->visit(this);
+   }
+
+   std::set<std::string> YieldStatement::getSourceIncludes() const {
+      return myExpression->getSourceIncludes();
+   }
+
+   bool YieldStatement::isUsingCommandLineArguments() const {
+      return myExpression->isUsingCommandLineArguments();
+   }
+
+   const ExpressionNode* YieldStatement::getExpression() const {
+      return myExpression.get();
+   }
+}

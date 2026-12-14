@@ -37,11 +37,36 @@ namespace ir {
       std::unique_ptr<ExpressionNode> myExpression;
    };
 
+   class YieldStatement : public StatementNode {
+   public:
+      explicit YieldStatement(std::unique_ptr<ExpressionNode> expression);
+      void accept(CodeGeneratingVisitor*) const override;
+      const ExpressionNode* getExpression() const;
+      std::set<std::string> getSourceIncludes() const override;
+      bool isUsingCommandLineArguments() const override;
+
+   private:
+      std::unique_ptr<ExpressionNode> myExpression;
+   };
+
 }
 
 class ReturnStatement : public StatementNode {
 public:
    ReturnStatement(const yy::location&, std::unique_ptr<ExpressionNode>);
+   void accept(SemanticValidator*) const override;
+   void accept(TypeInferenceVisitor*) const override;
+   std::unique_ptr<ir::StatementNode> cloneAsIr() const override;
+   const ExpressionNode* getExpression() const;
+
+private:
+   std::unique_ptr<ExpressionNode> myExpression;
+};
+
+/** python's 'yield', which hands one value to whoever walks the generator and waits for the next request. */
+class YieldStatement : public StatementNode {
+public:
+   YieldStatement(const yy::location&, std::unique_ptr<ExpressionNode>);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::StatementNode> cloneAsIr() const override;

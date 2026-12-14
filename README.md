@@ -367,6 +367,9 @@ destructor — exceptions, `raise` and `try`/`except`, which become `throw`
 and a `catch` by const reference, for a class derived from `Exception`,
 `ValueError` or `IndexError` and for those three themselves, and `finally`,
 which runs from the destructor of a guard declared before the `try` —
+a generator declared `-> Iterator[T]`, which becomes a coroutine returning
+`std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - on
+linux only for now, since libc++ on FreeBSD and macOS has no `std::generator` yet -
 `startswith`/`endswith`/`strip`, an empty container being false
 (an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
@@ -376,7 +379,7 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, the rest of
-python's own exceptions, generators,
+python's own exceptions, a generator anywhere but in a `for` loop, `yield from`,
 every decorator but `@staticmethod`, deriving from more than one class,
 slicing, a chained comparison such as `0 <= x < 10`, ordering lists, tuples
 and objects, `*=` and `/=`, `//`, joining two lists or two tuples, repeating a
