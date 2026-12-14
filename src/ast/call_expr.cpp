@@ -286,14 +286,6 @@ namespace {
    }
 
 /**
- * @brief The c++ shape a method call lowers to, or nullptr when it keeps its own.
- *
- * Recognising which python construct this is belongs here rather than in codegen: a
- * deep chain of casts asking the shape of the ir tree is the tell that lowering is
- * still carrying python. Codegen prints an already-decided shape.
- */
-   /** Whether this member access is the module function 'random.choice'. */
-/**
  * Whether this is '<module>.<function>(...)' for the stdlib module named.
  *
  * 'import os' declares no symbol, the name standing for the module itself, so there is
@@ -305,6 +297,7 @@ namespace {
       return left != nullptr && right != nullptr && left->getName() == module && right->getName() == function;
    }
 
+   /** Whether this member access is the module function 'random.choice'. */
    bool isRandomChoice(const MemberAccessExpr& method) {
       return isModuleFunction(method, "random", "choice");
    }
@@ -431,6 +424,13 @@ namespace {
          std::move(rest));
    }
 
+/**
+ * @brief The c++ shape a method call lowers to, or nullptr when it keeps its own.
+ *
+ * Recognising which python construct this is belongs here rather than in codegen: a
+ * deep chain of casts asking the shape of the ir tree is the tell that lowering is
+ * still carrying python. Codegen prints an already-decided shape.
+ */
    std::unique_ptr<ir::ExpressionNode> loweredMethodCall(const MemberAccessExpr& method,
                                                          const std::string& generatedName,
                                                          const ArgumentListNode* arguments, const Type& callType) {

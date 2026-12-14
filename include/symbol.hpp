@@ -154,13 +154,6 @@ public:
 
    void setRequiredParameterCount(std::size_t);
 
-   /**
-    * @brief Whether a function or a method declared this name.
-    *
-    * An empty parameter list reads the same as no parameter list at all, so this is
-    * what tells 'def f() -> None' from a variable - and it is what says a call may be
-    * counted against a declaration in the first place.
-    */
    /** Whether one statement is the only thing that ever assigns this name. */
    bool isAssignedOnce() const;
    void markAssignedAgain();
@@ -182,6 +175,13 @@ public:
    //of the derived classes
    bool isDerivedFrom() const;
    void markDerivedFrom();
+   /**
+    * @brief Whether a function or a method declared this name.
+    *
+    * An empty parameter list reads the same as no parameter list at all, so this is
+    * what tells 'def f() -> None' from a variable - and it is what says a call may be
+    * counted against a declaration in the first place.
+    */
    bool isFunction() const;
 
    void markAsFunction();

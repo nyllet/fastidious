@@ -93,6 +93,18 @@ void TypeInferenceVisitor::visit(const ArgumentListNode* aln) {
 namespace {
 
 /**
+ * Whether the value is a whole number with more in it than the declaration can hold.
+ *
+ * 'long long' is the one spelling fastidious reaches for by itself, where a literal will
+ * not fit an int, so a bare 'int' is the only declaration that can be too narrow without
+ * the author having asked for it. Narrowing it would store a different number.
+ */
+   bool tooWideForTheDeclaration(const Type& wanted, const Type& given) {
+      return wanted.is(BuiltinType::Int) && wanted.getCppName().empty() && given.is(BuiltinType::Int)
+          && given.getCppName() == "long long";
+   }
+
+/**
  * @brief Whether a value of `given` may stand where `wanted` was declared.
  *
  * Unknown on either side means nothing is known yet, which is not a mistake to report
@@ -106,18 +118,6 @@ namespace {
  * of different things: may this value stand where that type was declared. One answer
  * keeps them from drifting apart.
  */
-/**
- * Whether the value is a whole number with more in it than the declaration can hold.
- *
- * 'long long' is the one spelling fastidious reaches for by itself, where a literal will
- * not fit an int, so a bare 'int' is the only declaration that can be too narrow without
- * the author having asked for it. Narrowing it would store a different number.
- */
-   bool tooWideForTheDeclaration(const Type& wanted, const Type& given) {
-      return wanted.is(BuiltinType::Int) && wanted.getCppName().empty() && given.is(BuiltinType::Int)
-          && given.getCppName() == "long long";
-   }
-
    bool fitsDeclaredType(const Type& wanted, const Type& given) {
       if (wanted.is(BuiltinType::Unknown) || given.is(BuiltinType::Unknown)) {
          return true;
@@ -2115,13 +2115,6 @@ void TypeInferenceVisitor::refuseUnprintableOptional(const ExpressionNode& print
                                             "has been checked");
 }
 
-/**
- * @brief Refuses an argument the parameter standing in that position cannot hold.
- *
- * Asked only once the count fits, so every argument has a parameter to be compared
- * against, and through the same `fitsDeclaredType` as an assignment and a return - a
- * call is the third place a value has to stand where a type was declared.
- */
 /** Reports a tuple argument whose width or elements do not match what was declared. */
 void TypeInferenceVisitor::refuseTupleArgumentThatDoesNotFit(const ExpressionNode& argument, const Type& wanted,
                                                              const Type& given, const std::string& named,
@@ -2291,6 +2284,13 @@ void TypeInferenceVisitor::refuseArgumentThatCannotBeChanged(const ExpressionNod
                                                            "not used");
 }
 
+/**
+ * @brief Refuses an argument the parameter standing in that position cannot hold.
+ *
+ * Asked only once the count fits, so every argument has a parameter to be compared
+ * against, and through the same `fitsDeclaredType` as an assignment and a return - a
+ * call is the third place a value has to stand where a type was declared.
+ */
 void TypeInferenceVisitor::refuseWrongArgumentTypes(const CallExpr& call, const Symbol& declared, std::size_t carried,
 
                                                     const std::string& named) {

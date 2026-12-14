@@ -117,19 +117,6 @@ namespace {
    }
 
    /**
-    * The value, lowered for the variable that is about to hold it. A constant str is
-    * a view, which stores nothing and will not convert to the std::string a variable
-    * is declared as - so a variable is given the characters to own.
-    *
-    * What a declaration does about that is decided in one place, which a class
-    * attribute asks as well.
-    */
-   /**
-    * Whether a lowering already took this name's value and wrote it nowhere. An open
-    * mode decides the stream's type and then vanishes, so the declaration the python
-    * reads is read by nothing in the c++.
-    */
-   /**
     * Whether one statement is the only thing that binds the name on the left.
     *
     * A name given a new value later is a variable, and a variable cannot be declared
@@ -183,6 +170,14 @@ namespace {
       return costsACopy && (declared.is(BuiltinType::Unknown) || declared == type) && readsWhatStaysPut(*value);
    }
 
+   /**
+    * The value, lowered for the variable that is about to hold it. A constant str is
+    * a view, which stores nothing and will not convert to the std::string a variable
+    * is declared as - so a variable is given the characters to own.
+    *
+    * What a declaration does about that is decided in one place, which a class
+    * attribute asks as well.
+    */
    std::unique_ptr<ir::ExpressionNode> storedValue(const ExpressionNode* expression, const Type& declared) {
       if (expression == nullptr) {
          throw std::runtime_error("AssignStatementNode:: precondition violated: an assignment needs both sides");
