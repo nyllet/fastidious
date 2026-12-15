@@ -36,7 +36,7 @@ jobs:
         build_type: [ Debug, Release ]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The parser and lexer are generated at build time, so bison and flex are not
       # optional. bison comes from Homebrew because macOS ships 2.3, from 2006, far
@@ -52,7 +52,7 @@ jobs:
           echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
 
       - name: Install python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '>=3.14.4'
 

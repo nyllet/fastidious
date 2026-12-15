@@ -39,7 +39,7 @@ jobs:
         build_type: [ Debug, Release ]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # bison and flex are not optional: the parser and lexer are generated at
       # build time, and CMakeLists requires bison >= 3.8.2 and a flex 2.6.x
@@ -52,7 +52,7 @@ jobs:
       # release, so the job does not break when GitHub retires one; setup-python
       # takes semver ranges and installs the newest version that satisfies this.
       - name: Install python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '>=3.14.4'
 
