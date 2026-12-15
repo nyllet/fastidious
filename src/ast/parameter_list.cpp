@@ -64,6 +64,9 @@ std::unique_ptr<ir::ParameterList> ParameterList::cloneAsIr(bool dropSelfParamet
       if (symbol != nullptr && symbol->isChangedInPlace()) {
          lowered->setChangedInPlace();
       }
+      if (symbol != nullptr && symbol->isReadOnlyByAsserts()) {
+         lowered->setReadOnlyByAsserts();
+      }
       res->append(std::move(lowered));
    }
    return res;

@@ -132,6 +132,12 @@ namespace {
       return symbol != nullptr && symbol->isAssignedOnce();
    }
 
+   bool nameIsReadOnlyByAsserts(const ExpressionNode* target) {
+      const auto* const named = dynamic_cast<const NameExpr*>(target);
+      return named != nullptr && named->getSubscript() == nullptr && named->getSymbol() != nullptr
+          && named->getSymbol()->isReadOnlyByAsserts();
+   }
+
    /** Whether this reads something nothing changes or binds again, sys.argv among them. */
    bool readsWhatStaysPut(const ExpressionNode& value) {
       if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(&value); access != nullptr) {
@@ -201,7 +207,8 @@ namespace ir {
         //asked here for the same reason: the symbol is reachable from the python-facing
         //node and from nothing the ir keeps
         myBindsTheNameOnce(nameIsBoundOnce(le)),
-        myBindsAReference(declaresTarget && canBindAReference(le, re, myDeclaredType)) {
+        myBindsAReference(declaresTarget && canBindAReference(le, re, myDeclaredType)),
+        myIsReadOnlyByAsserts(nameIsReadOnlyByAsserts(le)) {
       //python's 'd[k] = v' puts the entry there when it is absent, where at() raises -
       //so the target of an assignment into a dict is the one subscript still written
       //with '[]'. Everything else reads, and reading a key or an index that is not
@@ -235,6 +242,10 @@ namespace ir {
 
    bool AssignStatementNode::bindsTheNameOnce() const {
       return myBindsTheNameOnce;
+   }
+
+   bool AssignStatementNode::isReadOnlyByAsserts() const {
+      return myIsReadOnlyByAsserts;
    }
 
    bool AssignStatementNode::bindsAReference() const {
@@ -416,6 +427,19 @@ Type AssignStatementNode::getDeclaredType() const {
       return constantType(declared, rightExpression.get());
    }
    return declared;
+}
+
+bool AssignStatementNode::declaresACompileTimeConstant() const {
+   //the scope a class attribute lives in is not where a bare name is looked for
+   const auto* const target = dynamic_cast<const NameExpr*>(leftExpression.get());
+   if (target == nullptr || target->getSymbolTable() == nullptr || target->getSymbolTable()->isClassScope()
+       || !declaresTarget() || myIsAugmented) {
+      return false;
+   }
+   const Type declared = getDeclaredType();
+   return ::isCompileTimeConstant(declared.is(BuiltinType::Unknown) ? rightExpression->getType() : declared,
+                                  rightExpression.get())
+       && nameIsBoundOnce(target);
 }
 
 bool AssignStatementNode::declaresTarget() const {

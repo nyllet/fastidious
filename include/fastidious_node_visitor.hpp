@@ -48,6 +48,7 @@ class BreakStatement;
 class ContinueStatement;
 class PassStatement;
 class PositionalArgument;
+class AssertStatement;
 class ReturnStatement;
 class YieldStatement;
 class SetExpr;
@@ -93,6 +94,7 @@ protected:
    virtual void visit(const ContinueStatement*) = 0;
    virtual void visit(const PassStatement*) = 0;
    virtual void visit(const PositionalArgument*) = 0;
+   virtual void visit(const AssertStatement*) = 0;
    virtual void visit(const ReturnStatement*) = 0;
    virtual void visit(const YieldStatement*) = 0;
    virtual void visit(const SetExpr*) = 0;

@@ -367,6 +367,8 @@ destructor — exceptions, `raise` and `try`/`except`, which become `throw`
 and a `catch` by const reference, for a class derived from `Exception`,
 `ValueError` or `IndexError` and for those three themselves, and `finally`,
 which runs from the destructor of a guard declared before the `try` —
+`assert`, as a `static_assert` where the condition reads only constants and
+as `assert()` from `<cassert>` otherwise,
 a generator declared `-> Iterator[T]`, which becomes a coroutine returning
 `std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - on
 linux only for now, since libc++ on FreeBSD and macOS has no `std::generator` yet -

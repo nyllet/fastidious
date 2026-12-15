@@ -110,6 +110,14 @@ namespace ir {
    void ParameterNode::setChangedInPlace() {
       myIsChangedInPlace = true;
    }
+
+   bool ParameterNode::isReadOnlyByAsserts() const {
+      return myIsReadOnlyByAsserts;
+   }
+
+   void ParameterNode::setReadOnlyByAsserts() {
+      myIsReadOnlyByAsserts = true;
+   }
 }
 
 const Type& ParameterNode::getType() const {

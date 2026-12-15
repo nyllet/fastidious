@@ -1,0 +1,1 @@
+tests/negative/keywords/assert_with_a_formatted_message.py:13.23-24 [ERROR] the message of an assert is written into the c++ as it stands, so it has to be a string literal

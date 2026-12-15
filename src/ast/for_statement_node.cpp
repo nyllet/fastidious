@@ -28,6 +28,7 @@
 #include "code_generating_visitor.hpp"
 #include "location.hh"
 #include "semantic_validator.hpp"
+#include "symbol.hpp"
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
 #include <cstddef>
@@ -174,16 +175,38 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
       const auto* const method = dynamic_cast<const MemberAccessExpr*>(call->getExpression());
       std::unique_ptr<ir::ExpressionNode> entries = std::make_unique<ir::MemberAccessExpr>(
          method->getLeftExpression()->cloneAsIr(), std::make_unique<ir::NameExpr>("entries", Type()), Type());
-      return std::make_unique<ir::ForStatementNode>(
+      return markedReadOnlyByAsserts(std::make_unique<ir::ForStatementNode>(
          myLoopVariable, myValueVariable,
          std::make_unique<ir::CallExpr>("", std::move(entries), std::make_unique<ir::ArgumentListNode>()),
-         myStatements->cloneAsIr());
+         myStatements->cloneAsIr()));
    }
    //a std::optional is a range of its own, of no element or one, so the loop has to be
    //over what it holds or it walks the optional
    std::unique_ptr<ir::ExpressionNode> walked
       = myExpression->getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(*myExpression) : myExpression->cloneAsIr();
-   return std::make_unique<ir::ForStatementNode>(myLoopVariable, std::move(walked), myStatements->cloneAsIr());
+   return markedReadOnlyByAsserts(
+      std::make_unique<ir::ForStatementNode>(myLoopVariable, std::move(walked), myStatements->cloneAsIr()));
+}
+
+/**
+ * @brief The loop, told whether an assert() is all that reads its variables.
+ *
+ * A pair is declared together, so it may go unused only when neither is read elsewhere.
+ */
+std::unique_ptr<ir::ForStatementNode> ForStatementNode::markedReadOnlyByAsserts(
+   std::unique_ptr<ir::ForStatementNode> lowered) const {
+   const SymbolTable* const scope = myStatements->getSymbolTable();
+   const auto onlyAnAssertReads = [scope](const std::string& name) {
+      const Symbol* const symbol = name.empty() || scope == nullptr ? nullptr : scope->lookupInThisScope(name);
+      return symbol != nullptr && symbol->isReadOnlyByAsserts();
+   };
+   const auto unreadOrAsserted
+      = [&](const std::string& name) { return name.empty() || name.starts_with('_') || onlyAnAssertReads(name); };
+   if ((onlyAnAssertReads(myLoopVariable) || onlyAnAssertReads(myValueVariable)) && unreadOrAsserted(myLoopVariable)
+       && unreadOrAsserted(myValueVariable)) {
+      lowered->setVariablesReadOnlyByAsserts();
+   }
+   return lowered;
 }
 
 Type ForStatementNode::getLoopVariableType() const {
@@ -255,6 +278,14 @@ namespace ir {
 
    const StatementList* ForStatementNode::getStatements() const {
       return myStatements.get();
+   }
+
+   bool ForStatementNode::areVariablesReadOnlyByAsserts() const {
+      return myVariablesAreReadOnlyByAsserts;
+   }
+
+   void ForStatementNode::setVariablesReadOnlyByAsserts() {
+      myVariablesAreReadOnlyByAsserts = true;
    }
 
    bool ForStatementNode::needsStatementTerminator() const {

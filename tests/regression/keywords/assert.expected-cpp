@@ -1,0 +1,90 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(assert LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(assert ${SOURCES})
+
+==== src/assert.cpp
+#include "fastidious/format.hpp"
+#include <cassert>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief assert, as a static_assert wherever c++ can check it while compiling ... */
+double halve(int number);
+void show(const std::vector<std::string>& words, const std::optional<std::string>& fallback);
+void check_all(const std::vector<int>& numbers, [[maybe_unused]] int limit);
+
+inline constexpr auto LIMIT = 10;
+inline constexpr std::string_view GREETING = "hello";
+
+static_assert(LIMIT > 5);
+static_assert(LIMIT * 2 == 20, "twice the limit");
+static_assert(GREETING == "hello");
+/** @brief Half of a number that is not negative ... */
+double halve(int number) {
+assert(number >= 0 && "a number to halve");
+return static_cast<double>(number) / 2;
+
+}
+
+
+/** @brief The first word, or the fallback ... */
+void show(const std::vector<std::string>& words, const std::optional<std::string>& fallback) {
+assert((!words.empty() || fallback.has_value()) && "something to show");
+if (!words.empty()) {
+std::cout << words.at(0) << '\n';
+return;
+}
+
+assert(fallback.has_value());
+std::cout << fallback.value() << '\n';
+
+}
+
+
+/** @brief Check every number against a limit that only the asserts read ... */
+void check_all(const std::vector<int>& numbers, [[maybe_unused]] int limit) {
+for ([[maybe_unused]] const auto& number : numbers) {
+assert(number < limit && "under the limit");
+}
+
+std::cout << static_cast<int>(std::ssize(numbers)) << '\n';
+
+}
+
+
+/** @brief Assert things known while compiling, and things known only while running ... */
+int main(int argc, char** argv) {
+const std::vector<std::string> arguments_(argv, argv + argc);
+constexpr auto width = 4;
+constexpr int height = 3;
+static_assert(width > height, "wider than high");
+static_assert(width * height == 12);
+[[maybe_unused]] const auto& arguments = arguments_;
+assert(!arguments.empty());
+assert(static_cast<int>(std::ssize(arguments)) >= 1 && "the program's own name");
+std::cout << fastidious::to_string(halve(width)) << '\n';
+show(std::vector<std::string>{"one"}, std::nullopt);
+std::vector<std::string> empty = {};
+show(empty, "two");
+check_all(std::vector<int>{1, 2}, 3);
+
+}

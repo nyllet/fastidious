@@ -18,6 +18,7 @@
 
 #include "python_exceptions.hpp"
 #include "type_inference_visitor.hpp"
+#include "ast/assert_statement.hpp"
 #include "ast/assign_statement_node.hpp"
 #include "builtins.hpp"
 #include "ast/binary_expr.hpp"
@@ -843,6 +844,17 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
 }
 
 void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
+   walkAssignment(asn);
+   //asked once the value has a type. A static_assert may read only what is constexpr
+   const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
+   if (target != nullptr && asn->declaresACompileTimeConstant()) {
+      if (Symbol* const declared = current_symbol_table->lookup(target->getName()); declared != nullptr) {
+         declared->markCompileTimeConstant();
+      }
+   }
+}
+
+void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    //the right hand side is walked first, and it has to be: nothing else visits the
    //expression a value comes from, so a tuple subscript there would reach codegen
    //unchecked. The left side is deliberately left alone - it may be a name this very
@@ -2248,6 +2260,9 @@ void TypeInferenceVisitor::noteRead(const NameExpr& name) {
       }
    }
    Symbol* const symbol = current_symbol_table->lookup(name.getName());
+   if (symbol != nullptr) {
+      symbol->noteRead(insideARuntimeAssert);
+   }
    if (symbol != nullptr && symbol->isParameter()) {
       symbol->markReadBesidesChanging();
    }
@@ -3538,6 +3553,37 @@ void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
    report_error(rs->getLocation(), "incompatible return type: " + describeWithArticle(returned)
                                       + " cannot be returned from a function declared to return "
                                       + describeWithArticle(currentReturnType));
+}
+
+/**
+ * @brief Types an assert, and lets what it proves stand for the rest of the block.
+ *
+ * Outside a function there is no run for a runtime check to belong to, so only one
+ * that becomes a static_assert is taken there.
+ */
+void TypeInferenceVisitor::visit(const AssertStatement* as) {
+   const ExpressionNode& condition = *as->getCondition();
+   noteTestedForTruth(condition);
+   insideARuntimeAssert = !as->isStatic();
+   condition.accept(this);
+   insideARuntimeAssert = false;
+   if (dynamic_cast<const TupleExpr*>(&condition) != nullptr) {
+      //the comma that was meant to come before the message, bracketed in
+      report_error(condition.getLocation(), "Assert called on a populated tuple. Did you mean 'assert x,y'?");
+      return;
+   }
+   validateCondition(condition, "an assert condition");
+   if (as->getMessage() != nullptr) {
+      as->getMessage()->accept(this);
+   }
+   if (current_symbol_table->getParent() == nullptr && !as->isStatic()) {
+      report_error(as->getLocation(),
+                   "an assert outside a function becomes a static_assert, which can only read "
+                   "constants. Move this one into the function it is about");
+   }
+   //'assert x is not None' is how python narrows an optional, and mypy reads it so
+   const std::set<std::string> proven = optionalsProven(condition, true);
+   optionalsProvenPresent.insert(proven.begin(), proven.end());
 }
 
 /** Refuses a value the generator was not declared to yield, in mypy's words. */

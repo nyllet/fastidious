@@ -51,6 +51,8 @@ public:
    /** The c++ type a '# fastidious_type:' directive asks for, or Unknown where there is none. */
    Type getDirectiveType() const;
    bool declaresTarget() const;
+   /** Whether the generated declaration is constexpr: a value written out, bound to a name once. */
+   bool declaresACompileTimeConstant() const;
    /** The type asked for by a '# fastidious_type:' comment, Unknown when there is none. */
    Type getDeclaredType() const;
    const ExpressionNode* getLeftExpression() const;
@@ -82,6 +84,8 @@ namespace ir {
       bool isUsingCommandLineArguments() const override;
       /** Whether a module header may write this one 'constexpr' rather than 'const'. */
       bool isCompileTimeConstant() const;
+      /** Whether only an assert() reads the name declared, so NDEBUG would leave it unused. */
+      bool isReadOnlyByAsserts() const;
       /** Whether this statement is the only one that binds the name. */
       bool bindsTheNameOnce() const;
       /** Whether the target is declared a const reference to what it reads, rather than a copy. */
@@ -99,6 +103,7 @@ namespace ir {
       bool myIsCompileTimeConstant;
       bool myBindsTheNameOnce;
       bool myBindsAReference;
+      bool myIsReadOnlyByAsserts;
       bool myIsAugmented {false};
    };
 

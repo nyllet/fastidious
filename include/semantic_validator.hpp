@@ -55,6 +55,7 @@ class BreakStatement;
 class ContinueStatement;
 class PassStatement;
 class PositionalArgument;
+class AssertStatement;
 class ReturnStatement;
 class YieldStatement;
 class SetExpr;
@@ -188,6 +189,7 @@ public:
    void visit(const ContinueStatement*) override;
    void visit(const PassStatement*) override;
    void visit(const PositionalArgument*) override;
+   void visit(const AssertStatement*) override;
    void visit(const ReturnStatement*) override;
    void visit(const YieldStatement*) override;
    void visit(const SetExpr*) override;

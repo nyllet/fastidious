@@ -57,6 +57,7 @@ namespace ir {
    class ContinueStatement;
    class PassStatement;
    class PrintStatement;
+   class AssertStatement;
    class ReturnStatement;
    class YieldStatement;
    class SetExpr;
@@ -115,6 +116,7 @@ protected:
    virtual void visit(const ir::ContinueStatement*) = 0;
    virtual void visit(const ir::PassStatement*) = 0;
    virtual void visit(const ir::PrintStatement*) = 0;
+   virtual void visit(const ir::AssertStatement*) = 0;
    virtual void visit(const ir::ReturnStatement*) = 0;
    virtual void visit(const ir::YieldStatement*) = 0;
    virtual void visit(const ir::SetExpr*) = 0;

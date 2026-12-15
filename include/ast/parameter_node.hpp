@@ -47,12 +47,16 @@ namespace ir {
        */
       bool isChangedInPlace() const;
       void setChangedInPlace();
+      /** Whether only an assert() reads this parameter, so NDEBUG would leave it unused. */
+      bool isReadOnlyByAsserts() const;
+      void setReadOnlyByAsserts();
 
    private:
       std::string myName;
       Type myType;
       std::unique_ptr<ExpressionNode> myDefaultValue;
       bool myIsChangedInPlace {false};
+      bool myIsReadOnlyByAsserts {false};
    };
 }
 

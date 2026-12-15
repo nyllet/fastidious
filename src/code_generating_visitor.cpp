@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "ast/assert_statement.hpp"
 #include "ast/assign_statement_node.hpp"
 #include "ast/binary_expr.hpp"
 #include "ast/bool_expr.hpp"
@@ -223,7 +224,7 @@ void CodeGeneratingVisitor::writeDeclarationOf(const ir::AssignStatementNode& as
    //a leading underscore is how python says a name is there to be ignored, and
    //pylint reads it that way - so the declaration says the same rather than
    //drawing -Wunused-variable, which the author could do nothing about
-   if (target.getName().starts_with('_')) {
+   if (target.getName().starts_with('_') || asn.isReadOnlyByAsserts()) {
       *currentStream.top() << "[[maybe_unused]] ";
    }
    //module level holds constants and no variables, so one written in a module's
@@ -1051,7 +1052,8 @@ void CodeGeneratingVisitor::visit(const ir::DelStatement* ds) {
 void CodeGeneratingVisitor::visit(const ir::ForStatementNode* fsn) {
    //a leading underscore says the name is there to be ignored, which is what it was
    //accepted on, so the declaration has to say the same
-   const bool isIgnored = fsn->getLoopVariableName().starts_with('_') || fsn->getValueVariableName().starts_with('_');
+   const bool isIgnored = fsn->getLoopVariableName().starts_with('_') || fsn->getValueVariableName().starts_with('_')
+                       || fsn->areVariablesReadOnlyByAsserts();
    const std::string ignored = isIgnored ? "[[maybe_unused]] " : "";
    //two names bind a pair each turn, which c++ writes as a structured binding
    if (!fsn->getValueVariableName().empty()) {
@@ -1657,7 +1659,7 @@ void CodeGeneratingVisitor::visit(const ir::ParameterNode* pn) {
    //a leading underscore is python's way of saying a parameter is there to be ignored,
    //and pylint reads it that way too - so the generated c++ says the same thing rather
    //than drawing -Wunused-parameter, which the author could do nothing about
-   if (pn->getName().starts_with('_')) {
+   if (pn->getName().starts_with('_') || pn->isReadOnlyByAsserts()) {
       *currentStream.top() << "[[maybe_unused]] ";
    }
    const Type& type = pn->getType();
@@ -1784,6 +1786,31 @@ void CodeGeneratingVisitor::visit(const ir::ReturnStatement* rs) {
    if (asAString) {
       *currentStream.top() << ')';
    }
+}
+
+void CodeGeneratingVisitor::visit(const ir::AssertStatement* as) {
+   const ir::ExpressionNode* const message = as->getMessage();
+   if (as->isStatic()) {
+      *currentStream.top() << "static_assert(";
+      as->getCondition()->accept(this);
+      if (message != nullptr) {
+         *currentStream.top() << ", ";
+         message->accept(this);
+      }
+      *currentStream.top() << ')';
+      return;
+   }
+   //assert() takes one argument, so a message rides along as a string that is always
+   //true, and the failure report prints the whole expression - message included
+   const auto* const binary = dynamic_cast<const ir::BinaryExpr*>(as->getCondition());
+   const bool bracketed = message != nullptr && binary != nullptr && binary->getOperation() == BinaryOperation::Or;
+   *currentStream.top() << "assert(" << (bracketed ? "(" : "");
+   as->getCondition()->accept(this);
+   if (message != nullptr) {
+      *currentStream.top() << (bracketed ? ")" : "") << " && ";
+      message->accept(this);
+   }
+   *currentStream.top() << ')';
 }
 
 void CodeGeneratingVisitor::visit(const ir::YieldStatement* ys) {

@@ -1,0 +1,1 @@
+tests/negative/keywords/assert_at_module_level_that_has_to_run.py:11.1-6 [ERROR] an assert outside a function becomes a static_assert, which can only read constants. Move this one into the function it is about

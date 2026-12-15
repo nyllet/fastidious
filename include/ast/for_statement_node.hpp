@@ -45,12 +45,16 @@ namespace ir {
       bool isUsingCommandLineArguments() const override;
       const StatementList* getStatements() const;
       bool needsStatementTerminator() const override;
+      /** Whether only an assert() reads the loop's variables, so NDEBUG would leave them unused. */
+      bool areVariablesReadOnlyByAsserts() const;
+      void setVariablesReadOnlyByAsserts();
 
    private:
       std::string myLoopVariable;
       std::string myValueVariable;
       std::unique_ptr<ExpressionNode> myIterable;
       std::unique_ptr<StatementList> myStatements;
+      bool myVariablesAreReadOnlyByAsserts {false};
    };
 
    /**
@@ -135,6 +139,8 @@ public:
    bool isIteratingDictItems() const;
 
 private:
+   std::unique_ptr<ir::ForStatementNode> markedReadOnlyByAsserts(std::unique_ptr<ir::ForStatementNode>) const;
+
    std::string myLoopVariable;
    std::string myValueVariable;
    std::unique_ptr<ExpressionNode> myExpression;

@@ -392,6 +392,10 @@ while IFS=$'\t' read -r _ file; do
     if grep -rqs 'co_yield' ../src; then
         cppcheck_suppress+=(--suppress=passedByValue)
     fi
+    # NDEBUG takes an assert() away with whatever it calls, which python -O does too
+    if grep -rqsE '(^|[^_])assert\(' ../src; then
+        cppcheck_suppress+=(--suppress=assertWithSideEffect)
+    fi
 
     if [ -d "../include" ]; then
         cppcheck_include=(-I ../include)

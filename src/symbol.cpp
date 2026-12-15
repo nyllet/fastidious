@@ -150,6 +150,22 @@ void Symbol::markChangedInPlace() {
    myIsChangedInPlace = true;
 }
 
+bool Symbol::isReadOnlyByAsserts() const {
+   return myIsReadByAnAssert && !myIsReadElsewhere;
+}
+
+void Symbol::noteRead(bool byARuntimeAssert) {
+   (byARuntimeAssert ? myIsReadByAnAssert : myIsReadElsewhere) = true;
+}
+
+bool Symbol::isCompileTimeConstant() const {
+   return myIsCompileTimeConstant;
+}
+
+void Symbol::markCompileTimeConstant() {
+   myIsCompileTimeConstant = true;
+}
+
 bool Symbol::changesParameter(std::size_t position) const {
    return myParametersChangedInPlace.contains(position);
 }

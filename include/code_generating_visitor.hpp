@@ -74,6 +74,7 @@ namespace ir {
    class ContinueStatement;
    class PassStatement;
    class PrintStatement;
+   class AssertStatement;
    class ReturnStatement;
    class YieldStatement;
    class SetExpr;
@@ -136,6 +137,7 @@ public:
    void visit(const ir::ContinueStatement*) override;
    void visit(const ir::PassStatement*) override;
    void visit(const ir::PrintStatement*) override;
+   void visit(const ir::AssertStatement*) override;
    void visit(const ir::ReturnStatement*) override;
    void visit(const ir::YieldStatement*) override;
    void visit(const ir::SetExpr*) override;

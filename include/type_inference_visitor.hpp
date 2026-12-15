@@ -56,6 +56,7 @@ class BreakStatement;
 class ContinueStatement;
 class PassStatement;
 class PositionalArgument;
+class AssertStatement;
 class ReturnStatement;
 class YieldStatement;
 class SetExpr;
@@ -110,6 +111,7 @@ public:
    void visit(const ContinueStatement*) override;
    void visit(const PassStatement*) override;
    void visit(const PositionalArgument*) override;
+   void visit(const AssertStatement*) override;
    void visit(const ReturnStatement*) override;
    void visit(const YieldStatement*) override;
    void visit(const SetExpr*) override;
@@ -128,6 +130,8 @@ private:
    SymbolTable* current_symbol_table;
    //the iterable of the for loop being walked, the one place '.items()' means something
    const ExpressionNode* walkedByAFor {nullptr};
+   //what an assert() reads is gone once NDEBUG is defined, where a static_assert stays
+   bool insideARuntimeAssert {false};
    //Only an imported module's constants are written into a header, and a str written
    //out there is a view rather than a std::string. A read of such a name has to know
    //that, so the spelling goes on the symbol while the name is being declared.
@@ -163,6 +167,7 @@ private:
    void refuseEqualityWithoutAnAnswer(const BinaryExpr& comparison);
    void refuseLengthOfNoLength(const CallExpr& call);
    void refuseGeneratorOutsideAFor(const CallExpr& call);
+   void walkAssignment(const AssignStatementNode* asn);
    void refuseGeneratorChangingAParameter(const FunctionDefNode& function);
    void refuseBoolAgainstANumber(const BinaryExpr& comparison);
    void refuseElementThatDoesNotFit(const MemberAccessExpr& method, const ArgumentListNode* arguments);

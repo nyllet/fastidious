@@ -230,6 +230,7 @@ add_library(
     src/symbol_table.cpp
     src/type_comment.cpp
     src/ast/argument_list_node.cpp
+    src/ast/assert_statement.cpp
     src/ast/assign_statement_node.cpp
     src/ast/binary_expr.cpp
     src/ast/bool_expr.cpp

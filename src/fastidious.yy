@@ -40,6 +40,7 @@
     #include "builtin_types.hpp"
     #include "dict_entry.hpp"
     #include "ast/argument_list_node.hpp"
+    #include "ast/assert_statement.hpp"
     #include "ast/assign_statement_node.hpp"
     #include "ast/binary_expr.hpp"
     #include "ast/bool_expr.hpp"
@@ -173,7 +174,7 @@
 %token <std::variant<double, int, long long>> NUMBER
 %token <std::string> STRING
 
-%token AND AS AT
+%token AND AS ASSERT AT
 %token BREAK
 %token CLASS COLON COMMA CONTINUE
 %token DEL
@@ -217,7 +218,7 @@
 %type <std::unique_ptr<ParameterNode>> parameter
 %type <std::unique_ptr<ParameterList>> parameter_list optional_parameter_list
 %type <std::unique_ptr<SetExpr>> set_literal
-%type <std::unique_ptr<StatementNode>> statement
+%type <std::unique_ptr<StatementNode>> statement assert_statement
 %type <std::unique_ptr<StatementNode>> for_statement if_statement with_statement program_statement while_statement try_statement
 %type <std::unique_ptr<ExceptClause>> except_clause
 %type <std::unique_ptr<FinallyClause>> finally_clause
@@ -329,6 +330,11 @@ program_statement:
      import_statement {
         $$ = std::move($1);
      }
+   | assert_statement {
+      //a module may check its constants, which c++ does with a static_assert at
+      //namespace scope; one that has to wait for the program to run is refused later
+      $$ = std::move($1);
+   }
    | class_def {
       $$ = std::move($1);
     }
@@ -763,6 +769,9 @@ statement:
         $$ = std::make_unique<ReturnStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
+     | assert_statement {
+        $$ = std::move($1);
+     }
      | YIELD expression end_of_line {
 #ifdef __cpp_lib_generator
         $$ = std::make_unique<YieldStatement>(@1, std::move($2));
@@ -809,6 +818,17 @@ statement:
      }
      | with_statement {
         $$ = std::move($1);
+     }
+;
+
+assert_statement:
+     ASSERT expression end_of_line {
+        $$ = std::make_unique<AssertStatement>(@1, std::move($2), nullptr);
+        $$->add_comment(std::move($3));
+     }
+   | ASSERT expression COMMA expression end_of_line {
+        $$ = std::make_unique<AssertStatement>(@1, std::move($2), std::move($4));
+        $$->add_comment(std::move($5));
      }
 ;
 

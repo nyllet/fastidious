@@ -18,6 +18,7 @@
 
 #include "builtin_types.hpp"
 #include "ast/argument_list_node.hpp"
+#include "ast/assert_statement.hpp"
 #include "ast/assign_statement_node.hpp"
 #include "ast/binary_expr.hpp"
 #include "ast/bool_expr.hpp"
@@ -2683,6 +2684,21 @@ void SemanticValidator::visit(const ReturnStatement* rs) {
       return;
    }
    en->accept(this);
+}
+
+void SemanticValidator::visit(const AssertStatement* as) {
+   as->getCondition()->accept(this);
+   const ExpressionNode* const message = as->getMessage();
+   if (message == nullptr) {
+      return;
+   }
+   if (dynamic_cast<const StringExpr*>(message) == nullptr) {
+      report_error(message->getLocation(),
+                   "the message of an assert is written into the c++ as it stands, so it "
+                   "has to be a string literal");
+      return;
+   }
+   message->accept(this);
 }
 
 void SemanticValidator::visit(const YieldStatement* ys) {

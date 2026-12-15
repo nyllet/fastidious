@@ -69,6 +69,17 @@ public:
    bool isChangedInPlace() const;
    void markChangedInPlace();
    /**
+    * @brief Whether a runtime assert is all that reads this name.
+    *
+    * NDEBUG takes every assert() away, and with it the only read, so the declaration
+    * has to say it may go unused.
+    */
+   bool isReadOnlyByAsserts() const;
+   void noteRead(bool byARuntimeAssert);
+   /** Whether the name is declared constexpr, so that a static_assert may read it. */
+   bool isCompileTimeConstant() const;
+   void markCompileTimeConstant();
+   /**
     * @brief Whether this method writes anything of the instance it was called on.
     *
     * A method that only reads is written `const`, which is what lets a const reference
@@ -254,6 +265,9 @@ private:
    std::optional<std::string> myBoundText;
    bool myIsParameter {false};
    bool myIsChangedInPlace {false};
+   bool myIsCompileTimeConstant {false};
+   bool myIsReadByAnAssert {false};
+   bool myIsReadElsewhere {false};
    bool myIsReadBesidesChanging {false};
    bool mySawAnAssignment {false};
    std::size_t myReads {0};

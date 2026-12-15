@@ -267,6 +267,11 @@ if (!driver.lexer_state.indent_stack.size())
    return yy::parser::make_VBAR(driver.location);
 }
 
+"assert" {
+   static_assert(python::builtins::is_keyword("assert"), std::string("'assert' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_ASSERT(driver.location);
+}
+
 "break" {
    static_assert(python::builtins::is_keyword("break"), std::string("'break' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
    return yy::parser::make_BREAK(driver.location);
