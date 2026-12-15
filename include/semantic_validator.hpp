@@ -19,6 +19,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -127,6 +128,19 @@ public:
    //namesUsed is cleared for each function body, where an import is read as readily as
    //anywhere else - so whether an import was ever used is a question about the module
    std::set<std::string> namesUsedAnywhere;
+   //where each local of the function being walked is declared and read, as the blocks
+   //leading to it: one read only inside a smaller block could be declared there
+   struct DeclaredLocal {
+      const AssignStatementNode* statement {nullptr};
+      std::vector<const StatementList*> path;
+   };
+   std::vector<const StatementList*> blockPath;
+   bool walkingAFunctionBody {false};
+   std::map<const Symbol*, DeclaredLocal> localsDeclared;
+   std::map<const Symbol*, std::vector<std::vector<const StatementList*>>> localsRead;
+   void noteLocalDeclared(const AssignStatementNode&, const NameExpr* target);
+   void noteLocalRead(const Symbol*);
+   void refuseScopeThatCanBeReduced();
    void refuseAttributeThatIsNotAName(const MemberAccessExpr& access);
    void refuseAttributeOfAModuleFunction(const MemberAccessExpr& access);
    void refuseBlockWithNoStatement(const StatementList* body, const yy::location& where, const std::string& opener);

@@ -70,6 +70,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -316,6 +317,7 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    //PEP 8 spells __version__ and __all__ in lower case and pylint exempts them.
    const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
    noteTargetInFinally(asn->getLeftExpression());
+   noteLocalDeclared(*asn, target);
    if (target != nullptr && current_symbol_table != nullptr && current_symbol_table->getParent() == nullptr) {
       const std::string& declared = target->getName();
       const bool isModuleDunder = declared.starts_with("__") && declared.ends_with("__");
@@ -1819,6 +1821,138 @@ namespace {
 
 }
 
+namespace {
+
+   /** The kind of statement that owns a block, and whether running it may repeat the block. */
+   struct BlockOwner {
+      std::string kind;
+      bool repeats {false};
+   };
+
+   std::optional<BlockOwner> ownerInIfChain(const IfStatement& conditional, const StatementList* child,
+                                            const char* kind) {
+      if (conditional.getThenStatements() == child) {
+         return BlockOwner {.kind = kind, .repeats = false};
+      }
+      if (conditional.getElseStatements() == child) {
+         return BlockOwner {.kind = "else", .repeats = false};
+      }
+      return conditional.getElseIf() == nullptr ? std::nullopt
+                                                : ownerInIfChain(*conditional.getElseIf(), child, "elif");
+   }
+
+   /** Which statement of the parent block holds the child block directly. */
+   std::optional<BlockOwner> ownerOf(const StatementList& parent, const StatementList* child) {
+      for (const auto& statement : parent.getStatements()) {
+         if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement.get())) {
+            if (auto found = ownerInIfChain(*conditional, child, "if")) {
+               return found;
+            }
+         } else if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement.get());
+                    loop != nullptr && loop->getStatements() == child) {
+            return BlockOwner {.kind = "while", .repeats = true};
+         } else if (const auto* const walk = dynamic_cast<const ForStatementNode*>(statement.get());
+                    walk != nullptr && walk->getStatements() == child) {
+            return BlockOwner {.kind = "for", .repeats = true};
+         } else if (const auto* const with = dynamic_cast<const WithStatement*>(statement.get());
+                    with != nullptr && with->getStatements() == child) {
+            return BlockOwner {.kind = "with", .repeats = false};
+         } else if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement.get())) {
+            if (attempt->getStatements() == child) {
+               return BlockOwner {.kind = "try", .repeats = false};
+            }
+            if (std::ranges::any_of(attempt->getHandlers(),
+                                    [child](const auto& handler) { return handler->getStatements() == child; })) {
+               return BlockOwner {.kind = "except", .repeats = false};
+            }
+            if (attempt->getFinally() != nullptr && attempt->getFinally()->getStatements() == child) {
+               return BlockOwner {.kind = "finally", .repeats = false};
+            }
+         }
+      }
+      return std::nullopt;
+   }
+
+   /** Whether working the value out does nothing but answer it, wherever it is moved. */
+   bool writtenOut(const ExpressionNode* value) {
+      if (dynamic_cast<const NumberExpr*>(value) != nullptr || dynamic_cast<const StringExpr*>(value) != nullptr
+          || dynamic_cast<const BoolExpr*>(value) != nullptr || dynamic_cast<const NoneExpr*>(value) != nullptr) {
+         return true;
+      }
+      if (const auto* const unary = dynamic_cast<const UnaryExpr*>(value); unary != nullptr) {
+         return writtenOut(unary->getExpression());
+      }
+      if (const auto* const binary = dynamic_cast<const BinaryExpr*>(value); binary != nullptr) {
+         return writtenOut(binary->getLeftExpression()) && writtenOut(binary->getRightExpression());
+      }
+      return false;
+   }
+
+   /** The blocks every one of the paths begins with. */
+   std::vector<const StatementList*> sharedStart(const std::vector<std::vector<const StatementList*>>& paths) {
+      std::vector<const StatementList*> shared = paths.front();
+      for (const auto& path : paths) {
+         const auto [differs, unused] = std::ranges::mismatch(shared, path);
+         shared.erase(differs, shared.end());
+      }
+      return shared;
+   }
+
+}
+
+void SemanticValidator::noteLocalDeclared(const AssignStatementNode& asn, const NameExpr* target) {
+   if (target == nullptr || !walkingAFunctionBody) {
+      return;
+   }
+   const Symbol* const declared = current_symbol_table->lookup(target->getName());
+   if (target->getSubscript() != nullptr) {
+      //'names[0] = x' uses the list, and the left side is never walked
+      noteLocalRead(declared);
+   } else if (declared != nullptr && !localsDeclared.contains(declared)) {
+      localsDeclared.emplace(declared, DeclaredLocal {.statement = &asn, .path = blockPath});
+   }
+}
+
+void SemanticValidator::noteLocalRead(const Symbol* symbol) {
+   if (walkingAFunctionBody && symbol != nullptr) {
+      localsRead[symbol].push_back(blockPath);
+   }
+}
+
+/**
+ * @brief Refuses a local declared further out than every use of it.
+ *
+ * fastidious gives a name the block it is written in, as c++ does, so one read only
+ * inside an if could be declared there, where a reader sees it beside its use. The
+ * words are cppcheck's, whose variableScope asks the same of a c++ variable. A loop
+ * body is not offered, since moving a declaration into one builds the value every turn,
+ * and only a value that is written out is moved: anything else might be worked out
+ * differently, or not at all, in the smaller block.
+ */
+void SemanticValidator::refuseScopeThatCanBeReduced() {
+   for (const auto& [symbol, declared] : localsDeclared) {
+      const auto reads = localsRead.find(symbol);
+      if (reads == localsRead.end() || !symbol->isAssignedOnce()
+          || !writtenOut(declared.statement->getRightExpression())) {
+         continue;
+      }
+      const std::vector<const StatementList*> shared = sharedStart(reads->second);
+      std::string smallest;
+      for (std::size_t depth = declared.path.size(); depth < shared.size(); ++depth) {
+         const std::optional<BlockOwner> owner = ownerOf(*shared[depth - 1], shared[depth]);
+         if (!owner.has_value() || owner->repeats) {
+            break;
+         }
+         smallest = owner->kind;
+      }
+      if (!smallest.empty()) {
+         report_error(declared.statement->getLocation(),
+                      "The scope of the variable '" + symbol->getName() + "' can be reduced: every use of it is "
+                         "inside the " + smallest + " block, so declare it there");
+      }
+   }
+}
+
 /**
  * @brief Refuses a name a block declares and nothing in that block reads.
  *
@@ -2115,12 +2249,22 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    selfWasUsed = false;
    const std::set<std::string> enclosingNamesUsed = namesUsed;
    namesUsed.clear();
+   const bool enclosingBody = std::exchange(walkingAFunctionBody, true);
+   std::vector<const StatementList*> enclosingPath = std::exchange(blockPath, {});
+   std::map<const Symbol*, DeclaredLocal> enclosingDeclared = std::exchange(localsDeclared, {});
+   std::map<const Symbol*, std::vector<std::vector<const StatementList*>>> enclosingRead
+      = std::exchange(localsRead, {});
    permitBaseInitialiser(*fdn);
    fdn->getStatements()->accept(this);
    refuseMissingBaseInitialiser(*fdn);
    refuseParametersNothingUses(*fdn, isExit);
    refuseEndlessRecursion(*fdn);
    markNamesAssignedMoreThanOnce(*fdn->getStatements());
+   refuseScopeThatCanBeReduced();
+   walkingAFunctionBody = enclosingBody;
+   blockPath = std::move(enclosingPath);
+   localsDeclared = std::move(enclosingDeclared);
+   localsRead = std::move(enclosingRead);
    //a function that promises a value has to produce one however it is left. c++ says
    //so with -Werror=return-type and **mypy says 'Missing return statement'**, so this
    //is the floor rather than fastidious being strict
@@ -2530,6 +2674,7 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //for is the other half of the question a lowering answers when it takes a name's
    //text: whether anything was left to read it
    noteReadOf(current_symbol_table->lookup(ne->getName()));
+   noteLocalRead(current_symbol_table->lookup(ne->getName()));
    //no naming convention is enforced from here, and a use is the wrong place for one
    //anyway: a name used ten times would be reported ten times. A class name is already
    //checked where it is declared, by SymbolTable::classNameProblem.
@@ -2804,6 +2949,7 @@ void SemanticValidator::visit(const StatementList* sl) {
    //a comment does not make a block non-empty, so it does not make a pass unnecessary
    //either - which is the same question asked the other way round
    const bool alone = realStatementsIn(sl) == 1;
+   blockPath.push_back(sl);
    //a block's own names are read in it or in the blocks nested inside it, and nowhere
    //else: one written here and read after the block has ended is already refused for
    //escaping. So the uses are gathered afresh and handed back to the enclosing block
@@ -2835,6 +2981,7 @@ void SemanticValidator::visit(const StatementList* sl) {
    }
    refuseLocalsNothingReads(*sl);
    namesUsed.insert(enclosingNamesUsed.begin(), enclosingNamesUsed.end());
+   blockPath.pop_back();
 }
 
 namespace {

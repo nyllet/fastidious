@@ -1,0 +1,1 @@
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:15.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the if block, so declare it there
