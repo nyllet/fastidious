@@ -1,0 +1,1 @@
+tests/negative/classes/printing_an_object.py:36.11-15 [ERROR] a 'Thing' cannot be printed: c++ has no operator<< for a class of the program's own

@@ -2127,6 +2127,38 @@ void TypeInferenceVisitor::refuseUnprintableOptional(const ExpressionNode& print
                                             "has been checked");
 }
 
+/** The class of the program's own that the type is or holds, or nothing if it has none. */
+std::string TypeInferenceVisitor::unprintableClassIn(const Type& type) const {
+   if (type.is(BuiltinType::Instance)) {
+      const std::string& name = type.getClassName();
+      const SymbolTable* const body = current_symbol_table->findClass(name);
+      //an exception is written as the message it carries
+      const bool isAnException
+         = python_exceptions::isUnderstood(name) || (body != nullptr && body->derivesFromException());
+      return isAnException ? std::string() : name;
+   }
+   for (const Type& parameter : type.getParameters()) {
+      if (std::string held = unprintableClassIn(parameter); !held.empty()) {
+         return held;
+      }
+   }
+   return {};
+}
+
+/**
+ * @brief Refuses printing an object of a class of the program's own, or a container holding one.
+ *
+ * python writes its class and an address that changes from run to run, and the c++ is
+ * given an object for which no operator<< exists, so it does not compile.
+ */
+void TypeInferenceVisitor::refuseUnprintableObject(const ExpressionNode& printed) {
+   const std::string named = unprintableClassIn(printed.getType());
+   if (!named.empty()) {
+      report_error(printed.getLocation(),
+                   "a '" + named + "' cannot be printed: c++ has no operator<< for a class of the program's own");
+   }
+}
+
 /** Reports a tuple argument whose width or elements do not match what was declared. */
 void TypeInferenceVisitor::refuseTupleArgumentThatDoesNotFit(const ExpressionNode& argument, const Type& wanted,
                                                              const Type& given, const std::string& named,
@@ -2640,6 +2672,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    if (printed != nullptr && printed->getName() == "print" && ce->getArguments() != nullptr) {
       for (const auto& argument : ce->getArguments()->getArguments()) {
          refuseUnprintableOptional(*argument);
+         refuseUnprintableObject(*argument);
       }
    }
    //a method belongs to what the optional holds, so calling one reads the value
@@ -3245,6 +3278,7 @@ void TypeInferenceVisitor::visit(const FstringMiddleNode* fmn) {
       en->accept(this);
       //a placeholder is printing by another road, and asks the same of what it holds
       refuseUnprintableOptional(*en);
+      refuseUnprintableObject(*en);
       refuseUnusableFormatSpec(*fmn);
    }
 }
