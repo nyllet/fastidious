@@ -59,9 +59,9 @@ void ExpressionStatement::accept(TypeInferenceVisitor* tiv) const {
 
 namespace {
 
-/**
- * The arguments of a call to print(), or nullopt when this is not a print.
- */
+   /**
+    * The arguments of a call to print(), or nullopt when this is not a print.
+    */
    std::optional<std::vector<std::unique_ptr<ir::ExpressionNode>>> loweredPrintArguments(
       const ExpressionNode* expression) {
       const auto* const call = dynamic_cast<const CallExpr*>(expression);
@@ -75,7 +75,7 @@ namespace {
       std::vector<std::unique_ptr<ir::ExpressionNode>> retval;
       if (call->getArguments() != nullptr) {
          for (const auto& argument : call->getArguments()->getArguments()) {
-         //the positional wrapper carries nothing once the call is gone
+            //the positional wrapper carries nothing once the call is gone
             const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
             const ExpressionNode& printed = positional == nullptr ? *argument : *positional->getArgument();
             std::unique_ptr<ir::ExpressionNode> message = loweredAsMessage(printed, false);

@@ -89,7 +89,7 @@ void CodeGeneratingVisitor::create_directory(const std::filesystem::path& dir_to
       if (std::filesystem::is_directory(dir_to_create)) {
          return;
       }
-    // Create the directory (and parent directories if needed)
+      // Create the directory (and parent directories if needed)
       if (!std::filesystem::create_directories(dir_to_create)) {
          std::cerr << "Failed to create directory: " << dir_to_create << '\n';
          hasErrors = true;
@@ -342,12 +342,12 @@ void CodeGeneratingVisitor::writeUnwrapped(const ir::ExpressionNode* en) {
 }
 
 namespace {
-/**
- * @brief How tightly c++ binds the operator a binary expression is written with.
- *
- * Only the order matters. 'in' and 'not in' are written as a call, which binds tighter
- * than any operator here.
- */
+   /**
+    * @brief How tightly c++ binds the operator a binary expression is written with.
+    *
+    * Only the order matters. 'in' and 'not in' are written as a call, which binds tighter
+    * than any operator here.
+    */
    int cppPrecedence(BinaryOperation operation) {
       switch (operation) {
          case BinaryOperation::Or:
@@ -380,15 +380,15 @@ namespace {
       throw std::logic_error("unknown binary operation");
    }
 
-/**
- * @brief Whether a binary operand has to be bracketed to keep the grouping python gave it.
- *
- * The parser hands back what a pair of brackets held and keeps nothing of the brackets,
- * so they are worked out again here. One binding looser than the operator around it
- * needs them, and so does a right operand that binds the same: '(a - b) - c' is what
- * c++ reads 'a - b - c' as, and 'a - (b - c)' is not. An 'and' inside an 'or' gets
- * them although c++ would read it the same, because -Wparentheses asks for them.
- */
+   /**
+    * @brief Whether a binary operand has to be bracketed to keep the grouping python gave it.
+    *
+    * The parser hands back what a pair of brackets held and keeps nothing of the brackets,
+    * so they are worked out again here. One binding looser than the operator around it
+    * needs them, and so does a right operand that binds the same: '(a - b) - c' is what
+    * c++ reads 'a - b - c' as, and 'a - (b - c)' is not. An 'and' inside an 'or' gets
+    * them although c++ would read it the same, because -Wparentheses asks for them.
+    */
    bool needsBracketsAsOperand(BinaryOperation outer, const ir::ExpressionNode* operand, bool isRightOperand) {
       //'?:' binds looser than every binary operator
       if (dynamic_cast<const ir::ConditionalExpr*>(operand) != nullptr) {
@@ -976,7 +976,7 @@ void CodeGeneratingVisitor::visit(const ir::ExpressionStatement* es) {
  */
 int CodeGeneratingVisitor::safe_system(const char* command) {
    const std::scoped_lock<std::mutex> lock(system_mutex);
-// NOLINTNEXTLINE(concurrency-mt-unsafe)
+   // NOLINTNEXTLINE(concurrency-mt-unsafe)
    return std::system(command);
 }
 

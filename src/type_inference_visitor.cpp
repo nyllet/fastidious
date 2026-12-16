@@ -93,32 +93,32 @@ void TypeInferenceVisitor::visit(const ArgumentListNode* aln) {
 
 namespace {
 
-/**
- * Whether the value is a whole number with more in it than the declaration can hold.
- *
- * 'long long' is the one spelling fastidious reaches for by itself, where a literal will
- * not fit an int, so a bare 'int' is the only declaration that can be too narrow without
- * the author having asked for it. Narrowing it would store a different number.
- */
+   /**
+    * Whether the value is a whole number with more in it than the declaration can hold.
+    *
+    * 'long long' is the one spelling fastidious reaches for by itself, where a literal will
+    * not fit an int, so a bare 'int' is the only declaration that can be too narrow without
+    * the author having asked for it. Narrowing it would store a different number.
+    */
    bool tooWideForTheDeclaration(const Type& wanted, const Type& given) {
       return wanted.is(BuiltinType::Int) && wanted.getCppName().empty() && given.is(BuiltinType::Int)
           && given.getCppName() == "long long";
    }
 
-/**
- * @brief Whether a value of `given` may stand where `wanted` was declared.
- *
- * Unknown on either side means nothing is known yet, which is not a mistake to report
- * - an unannotated local has no type until this pass gives it one.
- *
- * An int where a float was asked for is a promotion python makes too. None fits any
- * optional, and so does a value of the type the optional holds: c++ writes both as a
- * plain assignment, std::optional converting from either.
- *
- * Shared by an annotated assignment and a return, because both ask the same question
- * of different things: may this value stand where that type was declared. One answer
- * keeps them from drifting apart.
- */
+   /**
+    * @brief Whether a value of `given` may stand where `wanted` was declared.
+    *
+    * Unknown on either side means nothing is known yet, which is not a mistake to report
+    * - an unannotated local has no type until this pass gives it one.
+    *
+    * An int where a float was asked for is a promotion python makes too. None fits any
+    * optional, and so does a value of the type the optional holds: c++ writes both as a
+    * plain assignment, std::optional converting from either.
+    *
+    * Shared by an annotated assignment and a return, because both ask the same question
+    * of different things: may this value stand where that type was declared. One answer
+    * keeps them from drifting apart.
+    */
    bool fitsDeclaredType(const Type& wanted, const Type& given) {
       if (wanted.is(BuiltinType::Unknown) || given.is(BuiltinType::Unknown)) {
          return true;
@@ -674,7 +674,7 @@ void TypeInferenceVisitor::validateElementAssignment(const NameExpr& target, con
 
 namespace {
 
-/** @brief Names the call that answered nothing, for the message. */
+   /** @brief Names the call that answered nothing, for the message. */
    std::string whatAnswered(const ExpressionNode& receiver) {
       const auto* const call = dynamic_cast<const CallExpr*>(&receiver);
       if (call != nullptr) {
@@ -954,12 +954,12 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
 
 namespace {
 
-/**
- * @brief Whether an expression is a call to .keys() on a dict.
- *
- * Iterating that, or asking whether it holds something, is the long way round - the
- * dict answers both itself. pylint says so as C0201 consider-iterating-dictionary.
- */
+   /**
+    * @brief Whether an expression is a call to .keys() on a dict.
+    *
+    * Iterating that, or asking whether it holds something, is the long way round - the
+    * dict answers both itself. pylint says so as C0201 consider-iterating-dictionary.
+    */
    bool isDictKeys(const ExpressionNode* expression) {
       const auto* const call = dynamic_cast<const CallExpr*>(expression);
       if (call == nullptr) {
@@ -977,13 +977,13 @@ namespace {
 
 namespace {
 
-/**
- * @brief Whether an expression names storage, so that its address can be taken.
- *
- * python's 'is' asks whether two names denote the same object, which fastidious
- * translates to comparing addresses. A literal or a call result has no address to
- * compare, so those are refused rather than emitted as c++ that will not compile.
- */
+   /**
+    * @brief Whether an expression names storage, so that its address can be taken.
+    *
+    * python's 'is' asks whether two names denote the same object, which fastidious
+    * translates to comparing addresses. A literal or a call result has no address to
+    * compare, so those are refused rather than emitted as c++ that will not compile.
+    */
    bool hasAnAddress(const ExpressionNode* expression) {
       return dynamic_cast<const NameExpr*>(expression) != nullptr
           || dynamic_cast<const MemberAccessExpr*>(expression) != nullptr;
@@ -2673,8 +2673,8 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    ce->getExpression()->accept(this);
    methodBeingCalled = enclosingCalled;
    if (ce->getArguments() != nullptr) {
-   //print streams its arguments one after another, which c++ does fix the order of,
-   //so it is the one call whose arguments are worked out as python works them out
+      //print streams its arguments one after another, which c++ does fix the order of,
+      //so it is the one call whose arguments are worked out as python works them out
       const auto* const byName = dynamic_cast<const NameExpr*>(ce->getExpression());
       const bool streamed = byName != nullptr && byName->getName() == "print";
       const bool enclosingOrder = orderIsUnspecified;
@@ -3435,8 +3435,8 @@ void TypeInferenceVisitor::visit([[maybe_unused]] const ImportStatement* node) {
 void TypeInferenceVisitor::visit(const JoinedStringExpr* jse) {
    const FstringMiddleList* ml = jse->getMiddleList();
    if (ml != nullptr) {
-   //an f-string that is stored rather than printed is joined with '+', and which piece
-   //is worked out first is then the compiler's to decide
+      //an f-string that is stored rather than printed is joined with '+', and which piece
+      //is worked out first is then the compiler's to decide
       const bool enclosingOrder = orderIsUnspecified;
       enterUnsequencedRegion(true);
       ml->accept(this);
@@ -3543,7 +3543,7 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
 }
 
 void TypeInferenceVisitor::visit([[maybe_unused]] const NoneExpr* node) {
-      //None is None; there is nothing to resolve
+   //None is None; there is nothing to resolve
 }
 
 void TypeInferenceVisitor::visit(const NumberExpr*) {
@@ -3678,19 +3678,19 @@ void TypeInferenceVisitor::visit(const SetExpr* se) {
    }
    se->getElements()->accept(this);
 }
-   /**
-    * @brief Never dispatched to, and that is a choice rather than a gap.
-    *
-    * SemanticValidator and CodeGeneratingVisitor reach a body through
-    * `getStatements()->accept(this)`; this pass iterates `getStatements()` at every
-    * site instead. It can, because **type inference is per-statement** - it has no
-    * rule that belongs to a whole scope, the way the validator's `pass` placement
-    * does, and that rule is exactly why the validator was changed to dispatch.
-    *
-    * **If this pass ever grows a whole-scope rule, putting it here is not enough:**
-    * every site that iterates has to be changed to accept() first, or the rule will
-    * silently never run.
-    */
+/**
+ * @brief Never dispatched to, and that is a choice rather than a gap.
+ *
+ * SemanticValidator and CodeGeneratingVisitor reach a body through
+ * `getStatements()->accept(this)`; this pass iterates `getStatements()` at every
+ * site instead. It can, because **type inference is per-statement** - it has no
+ * rule that belongs to a whole scope, the way the validator's `pass` placement
+ * does, and that rule is exactly why the validator was changed to dispatch.
+ *
+ * **If this pass ever grows a whole-scope rule, putting it here is not enough:**
+ * every site that iterates has to be changed to accept() first, or the rule will
+ * silently never run.
+ */
 void TypeInferenceVisitor::visit(const StatementList*) {
    throw std::logic_error(
       "a StatementList is never visited by TypeInferenceVisitor: it walks the statements directly, having no "
@@ -3705,9 +3705,9 @@ void TypeInferenceVisitor::visit(const TupleExpr* te) {
    te->getElements()->accept(this);
 }
 void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
-      //nothing to resolve for the operator itself - UnaryExpr::getType() already
-      //answers (minus keeps its operand's type, not is a bool) - but the operand
-      //may be a name that still needs looking up
+   //nothing to resolve for the operator itself - UnaryExpr::getType() already
+   //answers (minus keeps its operand's type, not is a bool) - but the operand
+   //may be a name that still needs looking up
    if (ue->getOperation() == UnaryOperation::Not) {
       noteTestedForTruth(*ue->getExpression());
    }
@@ -3798,8 +3798,8 @@ void TypeInferenceVisitor::visit(const WithStatement* ws) {
    SymbolTable* const enclosingScope = current_symbol_table;   //see visit(ForStatementNode)
    current_symbol_table = ws->getStatements()->getSymbolTable();
    if (!ws->getManagerClassName().empty()) {
-         //a context manager of the author's own: the variable IS the object, so it has
-         //the object's type and nothing about files applies
+      //a context manager of the author's own: the variable IS the object, so it has
+      //the object's type and nothing about files applies
       Symbol* const managed = current_symbol_table->lookup(ws->getVariableName());
       if (managed != nullptr && managed->getType().is(BuiltinType::Unknown)) {
          managed->setType(ws->getExpression()->getType());
@@ -3810,16 +3810,16 @@ void TypeInferenceVisitor::visit(const WithStatement* ws) {
       current_symbol_table = enclosingScope;
       return;
    }
-      //the name of the file has to be one, which is only knowable here: an
-      //unannotated local has no type until this pass gives it one
+   //the name of the file has to be one, which is only knowable here: an
+   //unannotated local has no type until this pass gives it one
    const ExpressionNode* const fileName = ws->getFileNameArgument();
    if (fileName != nullptr && !fileName->getType().is(BuiltinType::Str)
        && !fileName->getType().is(BuiltinType::Unknown)) {
       report_error(fileName->getLocation(),
                    "open() needs the name of a file, and this one is " + describeWithArticle(fileName->getType()));
    }
-      //'with open(...) as f' binds a file, which is the one thing a with opens so far;
-      //SemanticValidator has already refused anything else
+   //'with open(...) as f' binds a file, which is the one thing a with opens so far;
+   //SemanticValidator has already refused anything else
    //the mode is read into the stream's type and written nowhere, so a name that
    //carried it is read by nothing in the generated c++. Saying so on the symbol is
    //what keeps its declaration from drawing -Wunused-but-set-variable, a complaint

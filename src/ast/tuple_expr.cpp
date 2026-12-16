@@ -37,9 +37,9 @@ namespace ir {
 
 namespace {
 
-/**
- * A tuple is as wide as it is long: every element contributes its own type.
- */
+   /**
+    * A tuple is as wide as it is long: every element contributes its own type.
+    */
    template <typename List> std::vector<Type> elementTypes(List* elements) {
       std::vector<Type> retval;
       if (elements != nullptr) {

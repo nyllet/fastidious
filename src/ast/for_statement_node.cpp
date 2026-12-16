@@ -102,10 +102,10 @@ void ForStatementNode::accept(TypeInferenceVisitor* tiv) const {
 
 namespace {
 
-/**
- * The arguments of a call to range(), or nothing when this is not one. python
- * counts from 0 in steps of 1 unless told otherwise.
- */
+   /**
+    * The arguments of a call to range(), or nothing when this is not one. python
+    * counts from 0 in steps of 1 unless told otherwise.
+    */
    const ArgumentListNode* rangeArgumentsOf(const ExpressionNode* iterable) {
       const auto* const call = dynamic_cast<const CallExpr*>(iterable);
       if (call == nullptr || !call->getMethodName().empty()) {
@@ -118,7 +118,7 @@ namespace {
       return call->getArguments();
    }
 
-/** The nth argument of a call, or nothing when it has fewer than that. */
+   /** The nth argument of a call, or nothing when it has fewer than that. */
    const ExpressionNode* argumentAt(const ArgumentListNode* arguments, std::size_t index) {
       if (arguments == nullptr || arguments->getArguments().size() <= index) {
          return nullptr;
@@ -131,14 +131,14 @@ namespace {
       return expression == nullptr ? std::make_unique<ir::NumberExpr>(fallback) : expression->cloneAsIr();
    }
 
-/**
- * The type to count a range with: the narrowest that holds every bound it is given.
- *
- * python counts without a width and c++ has to name one, so an int that any argument
- * outgrows would wrap round rather than counting further - and the loop runs away
- * instead of failing. The counter stays signed whatever the bounds are, python's
- * numbers being signed and a step being allowed to go backwards.
- */
+   /**
+    * The type to count a range with: the narrowest that holds every bound it is given.
+    *
+    * python counts without a width and c++ has to name one, so an int that any argument
+    * outgrows would wrap round rather than counting further - and the loop runs away
+    * instead of failing. The counter stays signed whatever the bounds are, python's
+    * numbers being signed and a step being allowed to go backwards.
+    */
    Type counterTypeFor(const ArgumentListNode* range) {
       for (std::size_t position = 0; position < 3; ++position) {
          const ExpressionNode* const argument = argumentAt(range, position);

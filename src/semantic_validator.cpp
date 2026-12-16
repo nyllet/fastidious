@@ -103,14 +103,14 @@ void SemanticValidator::visit(const ArgumentListNode* aln) {
 
 namespace {
 
-/**
- * @brief The scope that declares a name, or nothing where none of them does.
- *
- * `lookup` answers the symbol and not where it was found, and where it was found is
- * the question here: a name the module declares is readable from a function written
- * above it, which python resolves when the function is called rather than when it is
- * read. Only a local is read in the order it is written.
- */
+   /**
+    * @brief The scope that declares a name, or nothing where none of them does.
+    *
+    * `lookup` answers the symbol and not where it was found, and where it was found is
+    * the question here: a name the module declares is readable from a function written
+    * above it, which python resolves when the function is called rather than when it is
+    * read. Only a local is read in the order it is written.
+    */
    const SymbolTable* scopeDeclaring(const SymbolTable* from, const std::string& name) {
       for (const SymbolTable* scope = from; scope != nullptr; scope = scope->getParent()) {
          if (scope->lookupInThisScope(name) != nullptr) {
@@ -169,12 +169,12 @@ void SemanticValidator::validateTrailingComment(const StatementNode& statement) 
 
 namespace {
 
-/**
- * Whether the value is known at compile time: a literal, or an expression built from
- * literals and other module constants. Those are the ones a future fastidious can
- * generate as 'constexpr'; a value a call answers is settled while the program runs,
- * and 'const' is as far as it can go.
- */
+   /**
+    * Whether the value is known at compile time: a literal, or an expression built from
+    * literals and other module constants. Those are the ones a future fastidious can
+    * generate as 'constexpr'; a value a call answers is settled while the program runs,
+    * and 'const' is as far as it can go.
+    */
    bool isConstantExpression(const ExpressionNode* value) {
       if (value == nullptr) {
          return false;
@@ -752,11 +752,11 @@ void SemanticValidator::refuseWrongArityForRemove(const CallExpr& call, const Na
 
 namespace {
 
-/**
- * @brief Names what was written in front of a call's brackets, for the message.
- *
- * By shape rather than by type: this pass runs before type inference.
- */
+   /**
+    * @brief Names what was written in front of a call's brackets, for the message.
+    *
+    * By shape rather than by type: this pass runs before type inference.
+    */
    std::string whatStandsBeforeTheBrackets(const ExpressionNode& callee) {
       if (dynamic_cast<const NumberExpr*>(&callee) != nullptr) {
          return "a number";
@@ -1394,11 +1394,11 @@ void SemanticValidator::visit(const DictExpr* de) {
    if (de->getElements() == nullptr) {
       return;
    }
-      //a c++ dict holds one key type and one value type. python does not - it would
-      //call {"name": "Alice", "age": 25} a dict[str, object] - so a literal whose
-      //entries disagree has to be refused here. Without this the type is taken from
-      //the first entry and the rest only fail in the generated c++, which points at
-      //the wrong language
+   //a c++ dict holds one key type and one value type. python does not - it would
+   //call {"name": "Alice", "age": 25} a dict[str, object] - so a literal whose
+   //entries disagree has to be refused here. Without this the type is taken from
+   //the first entry and the rest only fail in the generated c++, which points at
+   //the wrong language
    //
    //the entries are walked with nothing declared, so a dict nested inside one is
    //measured against its own entries rather than against the enclosing statement
@@ -1528,13 +1528,13 @@ namespace {
       return nameOfCallee(called) == "'main()'";
    }
 
-/**
- * @brief Whether a statement assigns a module level dunder, such as __all__.
- *
- * PEP 8 puts those above the imports deliberately - "module level dunder names ...
- * should be placed after the module docstring but before any import statements" - and
- * pylint's wrong-import-position exempts them for that stated reason.
- */
+   /**
+    * @brief Whether a statement assigns a module level dunder, such as __all__.
+    *
+    * PEP 8 puts those above the imports deliberately - "module level dunder names ...
+    * should be placed after the module docstring but before any import statements" - and
+    * pylint's wrong-import-position exempts them for that stated reason.
+    */
    bool isModuleLevelDunder(const StatementNode* statement) {
       const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement);
       if (assignment == nullptr) {
@@ -2150,13 +2150,13 @@ namespace {
       return callee != nullptr && callee->getName() == name;
    }
 
-/**
- * @brief Whether this statement can send control somewhere other than the next line.
- *
- * A branch, a loop or a return is where a way out of a recursion lives, so a call
- * below one of them may be reached only sometimes - which is the whole difference
- * between a recursion that ends and one that does not.
- */
+   /**
+    * @brief Whether this statement can send control somewhere other than the next line.
+    *
+    * A branch, a loop or a return is where a way out of a recursion lives, so a call
+    * below one of them may be reached only sometimes - which is the whole difference
+    * between a recursion that ends and one that does not.
+    */
    bool mayNotFallThrough(const StatementNode* statement) {
       return dynamic_cast<const IfStatement*>(statement) != nullptr
           || dynamic_cast<const ForStatementNode*>(statement) != nullptr
@@ -2518,8 +2518,8 @@ void SemanticValidator::visit(const JoinedStringExpr* jse) {
 }
 
 void SemanticValidator::visit(const KeywordArgument* ka) {
-      //the value is an ordinary expression; whether a keyword argument may stand here
-      //at all is a question about the call, and is answered in visit(CallExpr)
+   //the value is an ordinary expression; whether a keyword argument may stand here
+   //at all is a question about the call, and is answered in visit(CallExpr)
    ka->getExpression()->accept(this);
 }
 void SemanticValidator::visit(const ListExpr* le) {
@@ -2819,8 +2819,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
 }
 
 void SemanticValidator::visit([[maybe_unused]] const NoneExpr* node) {
-      //a None on its own is fine. Where it may stand is the restriction, and that is
-      //checked by whoever owns it - see visit(AssignStatementNode)
+   //a None on its own is fine. Where it may stand is the restriction, and that is
+   //checked by whoever owns it - see visit(AssignStatementNode)
 }
 void SemanticValidator::visit(const NumberExpr*) {
    //nothing much to do?
@@ -3047,15 +3047,15 @@ namespace {
            + "' to mean a backslash";
    }
 
-/**
- * @brief Whether the text ends in a backslash that escapes whatever comes next.
- *
- * An f-string's literal text stops at the '{' of a placeholder, so a backslash at the
- * very end of one escapes a character held by the next token. The scan below cannot
- * see it: it asks what FOLLOWS a backslash, and here that is in a piece of its own.
- *
- * An even run escapes itself and means a backslash, which is what python reads too.
- */
+   /**
+    * @brief Whether the text ends in a backslash that escapes whatever comes next.
+    *
+    * An f-string's literal text stops at the '{' of a placeholder, so a backslash at the
+    * very end of one escapes a character held by the next token. The scan below cannot
+    * see it: it asks what FOLLOWS a backslash, and here that is in a piece of its own.
+    *
+    * An even run escapes itself and means a backslash, which is what python reads too.
+    */
    bool endsInALooseBackslash(std::string_view text) {
       std::size_t trailing = 0;
       while (trailing < text.size() && text[text.size() - 1 - trailing] == '\\') {
@@ -3064,18 +3064,18 @@ namespace {
       return trailing % 2 == 1;
    }
 
-/**
- * The first character python would refuse after a backslash, if the text holds one.
- *
- * python takes `\\n`, `\\t`, a doubled backslash, either quote, `\\a\\b\\f\\r\\v`, an octal
- * digit, `\\x`, and `\\N`, `\\u`, `\\U`; anything else draws a SyntaxWarning saying it will
- * stop working. c++ reads every one of those the same way, so what is left over is
- * exactly the set python is warning about - and c++ either refuses it or, for `\\?` and
- * `\\e`, reads it as something else entirely.
- *
- * The backslashes are doubled above because doxygen claims several single letters as
- * commands of its own, and clang checks what a doc comment says.
- */
+   /**
+    * The first character python would refuse after a backslash, if the text holds one.
+    *
+    * python takes `\\n`, `\\t`, a doubled backslash, either quote, `\\a\\b\\f\\r\\v`, an octal
+    * digit, `\\x`, and `\\N`, `\\u`, `\\U`; anything else draws a SyntaxWarning saying it will
+    * stop working. c++ reads every one of those the same way, so what is left over is
+    * exactly the set python is warning about - and c++ either refuses it or, for `\\?` and
+    * `\\e`, reads it as something else entirely.
+    *
+    * The backslashes are doubled above because doxygen claims several single letters as
+    * commands of its own, and clang checks what a doc comment says.
+    */
    std::optional<char> escapePythonWouldRefuse(std::string_view text) {
       constexpr std::string_view known = R"(\'"abfnrtv01234567xNuU)";
       for (std::size_t at = 0; at + 1 < text.size(); ++at) {
@@ -3090,16 +3090,16 @@ namespace {
       return std::nullopt;
    }
 
-/**
- * The escape python would call truncated or malformed, if the text holds one.
- *
- * `\\x` wants two hex digits after it, `\\u` four and `\\U` eight, and `\\N` wants a name in
- * braces. python refuses the file outright when one of them is short. c++ reads as many
- * hex digits as it finds, so the same literal is different text in the two languages -
- * and for `\\x` it is worse than that, c++ reading an unbounded run of them.
- *
- * The wording follows python's, which names the shape it wanted.
- */
+   /**
+    * The escape python would call truncated or malformed, if the text holds one.
+    *
+    * `\\x` wants two hex digits after it, `\\u` four and `\\U` eight, and `\\N` wants a name in
+    * braces. python refuses the file outright when one of them is short. c++ reads as many
+    * hex digits as it finds, so the same literal is different text in the two languages -
+    * and for `\\x` it is worse than that, c++ reading an unbounded run of them.
+    *
+    * The wording follows python's, which names the shape it wanted.
+    */
    std::optional<std::string> truncatedEscape(std::string_view text) {
       for (std::size_t at = 0; at + 1 < text.size(); ++at) {
          if (text[at] != '\\') {

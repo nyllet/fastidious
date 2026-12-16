@@ -23,11 +23,11 @@
 
 namespace {
 
-/**
- * Every c++ keyword, sorted so that it can be searched. Names that are
- * keywords in python too are included, harmlessly: python will have rejected
- * them long before fastidious sees them.
- */
+   /**
+    * Every c++ keyword, sorted so that it can be searched. Names that are
+    * keywords in python too are included, harmlessly: python will have rejected
+    * them long before fastidious sees them.
+    */
    constexpr auto cppKeywords = std::to_array<std::string_view>({
       "alignas",     "alignof",  "and",        "and_eq",    "asm",       "auto",         "bitand",
       "bitor",       "bool",     "break",      "case",      "catch",     "char",         "char16_t",

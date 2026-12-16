@@ -20,7 +20,7 @@
 #include "parser.patched.hpp"
 #include "symbol_table.hpp"
 
-void yyset_debug(int  _bdebug );
+void yyset_debug(int _bdebug);
 extern FILE* yyin;
 
 int main(int argc, char** argv) {
@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
          break;
       }
 
-      std::cout  << token.name()  << '\n';
+      std::cout << token.name() << '\n';
    }
 
    std::fclose(input);

@@ -106,9 +106,9 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
 namespace {
 
    /**
- * An assignment always has both sides. Saying so here keeps the constructor from
- * dereferencing whatever it was handed.
- */
+    * An assignment always has both sides. Saying so here keeps the constructor from
+    * dereferencing whatever it was handed.
+    */
    std::unique_ptr<ir::ExpressionNode> lowered(const ExpressionNode* expression) {
       if (expression == nullptr) {
          throw std::runtime_error("AssignStatementNode:: precondition violated: an assignment needs both sides");

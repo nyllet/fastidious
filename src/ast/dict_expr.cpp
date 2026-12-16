@@ -97,10 +97,10 @@ namespace ir {
 
 namespace {
 
-/**
- * What a dict literal holds, taken from the first entry that knows. An empty
- * dict, or one whose entries are not understood, says nothing.
- */
+   /**
+    * What a dict literal holds, taken from the first entry that knows. An empty
+    * dict, or one whose entries are not understood, says nothing.
+    */
    template <typename Entries> Type dictTypeOf(const Entries& entries) {
       const auto known = std::ranges::find_if(entries, [](const auto& i) {
          return !i->getKey()->getType().is(BuiltinType::Unknown) && !i->getValue()->getType().is(BuiltinType::Unknown);

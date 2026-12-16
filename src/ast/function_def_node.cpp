@@ -53,16 +53,16 @@ FunctionDefNode::FunctionDefNode() : isClassMember(false), myReturnType(BuiltinT
 
 namespace {
 
-/**
- * @brief Refuses a parameter list that declares one name twice.
- *
- * python refuses it outright - *duplicate argument 'kind' in function definition* - and
- * the generated c++ would name the same parameter twice in one signature.
- *
- * The symbol table cannot answer this by itself: a second parameter of the same name
- * finds the first one there and is adopted rather than refused. Which parameter list a
- * name came from is the question, and only the list knows.
- */
+   /**
+    * @brief Refuses a parameter list that declares one name twice.
+    *
+    * python refuses it outright - *duplicate argument 'kind' in function definition* - and
+    * the generated c++ would name the same parameter twice in one signature.
+    *
+    * The symbol table cannot answer this by itself: a second parameter of the same name
+    * finds the first one there and is adopted rather than refused. Which parameter list a
+    * name came from is the question, and only the list knows.
+    */
    void refuseDuplicateParameters(yy::parser* const parser, const ParameterList& parameters, const yy::location& loc) {
       std::set<std::string> declared;
       for (auto const& i : parameters.getParameters()) {
@@ -72,18 +72,18 @@ namespace {
       }
    }
 
-/**
- * @brief Whether '@staticmethod' is what stands above this def, reporting what else is.
- *
- * It is the only decorator fastidious reads. python builds the rest by calling
- * something with the function written below it and binding the name to whatever comes
- * back, where the generated c++ holds a member function and there is nothing to
- * rebind - and what '@staticmethod' says is something c++ has a word of its own for.
- *
- * It says it about a method, which is why the second rule is here: at namespace scope
- * c++'s `static` means something else entirely, keeping the name out of every other
- * translation unit.
- */
+   /**
+    * @brief Whether '@staticmethod' is what stands above this def, reporting what else is.
+    *
+    * It is the only decorator fastidious reads. python builds the rest by calling
+    * something with the function written below it and binding the name to whatever comes
+    * back, where the generated c++ holds a member function and there is nothing to
+    * rebind - and what '@staticmethod' says is something c++ has a word of its own for.
+    *
+    * It says it about a method, which is why the second rule is here: at namespace scope
+    * c++'s `static` means something else entirely, keeping the name out of every other
+    * translation unit.
+    */
    bool readsAsAStaticMethod(yy::parser* const parser, const std::string& decorator, const std::string& name,
                              bool insideAClass, const yy::location& loc) {
       if (decorator.empty()) {
@@ -103,16 +103,16 @@ namespace {
       return true;
    }
 
-/**
- * @brief The instance a method is called on, which it declares and a static one does not.
- *
- * python spells it 'self'. mypy refuses a method that does not take one, as '"self"
- * parameter missing for a non-static method' - and a body with no 'self' to use is a
- * function, so the message points at '@staticmethod' rather than at adding a parameter
- * nothing would read. A static method is called with no instance at either end, so the
- * name would promise what nothing passes; pylint says so too, as 'W0211
- * bad-staticmethod-argument'.
- */
+   /**
+    * @brief The instance a method is called on, which it declares and a static one does not.
+    *
+    * python spells it 'self'. mypy refuses a method that does not take one, as '"self"
+    * parameter missing for a non-static method' - and a body with no 'self' to use is a
+    * function, so the message points at '@staticmethod' rather than at adding a parameter
+    * nothing would read. A static method is called with no instance at either end, so the
+    * name would promise what nothing passes; pylint says so too, as 'W0211
+    * bad-staticmethod-argument'.
+    */
    void validateSelfParameter(yy::parser* const parser, const std::string& name, const ParameterList* parameters,
                               bool isStatic, const yy::location& loc) {
       const bool takesSelf

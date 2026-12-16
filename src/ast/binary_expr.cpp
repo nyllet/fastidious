@@ -770,11 +770,11 @@ bool isArithmetic(BinaryOperation operation) {
 
 namespace {
 
-/**
- * @brief How wide a number is to python, or -1 for something that is not one.
- *
- * python's own order, which c++ promotes along as well: a bool is an int is a float.
- */
+   /**
+    * @brief How wide a number is to python, or -1 for something that is not one.
+    *
+    * python's own order, which c++ promotes along as well: a bool is an int is a float.
+    */
    int numericRank(const Type& type) {
       if (type.is(BuiltinType::Float)) {
          return 2;
@@ -785,20 +785,20 @@ namespace {
       return type.is(BuiltinType::Bool) ? 0 : -1;
    }
 
-/**
- * @brief What arithmetic over two numbers answers.
- *
- * **The wider of the two, whichever side it is written on.** Answering the left
- * operand instead makes '1 + 1.0' an int, which prints as '2' where python says '2.0'
- * and declares a vector of int for a literal holding a double.
- *
- * **No arithmetic answers a bool**: 'True + True' is 2 to python and an int to mypy,
- * and calling it a bool refuses an 'int' declaration that both of them accept.
- *
- * The wider operand's own type comes back rather than its bare kind, so a width the
- * author asked for travels with it - c++ reads 'int + long double' as a long double
- * too. Two of a kind answer the left one, which leaves a declared width where it was.
- */
+   /**
+    * @brief What arithmetic over two numbers answers.
+    *
+    * **The wider of the two, whichever side it is written on.** Answering the left
+    * operand instead makes '1 + 1.0' an int, which prints as '2' where python says '2.0'
+    * and declares a vector of int for a literal holding a double.
+    *
+    * **No arithmetic answers a bool**: 'True + True' is 2 to python and an int to mypy,
+    * and calling it a bool refuses an 'int' declaration that both of them accept.
+    *
+    * The wider operand's own type comes back rather than its bare kind, so a width the
+    * author asked for travels with it - c++ reads 'int + long double' as a long double
+    * too. Two of a kind answer the left one, which leaves a declared width where it was.
+    */
    Type promotedNumber(const Type& left, const Type& right) {
       const int leftRank = numericRank(left);
       const int rightRank = numericRank(right);
@@ -811,14 +811,14 @@ namespace {
       return leftRank == 0 ? Type(BuiltinType::Int) : left;
    }
 
-/**
- * @brief What a binary expression answers, for both sides of the lowering boundary.
- *
- * The rule does not change when a BinaryExpr becomes an ir::BinaryExpr, so it is
- * written once and both sides ask it. Two copies would have to be kept in step by
- * hand: a new operation would mean editing both switches, with only -Werror=switch to
- * notice if one were forgotten.
- */
+   /**
+    * @brief What a binary expression answers, for both sides of the lowering boundary.
+    *
+    * The rule does not change when a BinaryExpr becomes an ir::BinaryExpr, so it is
+    * written once and both sides ask it. Two copies would have to be kept in step by
+    * hand: a new operation would mean editing both switches, with only -Werror=switch to
+    * notice if one were forgotten.
+    */
    Type typeOfBinaryOperation(BinaryOperation operation, const Type& left, const Type& right) {
       switch (operation) {
          case BinaryOperation::EqEqual:
@@ -833,10 +833,10 @@ namespace {
          case BinaryOperation::NotIn:
             return BuiltinType::Bool;
          case BinaryOperation::StreamInsertion:
-         //python's write() answers how many characters it wrote and c++'s << answers
-         //the stream. Neither is worth pretending about, so this answers nothing and
-         //using the result fails to compile rather than quietly meaning something
-         //else. Only lowering builds one; nothing in python parses to it
+            //python's write() answers how many characters it wrote and c++'s << answers
+            //the stream. Neither is worth pretending about, so this answers nothing and
+            //using the result fails to compile rather than quietly meaning something
+            //else. Only lowering builds one; nothing in python parses to it
             return BuiltinType::None;
          case BinaryOperation::Minus:
          case BinaryOperation::Plus:
@@ -894,16 +894,16 @@ std::optional<Type> typeOfBooleanOperation(BinaryOperation operation, const Type
 
 namespace {
 
-/**
- * @brief The kinds python joins to another of their own kind, and repeats by a count.
- */
+   /**
+    * @brief The kinds python joins to another of their own kind, and repeats by a count.
+    */
    bool isASequence(const Type& type) {
       return type.is(BuiltinType::Str) || type.is(BuiltinType::List) || type.is(BuiltinType::Tuple);
    }
 
-/**
- * @brief What may stand as a repetition count. A float is python's TypeError.
- */
+   /**
+    * @brief What may stand as a repetition count. A float is python's TypeError.
+    */
    bool isAWholeNumber(const Type& type) {
       return type.is(BuiltinType::Int) || type.is(BuiltinType::Bool);
    }

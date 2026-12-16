@@ -35,10 +35,10 @@ namespace ir {
 
 namespace {
 
-/**
- * The type of the first element that has one. An empty container, or one whose
- * elements are not understood, says nothing about what it holds.
- */
+   /**
+    * The type of the first element that has one. An empty container, or one whose
+    * elements are not understood, says nothing about what it holds.
+    */
 }
 
 namespace ir {

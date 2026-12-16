@@ -49,7 +49,7 @@ WithStatement::WithStatement(const yy::location& loc, std::unique_ptr<Expression
 
 namespace {
 
-/** The nth positional argument of a call, or nothing when it has fewer than that. */
+   /** The nth positional argument of a call, or nothing when it has fewer than that. */
    const ExpressionNode* positionalArgumentAt(const CallExpr* call, std::size_t index) {
       if (call == nullptr) {
          return nullptr;

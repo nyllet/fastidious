@@ -75,11 +75,11 @@ void NameExpr::accept(TypeInferenceVisitor* tiv) const {
 
 namespace {
 
-/**
- * The constant index of a subscript, when it is a plain non-negative integer literal.
- * -1 for anything else. A tuple can only be indexed by a constant in c++, since every
- * element may have a different type, so that is the only case that can be lowered.
- */
+   /**
+    * The constant index of a subscript, when it is a plain non-negative integer literal.
+    * -1 for anything else. A tuple can only be indexed by a constant in c++, since every
+    * element may have a different type, so that is the only case that can be lowered.
+    */
    long long constantIndexOf(const ExpressionNode* subscript) {
       const auto* const number = dynamic_cast<const NumberExpr*>(subscript);
       if (number == nullptr) {
@@ -89,10 +89,10 @@ namespace {
       return index.has_value() && *index >= 0 ? *index : -1;
    }
 
-/**
- * Whether a subscript is a written-out index counted from the end. '-0' is not one:
- * python reads it as 0, and so does the ordinary path.
- */
+   /**
+    * Whether a subscript is a written-out index counted from the end. '-0' is not one:
+    * python reads it as 0, and so does the ordinary path.
+    */
    bool countsFromTheEnd(const ExpressionNode* subscript) {
       const auto* const negated = dynamic_cast<const UnaryExpr*>(subscript);
       if (negated == nullptr || negated->getOperation() != UnaryOperation::Minus) {

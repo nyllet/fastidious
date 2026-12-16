@@ -249,10 +249,10 @@ void ClassDef::accept(TypeInferenceVisitor* tiv) const {
 
 namespace {
 
-/**
- * An instance attribute is whatever a method assigns to self. Only the
- * statements directly in a method body are considered for now.
- */
+   /**
+    * An instance attribute is whatever a method assigns to self. Only the
+    * statements directly in a method body are considered for now.
+    */
    void collectMemberVariables(const StatementList* statements, const SymbolTable* inherited,
                                std::vector<ir::MemberVariable>& members) {
       if (statements == nullptr) {
@@ -290,7 +290,7 @@ namespace {
 
 namespace {
 
-/** 'return self', which is what an __enter__ says and a constructor cannot. */
+   /** 'return self', which is what an __enter__ says and a constructor cannot. */
    bool isReturnOfSelf(const StatementNode* statement) {
       const auto* const returned = dynamic_cast<const ReturnStatement*>(statement);
       if (returned == nullptr) {
@@ -304,13 +304,13 @@ namespace {
 
 namespace {
 
-/**
- * @brief The class's __enter__, if it declares one.
- *
- * It is not a method of its own in the generated c++: python runs it when the block is
- * entered, and the block is where c++ constructs the object, so its body belongs to the
- * constructor. __exit__ stays a function and becomes the destructor.
- */
+   /**
+    * @brief The class's __enter__, if it declares one.
+    *
+    * It is not a method of its own in the generated c++: python runs it when the block is
+    * entered, and the block is where c++ constructs the object, so its body belongs to the
+    * constructor. __exit__ stays a function and becomes the destructor.
+    */
    const FunctionDefNode* enterMethodOf(const FunctionDefList* functions) {
       if (functions == nullptr) {
          return nullptr;

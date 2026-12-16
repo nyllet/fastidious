@@ -52,24 +52,24 @@ void yyset_in(FILE* _in_str);
 
 namespace {
    std::string getFilenameWithoutSuffix(const std::filesystem::path& filePath) {
-  // Get the filename with suffix (e.g., "minimal.py")
+      // Get the filename with suffix (e.g., "minimal.py")
       std::string filename = filePath.filename().string();
 
-  // Find the position of the last dot
+      // Find the position of the last dot
       const size_t dotPos = filename.find_last_of('.');
 
-  // If a dot is found and it's not the first character, remove the suffix
+      // If a dot is found and it's not the first character, remove the suffix
       if (dotPos != std::string::npos && dotPos > 0) {
          return filename.substr(0, dotPos);
       }
 
-  // If no dot is found or it's the first character, return the filename as-is
+      // If no dot is found or it's the first character, return the filename as-is
       return filename;
    }
 
    void close_file(FILE* file, const std::string& filename) {
       if (file != nullptr) {
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+         // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
          if (std::fclose(file) != 0) {
             std::cerr << "Failed to close file: " << filename << '\n';
          }
@@ -77,16 +77,16 @@ namespace {
    }
 
    std::unique_ptr<FILE, std::function<void(FILE*)>> open_file(const std::string& filename, const char* mode) {
-  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+      // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
       FILE* file = std::fopen(filename.c_str(), mode);
       if (file == nullptr) {
          return nullptr;
       }
 
-  // Define the lambda with the correct signature
+      // Define the lambda with the correct signature
       auto deleter = [filename](FILE* f) { close_file(f, filename); };
 
-  // Return the unique_ptr with std::function as the deleter
+      // Return the unique_ptr with std::function as the deleter
       return {file, deleter};
    }
 
@@ -277,12 +277,12 @@ namespace {
       }
    }
 
-/**
- * @brief What is wrong with the name given as the file to transpile, or nothing.
- *
- * The file is the **last** argument, so an option written there is read as its name.
- * Saying that beats reporting a missing file the author never asked for.
- */
+   /**
+    * @brief What is wrong with the name given as the file to transpile, or nothing.
+    *
+    * The file is the **last** argument, so an option written there is read as its name.
+    * Saying that beats reporting a missing file the author never asked for.
+    */
    std::string inputFileProblem(const std::string& name) {
       if (name.starts_with("--")) {
          return "the file to transpile comes last, after the options: '" + name + "' is an option";
@@ -415,7 +415,7 @@ namespace {
             return 1;
          }
          std::ranges::move(lowered, std::back_inserter(cpp_ast));
-    //the symbol table of the module being generated is the one codegen needs
+         //the symbol table of the module being generated is the one codegen needs
          if (module.isRoot) {
             cg_visitor.setSymbolTable(module.symbols);
          }

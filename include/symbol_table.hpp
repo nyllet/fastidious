@@ -41,7 +41,7 @@ public:
    /** Set on a module's own table: `__main__` for the file being run, its name otherwise. */
    void setModuleName(std::string name);
    static bool has_errors();
- /**
+   /**
     * @brief Forgets every error reported so far.
     *
     * fastidious never needs it: it transpiles one program and exits. A caller that
