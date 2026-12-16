@@ -355,7 +355,8 @@ a class derived from one other, built through `super().__init__(...)`,
 overriding a method, and calling the base's version with `super()` or
 through the class, as in `Animal.speak(my_dog)`,
 printing an object through its `__str__` or `__repr__`, which becomes the
-class's `operator<<`,
+class's `operator<<` - a `__repr__` beside a `__str__` becomes a `repr()` method,
+which is what a printed container writes its elements with -
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them

@@ -1,0 +1,77 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(printed_through_str_with_a_repr_beside_it LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(printed_through_str_with_a_repr_beside_it ${SOURCES})
+
+==== include/Card.hpp
+#pragma once
+
+#include <ostream>
+#include <string>
+
+/** @brief A playing card ... */
+class Card {
+public:
+/** @brief Deal it ... */
+explicit Card(const std::string& rank_, const std::string& suit_);
+
+/** @brief As a player says it ... */
+friend std::ostream& operator<<(std::ostream& out, const Card& card);
+
+/** @brief As it is built ... */
+std::string repr() const;
+
+std::string rank;
+std::string suit;
+};
+
+==== src/classes/Card.cpp
+#include "Card.hpp"
+#include <ostream>
+#include <string>
+
+Card::Card(const std::string& rank_, const std::string& suit_) {
+this->rank = rank_;
+this->suit = suit_;
+
+}
+
+std::ostream& operator<<(std::ostream& out, const Card& card) {
+return out << card.rank << " of " << card.suit;
+
+}
+
+std::string Card::repr() const {
+return "Card('" + this->rank + "', '" + this->suit + "')";
+
+}
+
+==== src/printed_through_str_with_a_repr_beside_it.cpp
+#include "Card.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <vector>
+/** @brief A class with both __str__ and __repr__, each printed where python prints it ... */
+/** @brief Print a hand ... */
+int main() {
+Card ace("ace", "spades");
+std::cout << ace << '\n';
+std::cout << "drew the " << ace << '\n';
+std::cout << fastidious::to_string(std::vector<Card>{ace, Card("two", "hearts")}) << '\n';
+
+}

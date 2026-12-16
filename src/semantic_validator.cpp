@@ -1186,9 +1186,9 @@ void SemanticValidator::refuseTwoDestructors(const ClassDef& definition) {
 /**
  * @brief Refuses a '__str__' or '__repr__' that an operator<< cannot stand in for.
  *
- * Whichever the class has becomes its operator<<, which is a friend function rather
- * than a member and so is not virtual: one replacing a base's would not be the one a
- * base prints with. An exception is printed as the message it carries instead.
+ * __str__, or a __repr__ on its own, becomes the class's operator<<, which is a friend
+ * function rather than a member and so is not virtual: one replacing a base's would
+ * not be the one a base prints with. An exception is printed as the message it carries instead.
  */
 void SemanticValidator::refuseUnwritableTextForm(const ClassDef& definition) {
    const FunctionDefList* const methods = definition.getMemberFunctions();
@@ -1197,13 +1197,11 @@ void SemanticValidator::refuseUnwritableTextForm(const ClassDef& definition) {
    }
    const SymbolTable* const table = definition.getSymbolTable();
    const SymbolTable* const base = table->getBaseClass();
-   std::vector<const FunctionDefNode*> written;
    for (const auto& method : *methods) {
       const std::string& name = method->getName();
       if (name != "__str__" && name != "__repr__") {
          continue;
       }
-      written.push_back(method.get());
       const ParameterList* const parameters = method->getParameters();
       if (parameters != nullptr && parameters->getParameters().size() > 1) {
          report_error(method->getLocation(), "'" + name + "' takes only self: python calls it with nothing else");
@@ -1220,11 +1218,6 @@ void SemanticValidator::refuseUnwritableTextForm(const ClassDef& definition) {
                          + "' is printed: that is an operator<<, which is not virtual, so wherever the object "
                            "is reached as its base, the base's would still be used");
       }
-   }
-   if (written.size() > 1) {
-      report_error(written.back()->getLocation(), "'" + definition.getName()
-                                                     + "' has both a '__str__' and a '__repr__', and fastidious can "
-                                                       "print a class through only one of them yet. Keep one");
    }
 }
 

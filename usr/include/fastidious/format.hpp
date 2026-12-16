@@ -30,6 +30,7 @@
 #pragma once
 
 #include <algorithm>
+#include <concepts>
 #include <format>
 #include <initializer_list>
 #include <iterator>
@@ -177,9 +178,20 @@ namespace fastidious {
       return to_string(value);
    }
 
+   /** @brief A class whose __repr__ is a method of its own, its operator<< being its __str__. */
+   template <typename T>
+   concept HasRepr = requires(const T& value) {
+      { value.repr() } -> std::convertible_to<std::string>;
+   };
+
+   /** @brief An object inside a container, written by its __repr__. */
+   template <HasRepr T> std::string to_repr(const T& value) {
+      return value.repr();
+   }
+
    /** @brief An object inside a container, written by its class's operator<<, which is its __repr__. */
    template <typename T>
-      requires std::is_class_v<T> && requires(std::ostream& out, const T& value) { out << value; }
+      requires std::is_class_v<T> && (!HasRepr<T>) && requires(std::ostream& out, const T& value) { out << value; }
    std::string to_repr(const T& value) {
       std::ostringstream text;
       text << value;

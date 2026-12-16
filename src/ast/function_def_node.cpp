@@ -311,10 +311,22 @@ const CallExpr* FunctionDefNode::getBaseInitialiser() const {
    return position ? superInitCall(*myStatements->getStatements()[*position]) : nullptr;
 }
 
+namespace {
+   /** The class a method is declared in, or nothing for a function outside one. */
+   const SymbolTable* classDeclaring(const SymbolTable* body, bool isClassMember) {
+      const SymbolTable* const declaring = body == nullptr ? nullptr : body->getParent();
+      return isClassMember && declaring != nullptr && declaring->isClassScope() ? declaring : nullptr;
+   }
+}
+
 std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() const {
    const std::optional<std::size_t> basePosition = baseInitialiserPosition();
+   const SymbolTable* const declaring = classDeclaring(mySymbolTable, isClassMember);
+   //__str__ is the operator<< where a class has both, and __repr__ what a container writes
+   const bool besideAStr
+      = declaring != nullptr && name == "__repr__" && declaring->lookupInThisScope("__str__") != nullptr;
    std::unique_ptr<ir::FunctionDefNode> retval = std::make_unique<ir::FunctionDefNode>(
-      SymbolTable::generatedNameFor(name),
+      besideAStr ? std::string("repr") : SymbolTable::generatedNameFor(name),
       parameterList == nullptr ? nullptr : parameterList->cloneAsIr(isClassMember, mySymbolTable), myReturnType,
       docstring, myStatements->cloneAsIr(basePosition ? *basePosition + 1 : 0));
    if (basePosition) {
@@ -325,7 +337,6 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
          }
       }
       const ArgumentListNode* const arguments = getBaseInitialiser()->getArguments();
-      const SymbolTable* const declaring = mySymbolTable->getParent();
       retval->setBaseInitialiser(
          declaring->cppBaseName(), declaring->baseHeader(),
          arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr(), std::move(comment));
@@ -333,14 +344,11 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
    retval->setComment(getComment()); //whatever was written above the def
    retval->setPrivate(SymbolTable::isPrivateName(name));
    retval->setStatic(myIsStatic);
-   //the class has one or the other, which is what python prints it with
-   retval->setStreamOperator(isClassMember && (name == "__str__" || name == "__repr__"));
+   retval->setStreamOperator(declaring != nullptr && (name == "__str__" || (name == "__repr__" && !besideAStr)));
    //whether the body writes anything of the instance is the symbol's to answer: it was
    //settled across the whole class while the types were worked out, and the ir carries
    //no table at all
-   const SymbolTable* const declaring = mySymbolTable == nullptr ? nullptr : mySymbolTable->getParent();
-   const Symbol* const method
-      = declaring != nullptr && declaring->isClassScope() ? declaring->lookupInThisScope(name) : nullptr;
+   const Symbol* const method = declaring != nullptr ? declaring->lookupInThisScope(name) : nullptr;
    //a static member function has no instance to promise anything about, so the const
    //that says it writes none of it is not a thing c++ lets it say
    retval->setOnlyReads(!myIsStatic && method != nullptr && !method->changesItsInstance());
