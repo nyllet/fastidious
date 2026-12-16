@@ -1,0 +1,1 @@
+tests/negative/keywords/class/repr_that_changes_its_object.py:17.5-7 [ERROR] '__repr__' changes the object it is asked to write: printing one should leave it as it was

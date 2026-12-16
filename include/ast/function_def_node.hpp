@@ -91,6 +91,9 @@ namespace ir {
        */
       bool onlyReads() const;
       void setOnlyReads(bool);
+      /** Whether this is __str__ or __repr__, written as the class's operator<<. */
+      bool isStreamOperator() const;
+      void setStreamOperator(bool);
       /** Statements from __enter__, run by the constructor after __init__'s own. */
       void appendToBody(std::unique_ptr<StatementNode>);
       /** The base a constructor builds before its body runs, or empty. */
@@ -110,6 +113,7 @@ namespace ir {
       bool myIsVirtual {false};
       bool myOverrides {false};
       bool myOnlyReads {false};
+      bool myIsStreamOperator {false};
       std::string myInertFlag;
       std::string myBaseName;
       std::string myBaseHeader;

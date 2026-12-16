@@ -1,0 +1,1 @@
+tests/negative/keywords/class/repr_with_a_parameter.py:17.5-7 [ERROR] '__repr__' takes only self: python calls it with nothing else

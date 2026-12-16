@@ -2127,18 +2127,29 @@ void TypeInferenceVisitor::refuseUnprintableOptional(const ExpressionNode& print
                                             "has been checked");
 }
 
-/** The class of the program's own that the type is or holds, or nothing if it has none. */
-std::string TypeInferenceVisitor::unprintableClassIn(const Type& type) const {
+/**
+ * The class of the program's own that the type is or holds and that cannot be written,
+ * or nothing. python writes an element of a container with __repr__, and anything else
+ * with __str__ or, failing that, __repr__.
+ */
+std::string TypeInferenceVisitor::unprintableClassIn(const Type& type, bool asAnElement) const {
    if (type.is(BuiltinType::Instance)) {
       const std::string& name = type.getClassName();
       const SymbolTable* const body = current_symbol_table->findClass(name);
       //an exception is written as the message it carries
       const bool isAnException
          = python_exceptions::isUnderstood(name) || (body != nullptr && body->derivesFromException());
-      return isAnException ? std::string() : name;
+      const bool writable
+         = body != nullptr
+        && (body->lookupMember("__repr__") != nullptr || (!asAnElement && body->lookupMember("__str__") != nullptr));
+      return isAnException || writable ? std::string() : name;
+   }
+   //an optional is printed as what it holds, once something has proved it holds one
+   if (type.is(BuiltinType::Optional)) {
+      return unprintableClassIn(type.getValueType(), asAnElement);
    }
    for (const Type& parameter : type.getParameters()) {
-      if (std::string held = unprintableClassIn(parameter); !held.empty()) {
+      if (std::string held = unprintableClassIn(parameter, true); !held.empty()) {
          return held;
       }
    }
@@ -2146,16 +2157,25 @@ std::string TypeInferenceVisitor::unprintableClassIn(const Type& type) const {
 }
 
 /**
- * @brief Refuses printing an object of a class of the program's own, or a container holding one.
+ * @brief Refuses printing an object python would write as its class and an address.
  *
- * python writes its class and an address that changes from run to run, and the c++ is
- * given an object for which no operator<< exists, so it does not compile.
+ * That is what python writes for an object whose class says nothing about how it is
+ * written, and the address changes from run to run. The c++ would have no operator<< to
+ * call, so it would not compile either.
  */
 void TypeInferenceVisitor::refuseUnprintableObject(const ExpressionNode& printed) {
-   const std::string named = unprintableClassIn(printed.getType());
-   if (!named.empty()) {
-      report_error(printed.getLocation(),
-                   "a '" + named + "' cannot be printed: c++ has no operator<< for a class of the program's own");
+   const Type type = printed.getType();
+   const std::string named = unprintableClassIn(type, false);
+   if (named.empty()) {
+      return;
+   }
+   const Type& itself = type.is(BuiltinType::Optional) ? type.getValueType() : type;
+   if (itself.is(BuiltinType::Instance)) {
+      report_error(printed.getLocation(), "a '" + named + "' cannot be printed: it has neither a '__str__' nor a "
+                                             "'__repr__', so python would write its class and an address");
+   } else {
+      report_error(printed.getLocation(), "a '" + named + "' cannot be printed inside a container: python writes "
+                                             "each element with '__repr__', and '" + named + "' has none");
    }
 }
 
@@ -3023,6 +3043,7 @@ void TypeInferenceVisitor::visit(const ClassDef* cd) {
    settleWhichMethodsOnlyRead(*cd);
    classesWalked.push_back(cd);
    settleAcrossTheHierarchy();
+   refuseTextFormThatWrites(*cd);
    current_symbol_table = cd->getSymbolTable()->getParent();
 }
 
@@ -3070,6 +3091,22 @@ void TypeInferenceVisitor::visit(const FastModuleNode* fmn) {
  * It reaches every method calling either, in whichever class. Done as each class is
  * walked, so that a function below it already knows what a call on one changes.
  */
+/** Refuses a __str__ or __repr__ that changes its object, which its operator<< is given as const. */
+void TypeInferenceVisitor::refuseTextFormThatWrites(const ClassDef& definition) {
+   const FunctionDefList* const methods = definition.getMemberFunctions();
+   if (methods == nullptr) {
+      return;
+   }
+   for (const auto& method : *methods) {
+      const std::string& name = method->getName();
+      const Symbol* const symbol = definition.getSymbolTable()->lookupInThisScope(name);
+      if ((name == "__str__" || name == "__repr__") && symbol != nullptr && symbol->changesItsInstance()) {
+         report_error(method->getLocation(), "'" + name + "' changes the object it is asked to write: printing "
+                                                "one should leave it as it was");
+      }
+   }
+}
+
 void TypeInferenceVisitor::settleAcrossTheHierarchy() {
    for (bool moved = true; moved;) {
       moved = false;

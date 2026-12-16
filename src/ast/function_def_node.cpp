@@ -333,6 +333,8 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
    retval->setComment(getComment()); //whatever was written above the def
    retval->setPrivate(SymbolTable::isPrivateName(name));
    retval->setStatic(myIsStatic);
+   //the class has one or the other, which is what python prints it with
+   retval->setStreamOperator(isClassMember && (name == "__str__" || name == "__repr__"));
    //whether the body writes anything of the instance is the symbol's to answer: it was
    //settled across the whole class while the types were worked out, and the ir carries
    //no table at all
@@ -403,6 +405,14 @@ namespace ir {
    void FunctionDefNode::setOnlyReads(bool only) {
       myOnlyReads = only;
    }
+
+   bool FunctionDefNode::isStreamOperator() const {
+      return myIsStreamOperator;
+   }
+
+   void FunctionDefNode::setStreamOperator(bool streams) {
+      myIsStreamOperator = streams;
+   }
 }
 
 namespace ir {
@@ -451,6 +461,9 @@ namespace ir {
    //getSourceIncludes below - the two answers come from here so they cannot disagree
    //about where a type's header belongs
    std::set<std::string> FunctionDefNode::getSignatureIncludes() const {
+      if (myIsStreamOperator) {
+         return {"<ostream>"};
+      }
       std::set<std::string> retval(myReturnType.getSourceIncludes());
       //a destructor is written with no parameters, whatever __exit__ declared
       if (parameterList != nullptr && !isDestructor()) {

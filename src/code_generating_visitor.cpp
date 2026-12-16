@@ -52,6 +52,7 @@
 #include "code_generating_visitor.hpp"
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstdlib> // For std::system
 #include <ctime>
 #include <exception>
@@ -67,6 +68,7 @@
 #include <type_traits>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1285,6 +1287,11 @@ void CodeGeneratingVisitor::writeFunctionDefinition(const ir::FunctionDefNode* f
    currentReturnType = fdn->getReturnType();
    const std::string body
       = wantsArguments ? renderedMainBody(*statements, statements->getSymbolTable()) : std::string();
+   const std::string enclosingStream = streamName;
+   const std::string enclosingSelf = selfName;
+   if (fdn->isStreamOperator()) {
+      std::tie(streamName, selfName) = streamOperatorNames(*fdn);
+   }
    writeFunctionSignature(fdn);
    if (!fdn->getBaseName().empty()) {
       *currentStream.top() << '\n';
@@ -1304,6 +1311,8 @@ void CodeGeneratingVisitor::writeFunctionDefinition(const ir::FunctionDefNode* f
       statements->accept(this);
    }
    currentReturnType = enclosingReturnType;
+   streamName = enclosingStream;
+   selfName = enclosingSelf;
    isInsideMain = false;
    writingModuleLevel = enclosingModuleLevel;
    *currentStream.top() << "\n}\n\n";
@@ -1434,7 +1443,31 @@ void CodeGeneratingVisitor::visit(const ir::ListExpr* le) {
    *currentStream.top() << "}";
 }
 
+/** The stream and the object a class's operator<< is given, named as no scope of the module names anything. */
+std::pair<std::string, std::string> CodeGeneratingVisitor::streamOperatorNames(const ir::FunctionDefNode& fdn) const {
+   std::string object;
+   for (const char letter : currentClassName) {
+      const auto byte = static_cast<unsigned char>(letter);
+      if (std::isupper(byte) != 0 && !object.empty()) {
+         object += '_';
+      }
+      object += static_cast<char>(std::tolower(byte));
+   }
+   const SymbolTable* const scope = fdn.getStatements()->getSymbolTable();
+   if (scope == nullptr) {
+      return {"out", object};
+   }
+   return {scope->nameNoScopeDeclares("out"), scope->nameNoScopeDeclares(object)};
+}
+
 void CodeGeneratingVisitor::writeFunctionSignature(const ir::FunctionDefNode* fdn) {
+   if (fdn->isStreamOperator()) {
+      //a friend, not a member: the stream is the left operand of <<
+      const auto [stream, object] = streamOperatorNames(*fdn);
+      *currentStream.top() << (writingOutOfLine ? "" : "friend ") << "std::ostream& operator<<(std::ostream& " << stream
+                           << ", const " << currentClassName << "& " << object << ")";
+      return;
+   }
    //a definition written outside the class names the class it belongs to; 'explicit'
    //and 'static' belong to the declaration alone, which is where c++ wants them
    const std::string qualifier(writingOutOfLine ? currentClassName + "::" : "");
@@ -1546,7 +1579,7 @@ void CodeGeneratingVisitor::visit(const ir::MemberAccessExpr* mae) {
    }
    if (left != nullptr && left->getName() == "self") {
       //a member function is already bound to its object, so 'self' becomes 'this'
-      *currentStream.top() << "this->";
+      *currentStream.top() << (selfName.empty() ? std::string("this->") : selfName + '.');
       mae->getRightExpression()->accept(this);
       return;
    }
@@ -1765,6 +1798,12 @@ void CodeGeneratingVisitor::visit(const ir::ReturnStatement* rs) {
    //'return std::nullopt', visit(ir::NoneExpr) already spelling a None that way.
    if (currentReturnType.is(BuiltinType::Iterator)) {
       *currentStream.top() << "co_return";
+      return;
+   }
+   if (!streamName.empty() && en != nullptr) {
+      //what __str__ answers is written to the stream, which is what operator<< answers
+      *currentStream.top() << "return " << streamName;
+      streamExpression(en, false);
       return;
    }
    const bool returnsAnOptional = currentReturnType.is(BuiltinType::Optional);

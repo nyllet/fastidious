@@ -1,4 +1,4 @@
-"""Verify that an object of a class of the program's own is not printed
+"""Verify that an object whose class has neither __str__ nor __repr__ is not printed
 
 python prints such an object as '<__main__.Thing object at 0x7f...>', its class and
 an address that changes from run to run. In c++ it would be 'std::cout << thing', and

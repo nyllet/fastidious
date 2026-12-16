@@ -149,6 +149,7 @@ public:
    void refuseAttributesNotSetInTheConstructor(const ClassDef& definition);
    void refuseHalfAContextManager(const ClassDef& definition);
    void refuseTwoDestructors(const ClassDef& definition);
+   void refuseUnwritableTextForm(const ClassDef& definition);
    void refuseDiscardedObject(const ExpressionStatement&);
    void refuseMixedElements(const ExpressionList* elements, const Type& declared, const yy::location& where,
                             const std::string& what);

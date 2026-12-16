@@ -518,6 +518,15 @@ void SemanticValidator::visit(const CallExpr* ce) {
    //it would be reported as never using one. visit(MemberAccessExpr) walks the left
    //side alone and does not check the attribute name, which is what makes this safe -
    //the method being called is not a name in the current scope
+   if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(ce->getExpression())) {
+      const auto* const method = dynamic_cast<const NameExpr*>(access->getRightExpression());
+      if (method != nullptr && (method->getName() == "__str__" || method->getName() == "__repr__")) {
+         //**pylint says the same** - C2801 unnecessary-dunder-call. Neither becomes a method
+         const std::string builtin = method->getName() == "__str__" ? "str" : "repr";
+         report_error(ce->getLocation(),
+                      "Unnecessary dunder call to " + method->getName() + ". Use " + builtin + " built-in function.");
+      }
+   }
    calleeBeingWalked = dynamic_cast<const NameExpr*>(ce->getExpression());
    const MemberAccessExpr* const enclosingReached = reachedCalleeBeingWalked;
    reachedCalleeBeingWalked = dynamic_cast<const MemberAccessExpr*>(ce->getExpression());
@@ -1175,6 +1184,51 @@ void SemanticValidator::refuseTwoDestructors(const ClassDef& definition) {
 }
 
 /**
+ * @brief Refuses a '__str__' or '__repr__' that an operator<< cannot stand in for.
+ *
+ * Whichever the class has becomes its operator<<, which is a friend function rather
+ * than a member and so is not virtual: one replacing a base's would not be the one a
+ * base prints with. An exception is printed as the message it carries instead.
+ */
+void SemanticValidator::refuseUnwritableTextForm(const ClassDef& definition) {
+   const FunctionDefList* const methods = definition.getMemberFunctions();
+   if (methods == nullptr) {
+      return;
+   }
+   const SymbolTable* const table = definition.getSymbolTable();
+   const SymbolTable* const base = table->getBaseClass();
+   std::vector<const FunctionDefNode*> written;
+   for (const auto& method : *methods) {
+      const std::string& name = method->getName();
+      if (name != "__str__" && name != "__repr__") {
+         continue;
+      }
+      written.push_back(method.get());
+      const ParameterList* const parameters = method->getParameters();
+      if (parameters != nullptr && parameters->getParameters().size() > 1) {
+         report_error(method->getLocation(), "'" + name + "' takes only self: python calls it with nothing else");
+      } else if (!method->getReturnType().is(BuiltinType::Str)) {
+         report_error(method->getLocation(),
+                      "Return type of \"" + name + "\" has to be \"str\", as in supertype \"object\"");
+      } else if (table->derivesFromException()) {
+         report_error(method->getLocation(), "'" + definition.getName() + "' is an exception, which prints as "
+                                                "the message it carries, so it cannot have a '" + name + "' yet");
+      } else if (base != nullptr
+                 && (base->lookupMember("__str__") != nullptr || base->lookupMember("__repr__") != nullptr)) {
+         report_error(method->getLocation(),
+                      "'" + definition.getName() + "' cannot replace how '" + table->getBaseClassName()
+                         + "' is printed: that is an operator<<, which is not virtual, so wherever the object "
+                           "is reached as its base, the base's would still be used");
+      }
+   }
+   if (written.size() > 1) {
+      report_error(written.back()->getLocation(), "'" + definition.getName()
+                                                     + "' has both a '__str__' and a '__repr__', and fastidious can "
+                                                       "print a class through only one of them yet. Keep one");
+   }
+}
+
+/**
  * @brief Refuses a name written twice where the generated c++ declares rather than assigns.
  *
  * A class body and module level both become declarations - `static inline const` in a
@@ -1216,6 +1270,7 @@ void SemanticValidator::visit(const ClassDef* cd) {
    refuseAttributesNotSetInTheConstructor(*cd);
    refuseHalfAContextManager(*cd);
    refuseTwoDestructors(*cd);
+   refuseUnwritableTextForm(*cd);
    const FunctionDefList* fdl = cd->getMemberFunctions();
    if (fdl != nullptr) {
       for (const auto& i : *fdl) {

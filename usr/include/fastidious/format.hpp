@@ -33,7 +33,9 @@
 #include <format>
 #include <initializer_list>
 #include <iterator>
+#include <ostream>
 #include <ranges>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -173,6 +175,15 @@ namespace fastidious {
     */
    template <typename T> std::string to_repr(const T& value) {
       return to_string(value);
+   }
+
+   /** @brief An object inside a container, written by its class's operator<<, which is its __repr__. */
+   template <typename T>
+      requires std::is_class_v<T> && requires(std::ostream& out, const T& value) { out << value; }
+   std::string to_repr(const T& value) {
+      std::ostringstream text;
+      text << value;
+      return text.str();
    }
 
    /**

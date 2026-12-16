@@ -1,0 +1,1 @@
+tests/negative/keywords/class/printing_an_object.py:36.11-15 [ERROR] a 'Thing' cannot be printed: it has neither a '__str__' nor a '__repr__', so python would write its class and an address

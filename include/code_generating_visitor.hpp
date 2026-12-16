@@ -25,6 +25,7 @@
 #include <mutex>
 #include <stack>
 #include <string>
+#include <utility>
 #include <vector>
 #include "ast/function_def_node.hpp"
 #include "cpp_node_visitor.hpp"
@@ -174,6 +175,7 @@ private:
    void writeDeclarationOf(const ir::AssignStatementNode&, const ir::NameExpr& target);
    void writeFunctionDefinition(const ir::FunctionDefNode*);
    void writeFunctionSignature(const ir::FunctionDefNode*);
+   [[nodiscard]] std::pair<std::string, std::string> streamOperatorNames(const ir::FunctionDefNode&) const;
    std::string renderedMainBody(const ir::StatementList& body, const SymbolTable* scope);
    void writeSourceIncludes(const std::set<std::string>& includes);
    void streamExpression(const ir::ExpressionNode*, bool concatenated);
@@ -204,6 +206,10 @@ private:
    //whether the body turned out to read that vector. The count is handed to main as
    //argc, so a program asking only how many arguments there were never names it
    bool argumentsWereRead {false};
+   //inside a class's operator<<, the stream it writes to and the object it writes,
+   //which 'self' stands for there: a friend has no 'this'
+   std::string streamName;
+   std::string selfName;
    //What the function being written returns. 'return None' is python's way of writing
    //a bare return in a '-> None' function, but the same words in a '-> int | None' one
    //mean the empty optional - and the statement cannot tell which without this.

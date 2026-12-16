@@ -1,0 +1,1 @@
+tests/negative/keywords/class/printed_in_a_container_without_repr.py:27.11-17 [ERROR] a 'Thing' cannot be printed inside a container: python writes each element with '__repr__', and 'Thing' has none

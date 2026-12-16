@@ -1,0 +1,1 @@
+tests/negative/keywords/class/str_of_an_exception.py:13.5-7 [ERROR] 'Oops' is an exception, which prints as the message it carries, so it cannot have a '__str__' yet

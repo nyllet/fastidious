@@ -1,0 +1,144 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(printed_through_str_or_repr LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(printed_through_str_or_repr ${SOURCES})
+
+==== include/Point.hpp
+#pragma once
+
+#include <ostream>
+
+/** @brief A point on a grid ... */
+class Point {
+public:
+/** @brief Place it ... */
+explicit Point(int x_, int y_);
+
+/** @brief Written the way it is built ... */
+friend std::ostream& operator<<(std::ostream& out, const Point& point);
+
+int x;
+int y;
+};
+
+==== include/Reading.hpp
+#pragma once
+
+#include "Temperature.hpp"
+#include <string>
+
+/** @brief A temperature somebody wrote down ... */
+class Reading : public Temperature {
+public:
+/** @brief Note where ... */
+explicit Reading(double degrees_, const std::string& place_);
+
+std::string place;
+};
+
+==== include/Temperature.hpp
+#pragma once
+
+#include <ostream>
+
+/** @brief A temperature in degrees ... */
+class Temperature {
+public:
+/** @brief Measure it ... */
+explicit Temperature(double degrees_);
+
+/** @brief Whether water freezes at it ... */
+bool is_freezing() const;
+
+/** @brief In words ... */
+friend std::ostream& operator<<(std::ostream& out, const Temperature& temperature);
+
+double degrees;
+};
+
+==== src/classes/Point.cpp
+#include "Point.hpp"
+#include <ostream>
+#include <string>
+
+Point::Point(int x_, int y_) {
+this->x = x_;
+this->y = y_;
+
+}
+
+std::ostream& operator<<(std::ostream& out, const Point& point) {
+return out << "Point(" << std::to_string(point.x) << ", " << std::to_string(point.y) << ")";
+
+}
+
+==== src/classes/Reading.cpp
+#include "Reading.hpp"
+#include "Temperature.hpp"
+#include <string>
+
+Reading::Reading(double degrees_, const std::string& place_)
+: Temperature(degrees_) {
+this->place = place_;
+
+}
+
+==== src/classes/Temperature.cpp
+#include "Temperature.hpp"
+#include "fastidious/format.hpp"
+#include <ostream>
+
+Temperature::Temperature(double degrees_) {
+this->degrees = degrees_;
+
+}
+
+bool Temperature::is_freezing() const {
+return this->degrees <= 0;
+
+}
+
+std::ostream& operator<<(std::ostream& out, const Temperature& temperature) {
+if (temperature.is_freezing()) {
+return out << "freezing at " << fastidious::to_string(temperature.degrees);
+}
+
+return out << fastidious::to_string(temperature.degrees) << " degrees";
+
+}
+
+==== src/printed_through_str_or_repr.cpp
+#include "Point.hpp"
+#include "Reading.hpp"
+#include "Temperature.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <vector>
+/** @brief An object printed through its __str__, or its __repr__ where it has no __str__ ... */
+/** @brief Print each of them ... */
+int main() {
+Point origin(0, 0);
+std::cout << origin << '\n';
+std::cout << "from " << origin << " to " << Point(2, 3) << '\n';
+std::cout << fastidious::to_string(std::vector<Point>{origin, Point(1, -1)}) << '\n';
+std::cout << Temperature(21.5) << '\n';
+std::cout << Temperature(-3.0) << '\n';
+Reading reading(4.0, "garden");
+std::cout << reading << " " << reading.place << '\n';
+
+}

@@ -198,6 +198,7 @@ private:
    //every class of the module, in the order written, so that whether a method writes
    //the object can be settled across a hierarchy once all of them are known
    std::vector<const ClassDef*> classesWalked;
+   void refuseTextFormThatWrites(const ClassDef& definition);
    void settleAcrossTheHierarchy();
    bool refuseObjectOfAnotherClass(const CallExpr&);
    void refuseSlicing(const Type& held, const ExpressionNode& value, const yy::location&);
@@ -231,7 +232,7 @@ private:
                                  const std::string& named);
    void refuseUnprovenOptional(const ExpressionNode& used);
    void refuseUnprintableOptional(const ExpressionNode& printed);
-   [[nodiscard]] std::string unprintableClassIn(const Type& type) const;
+   [[nodiscard]] std::string unprintableClassIn(const Type& type, bool asAnElement) const;
    void refuseUnprintableObject(const ExpressionNode& printed);
    void noteTestedForTruth(const ExpressionNode& tested);
    void visitBooleanOperation(const BinaryExpr& be);

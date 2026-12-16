@@ -1,0 +1,1 @@
+tests/negative/keywords/class/str_replacing_the_base_str.py:29.5-7 [ERROR] 'Dog' cannot replace how 'Animal' is printed: that is an operator<<, which is not virtual, so wherever the object is reached as its base, the base's would still be used

@@ -354,6 +354,8 @@ The project is young, and a lot of what makes Python pleasant is still missing.
 a class derived from one other, built through `super().__init__(...)`,
 overriding a method, and calling the base's version with `super()` or
 through the class, as in `Animal.speak(my_dog)`,
+printing an object through its `__str__` or `__repr__`, which becomes the
+class's `operator<<`,
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
