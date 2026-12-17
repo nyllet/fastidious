@@ -656,6 +656,11 @@ list_literal:
     | LSQB expression_list RSQB {
        $$ = std::make_unique<ListExpr>(@$, std::move($2));
       }
+    | LSQB expression_list COMMA RSQB {
+       //a trailing comma, which black writes after the last element of every literal it
+       //spreads over several lines
+       $$ = std::make_unique<ListExpr>(@$, std::move($2));
+      }
 ;
 
 tuple_literal:
@@ -672,6 +677,14 @@ tuple_literal:
 //         std::transform($4->begin(), $4->end(), std::back_inserter(*elems), [](auto& e) { return std::move(e); });
 
           $$ = std::make_unique<TupleExpr>(@$, std::move(elems));
+      }
+    | LPAR expression COMMA expression_list COMMA RPAR {
+         std::unique_ptr<ExpressionList> elems = std::make_unique<ExpressionList>();
+         elems->append(std::move($2));
+         for (auto& e : *$4) {
+            elems->append(std::move(e));
+         }
+         $$ = std::make_unique<TupleExpr>(@$, std::move(elems));
       }
 ;
 
@@ -701,6 +714,9 @@ optional_dict_entry_list:
     | dict_entry_list {
           $$ = std::move($1);
       }
+    | dict_entry_list COMMA {
+          $$ = std::move($1);
+      }
 ;
 
 dict_literal:
@@ -711,6 +727,9 @@ dict_literal:
 
 set_literal:
     LBRACE expression_list RBRACE {
+       $$ = std::make_unique<SetExpr>(@$, std::move($2));
+    }
+    | LBRACE expression_list COMMA RBRACE {
        $$ = std::make_unique<SetExpr>(@$, std::move($2));
     }
 ;
@@ -1157,6 +1176,9 @@ optional_argument_list:
     | argument_list {
        $$ = std::move($1);
     }
+    | argument_list COMMA {
+       $$ = std::move($1);
+    }
 ;
 
 
@@ -1183,6 +1205,9 @@ optional_parameter_list:
        $$ = std::make_unique<ParameterList>();
     }
     | parameter_list {
+       $$ = std::move($1);
+    }
+    | parameter_list COMMA {
        $$ = std::move($1);
     }
 ;
