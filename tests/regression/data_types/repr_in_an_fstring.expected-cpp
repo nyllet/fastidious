@@ -1,0 +1,122 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(repr_in_an_fstring LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(repr_in_an_fstring ${SOURCES})
+
+==== include/Card.hpp
+#pragma once
+
+#include <ostream>
+#include <string>
+
+/** @brief A playing card ... */
+class Card {
+public:
+/** @brief Deal it ... */
+explicit Card(const std::string& rank_, const std::string& suit_);
+
+/** @brief As a player says it ... */
+friend std::ostream& operator<<(std::ostream& out, const Card& card);
+
+/** @brief As it is built ... */
+std::string repr() const;
+
+std::string rank;
+std::string suit;
+};
+
+==== include/Pip.hpp
+#pragma once
+
+#include <ostream>
+
+/** @brief A dot on a die ... */
+class Pip {
+public:
+/** @brief Place it ... */
+explicit Pip(int at_);
+
+/** @brief As it is built ... */
+friend std::ostream& operator<<(std::ostream& out, const Pip& pip);
+
+int at;
+};
+
+==== src/classes/Card.cpp
+#include "Card.hpp"
+#include "fastidious/format.hpp"
+#include <ostream>
+#include <string>
+
+Card::Card(const std::string& rank_, const std::string& suit_) {
+this->rank = rank_;
+this->suit = suit_;
+
+}
+
+std::ostream& operator<<(std::ostream& out, const Card& card) {
+return out << card.rank << " of " << card.suit;
+
+}
+
+std::string Card::repr() const {
+return "Card(" + fastidious::to_repr(this->rank) + ", " + fastidious::to_repr(this->suit) + ")";
+
+}
+
+==== src/classes/Pip.cpp
+#include "Pip.hpp"
+#include <ostream>
+#include <string>
+
+Pip::Pip(int at_) {
+this->at = at_;
+
+}
+
+std::ostream& operator<<(std::ostream& out, const Pip& pip) {
+return out << "Pip(" << std::to_string(pip.at) << ")";
+
+}
+
+==== src/repr_in_an_fstring.cpp
+#include "Card.hpp"
+#include "Pip.hpp"
+#include "fastidious/format.hpp"
+#include <format>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief '!r' in an f-string placeholder, which writes what repr() gives ... */
+inline constexpr std::string_view GREETING = "hi";
+/** @brief Show each kind through !r ... */
+int main() {
+Card ace("ace", "spades");
+constexpr std::string_view name = "it's";
+std::cout << ace << " is " << fastidious::to_repr(ace) << '\n';
+std::cout << fastidious::to_repr(std::string(name)) << " " << fastidious::to_repr(std::string(GREETING)) << '\n';
+constexpr auto count = 3;
+constexpr auto ratio = 2.0;
+auto names = std::vector<std::string>{std::string(name), std::string(GREETING)};
+std::cout << std::to_string(count) << " " << fastidious::to_string(ratio) << " " << fastidious::to_string(names) << '\n';
+std::cout << "[" << std::format("{:>8}", fastidious::to_repr(std::string(name))) << "]" << '\n';
+std::string kept = fastidious::to_repr(Pip(4)) + " and " + fastidious::to_repr(ace);
+std::cout << kept << '\n';
+
+}

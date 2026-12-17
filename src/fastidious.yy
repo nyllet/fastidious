@@ -176,7 +176,7 @@
 
 %token AND AS ASSERT AT
 %token BREAK
-%token CLASS COLON COMMA CONTINUE
+%token CLASS COLON COMMA CONTINUE EXCLAMATION
 %token DEL
 %token DEDENT DEF DOT DOUBLESTAR
 %token ELIF ELSE EQEQUAL EQUAL
@@ -278,6 +278,22 @@ fstring_middle:
         //a format spec, as in f"{e:.9f}". c++'s std::format spec was modelled on
         //python's, so the text after the colon carries over unchanged
         $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2), std::move($4));
+     }
+    | LBRACE fstring_expression EXCLAMATION NAME RBRACE {
+        $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2));
+        const std::string letter = $4;
+        if (const std::string problem = FstringMiddleNode::conversionProblem(letter); !problem.empty()) {
+           error(@4, problem);
+        }
+        $$->setConversion(letter);
+     }
+    | LBRACE fstring_expression EXCLAMATION NAME COLON FSTRING_MIDDLE RBRACE {
+        $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2), std::move($6));
+        const std::string letter = $4;
+        if (const std::string problem = FstringMiddleNode::conversionProblem(letter); !problem.empty()) {
+           error(@4, problem);
+        }
+        $$->setConversion(letter);
      }
 ;
 

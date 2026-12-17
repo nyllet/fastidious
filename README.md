@@ -358,7 +358,7 @@ printing an object through its `__str__` or `__repr__`, which becomes the
 class's `operator<<` - a `__repr__` beside a `__str__` becomes a `repr()` method,
 which is what a printed container writes its elements with -
 functions with type annotations, `if`/`elif`/`else`, `while`, `break`,
-`continue`, `pass`, f-strings with format specifications, lists, sets, tuples,
+`continue`, `pass`, f-strings with format specifications and `!r`, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `**`, `/`, `+=` and `-=`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,

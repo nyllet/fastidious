@@ -193,6 +193,11 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_RBRACE(driver.location);
 }
 
+ /* the conversion of a placeholder, as in f"{name!r}": the letter after it is a NAME */
+<FSTRING_EXPR>"!" {
+    return yy::parser::make_EXCLAMATION(driver.location);
+}
+
  /* everything after the ':' of a placeholder is a format specification rather
   * than an expression, so it is taken as literal text */
 <FSTRING_EXPR>":" {
@@ -562,7 +567,7 @@ if (!driver.lexer_state.indent_stack.size())
  /* whatever a placeholder expression can be made of is excluded here, because
   * this rule matches longer and would otherwise swallow it whole: '.' for an
   * attribute, and the rest for a call */
-<FSTRING_EXPR>[^{\'\n\"}:.,()0-9 ]+ {
+<FSTRING_EXPR>[^{\'\n\"}:.,()0-9 !]+ {
     return yy::parser::make_FSTRING_MIDDLE(yytext, driver.location);
 }
 

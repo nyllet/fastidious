@@ -1,0 +1,1 @@
+tests/negative/datatypes/repr_of_an_object_without_one.py:25.13 [ERROR] '!r' writes a 'Thing' with '__repr__', which it does not have, so python would write its class and an address

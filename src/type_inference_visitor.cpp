@@ -3317,6 +3317,37 @@ void TypeInferenceVisitor::visit(const FstringMiddleNode* fmn) {
       refuseUnprintableOptional(*en);
       refuseUnprintableObject(*en);
       refuseUnusableFormatSpec(*fmn);
+      refuseUnwritableRepr(*fmn);
+   }
+}
+
+/** Refuses a '!r' that would write something the c++ cannot, or that a spec would pad differently. */
+void TypeInferenceVisitor::refuseUnwritableRepr(const FstringMiddleNode& placeholder) {
+   if (placeholder.getConversion() != "r") {
+      return;
+   }
+   const Type type = placeholder.getExpression()->getType();
+   const yy::location& where = placeholder.getLocation();
+   if (type.is(BuiltinType::Optional)) {
+      report_error(where, "'!r' is not understood for " + describeWithArticle(type) + " yet");
+      return;
+   }
+   if (type.is(BuiltinType::Instance)) {
+      const std::string& name = type.getClassName();
+      const SymbolTable* const body = current_symbol_table->findClass(name);
+      if (python_exceptions::isUnderstood(name) || (body != nullptr && body->derivesFromException())) {
+         report_error(where, "'!r' is not understood for an exception yet");
+      } else if (body != nullptr && body->lookupMember("__repr__") == nullptr) {
+         report_error(where, "'!r' writes a '" + name + "' with '__repr__', which it does not have, so python "
+                                "would write its class and an address");
+      }
+      return;
+   }
+   //python's repr() of a number is the text str() gives, which a spec then pads as a
+   //str rather than as a number: to the left
+   if (!type.is(BuiltinType::Str) && !placeholder.getFormatSpec().empty()) {
+      report_error(where, "'!r' with a format spec is understood for a str and an object, and not for "
+                             + describeWithArticle(type) + " yet");
    }
 }
 

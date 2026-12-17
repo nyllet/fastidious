@@ -59,9 +59,16 @@ public:
    std::unique_ptr<ir::FstringMiddleNode> loweredAsPaddedFloatText() const;
    const std::string& getFormatSpec() const;
    const std::string& getString() const;
+   /** The letter after a '!', as in f"{name!r}", or empty when there was none. */
+   const std::string& getConversion() const;
+   void setConversion(std::string);
+   /** What is wrong with a conversion as written, or empty for '!r', the one understood. */
+   static std::string conversionProblem(const std::string& letter);
 
 private:
+   std::unique_ptr<ir::ExpressionNode> loweredAsRepr() const;
    std::unique_ptr<ExpressionNode> myExpression;
    std::string myString;
    std::string myFormatSpec;
+   std::string myConversion;
 };

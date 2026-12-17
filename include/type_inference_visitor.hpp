@@ -234,6 +234,7 @@ private:
    void refuseUnprintableOptional(const ExpressionNode& printed);
    [[nodiscard]] std::string unprintableClassIn(const Type& type, bool asAnElement) const;
    void refuseUnprintableObject(const ExpressionNode& printed);
+   void refuseUnwritableRepr(const FstringMiddleNode& placeholder);
    void noteTestedForTruth(const ExpressionNode& tested);
    void visitBooleanOperation(const BinaryExpr& be);
    void refuseOperandReadTwice(const BinaryExpr& be);

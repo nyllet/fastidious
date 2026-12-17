@@ -127,7 +127,54 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::loweredAsPaddedFloatTe
       std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments)), myString, padding);
 }
 
+const std::string& FstringMiddleNode::getConversion() const {
+   return myConversion;
+}
+
+void FstringMiddleNode::setConversion(std::string letter) {
+   myConversion = std::move(letter);
+}
+
+std::string FstringMiddleNode::conversionProblem(const std::string& letter) {
+   if (letter == "r") {
+      return {};
+   }
+   if (letter == "s") {
+      return "'!s' asks for what a placeholder writes anyway: drop it";
+   }
+   if (letter == "a") {
+      return "'!a' is not understood yet: fastidious has no c++ meaning for ascii()";
+   }
+   //python's own words for it
+   return "f-string: invalid conversion character '" + letter + "': expected 's', 'r', or 'a'";
+}
+
+/**
+ * @brief A placeholder whose '!r' writes something other than str() does, written by to_repr.
+ *
+ * python's repr() and str() agree on a number and a container, so '!r' changes only a
+ * str, which it quotes, and an object, which it writes with __repr__.
+ */
+std::unique_ptr<ir::ExpressionNode> FstringMiddleNode::loweredAsRepr() const {
+   const Type type = myExpression->getType();
+   if (myConversion != "r" || !(type.is(BuiltinType::Str) || type.is(BuiltinType::Instance))) {
+      return nullptr;
+   }
+   std::unique_ptr<ir::NameExpr> written = std::make_unique<ir::NameExpr>("fastidious::to_repr", BuiltinType::Str);
+   written->setRuntimeHeader("fastidious/format.hpp");
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   //a constant str is a view, which to_repr's std::string overload does not take
+   arguments->append(type.is(BuiltinType::Str) ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr());
+   return std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments));
+}
+
 std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streamed) const {
+   if (std::unique_ptr<ir::ExpressionNode> repr = myExpression == nullptr ? nullptr : loweredAsRepr()) {
+      //what is formatted is the text repr() answers, so a spec applies as it does to a str
+      const format_spec::Parts parts = format_spec::partsOf(myFormatSpec);
+      return std::make_unique<ir::FstringMiddleNode>(
+         std::move(repr), myString, parts.understood ? format_spec::asWrittenForAStr(parts) : myFormatSpec);
+   }
    if (std::unique_ptr<ir::FstringMiddleNode> padded = loweredAsPaddedFloatText(); padded != nullptr) {
       return padded;
    }
