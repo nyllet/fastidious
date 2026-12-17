@@ -178,6 +178,15 @@ namespace fastidious {
       return to_string(value);
    }
 
+   /** @brief An object as text, written by its class's operator<<, which is its __str__. */
+   template <typename T>
+      requires std::is_class_v<T> && requires(std::ostream& out, const T& value) { out << value; }
+   std::string to_string(const T& value) {
+      std::ostringstream text;
+      text << value;
+      return text.str();
+   }
+
    /** @brief A class whose __repr__ is a method of its own, its operator<< being its __str__. */
    template <typename T>
    concept HasRepr = requires(const T& value) {

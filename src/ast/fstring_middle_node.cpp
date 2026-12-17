@@ -138,6 +138,15 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streame
    if (myExpression != nullptr) {
       placeholder = loweredAsMessage(*myExpression, !streamed);
    }
+   if (myExpression != nullptr && placeholder == nullptr && !streamed
+       && myExpression->getType().is(BuiltinType::Instance)) {
+      //an object streams through its operator<<, and a string has nothing to add it with
+      std::unique_ptr<ir::NameExpr> written = std::make_unique<ir::NameExpr>("fastidious::to_string", BuiltinType::Str);
+      written->setRuntimeHeader("fastidious/format.hpp");
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(myExpression->cloneAsIr());
+      placeholder = std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments));
+   }
    if (myExpression != nullptr && placeholder == nullptr) {
       placeholder = myFormatSpec.empty() ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr();
    }
