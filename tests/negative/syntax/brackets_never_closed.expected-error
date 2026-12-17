@@ -1,0 +1,4 @@
+tests/negative/syntax/brackets_never_closed.py:9.1 [ERROR] '{' was never closed
+tests/negative/syntax/brackets_never_closed.py:9.1 [ERROR] '[' was never closed
+tests/negative/syntax/brackets_never_closed.py:9.1 [ERROR] '(' was never closed
+tests/negative/syntax/brackets_never_closed.py:9.1 [ERROR] syntax error, unexpected end of file, expecting COMMA or RBRACE

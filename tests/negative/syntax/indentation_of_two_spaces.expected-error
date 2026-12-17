@@ -1,0 +1,2 @@
+tests/negative/syntax/indentation_of_two_spaces.py:11.1-2 [ERROR] Use 4 spaces per indentation level
+tests/negative/syntax/indentation_of_two_spaces.py:12.1-2 [ERROR] Use 4 spaces per indentation level

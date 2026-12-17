@@ -1,0 +1,1 @@
+tests/negative/syntax/unterminated_fstring.py:9.17 [ERROR] unterminated f-string literal

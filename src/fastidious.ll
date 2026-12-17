@@ -731,10 +731,12 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 <*>{NEWLINE} {
+    //every other state takes its newline itself, so this is an f-string the line ended
+    //inside of. python's words for it
+    driver.report_error("unterminated f-string literal");
     driver.location.lines(1);
     driver.location.step();
-
-    return yy::parser::make_NEWLINE(driver.location);
+    return yy::parser::make_YYerror(driver.location);
 }
 
 {COMMENT} {
@@ -787,14 +789,15 @@ if (!driver.lexer_state.indent_stack.size())
         }
         return tok;
     }
+    //python's words for it
     if (driver.lexer_state.brace_depth != 0) {
-       driver.report_error(std::string("reached end of file, but brace depth is ") + std::to_string(driver.lexer_state.brace_depth) + ". Expected 0. Missing right brace or internal lexer error?");
+       driver.report_error("'{' was never closed");
     }
     if (driver.lexer_state.bracket_depth != 0) {
-       driver.report_error(std::string("reached end of file, but bracket depth is ") + std::to_string(driver.lexer_state.bracket_depth) + ". Expected 0. Missing right bracket or internal lexer error?");
+       driver.report_error("'[' was never closed");
     }
     if (driver.lexer_state.paren_depth != 0) {
-       driver.report_error(std::string("reached end of file, but parenthesis depth is ") + std::to_string(driver.lexer_state.paren_depth) + ". Expected 0. Missing right parenthesis or internal lexer error?");
+       driver.report_error("'(' was never closed");
     }
     return yy::parser::symbol_type(0, driver.location);
 }

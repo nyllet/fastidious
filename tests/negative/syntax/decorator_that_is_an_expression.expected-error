@@ -1,0 +1,1 @@
+tests/negative/syntax/decorator_that_is_an_expression.py:14.6 [ERROR] syntax error, unexpected LPAR, expecting NAME
