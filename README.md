@@ -375,7 +375,7 @@ as `assert()` from `<cassert>` otherwise,
 a generator declared `-> Iterator[T]`, which becomes a coroutine returning
 `std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - on
 linux only for now, since libc++ on FreeBSD and macOS has no `std::generator` yet -
-`startswith`/`endswith`/`strip`, an empty container being false
+`str()` and `repr()` of one value, `startswith`/`endswith`/`strip`, an empty container being false
 (an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
 (fastidious follows the import graph and transpiles the whole project),

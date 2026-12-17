@@ -64,9 +64,10 @@ public:
    void setConversion(std::string);
    /** What is wrong with a conversion as written, or empty for '!r', the one understood. */
    static std::string conversionProblem(const std::string& letter);
+   /** What str(), or repr(), makes of the expression: the one placeholder of an f-string. */
+   static std::unique_ptr<ir::FstringMiddleNode> loweredAsText(const ExpressionNode& expression, bool asRepr);
 
 private:
-   std::unique_ptr<ir::ExpressionNode> loweredAsRepr() const;
    std::unique_ptr<ExpressionNode> myExpression;
    std::string myString;
    std::string myFormatSpec;

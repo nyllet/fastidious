@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/repr_of_an_object_with_only_a_str.py:24.18-22 [ERROR] repr() writes a 'Thing' with '__repr__', which it does not have, so python would write its class and an address

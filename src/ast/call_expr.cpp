@@ -20,6 +20,8 @@
 #include "ast/binary_expr.hpp"
 #include "ast/expression_list.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/fstring_middle_node.hpp"
+#include "ast/joined_string_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/number_expr.hpp"
@@ -651,6 +653,13 @@ namespace {
       if (callee.getName() == "len" && rawName.empty() && singleArgumentOf(arguments) != nullptr) {
          return loweredLength(*singleArgumentOf(arguments));
       }
+      if ((callee.getName() == "str" || callee.getName() == "repr") && rawName.empty()
+          && singleArgumentOf(arguments) != nullptr) {
+         //the text f"{x}" or f"{x!r}" makes of it, which is what python defines them as
+         std::unique_ptr<ir::JoinedStringExpr> text = std::make_unique<ir::JoinedStringExpr>();
+         text->append(FstringMiddleNode::loweredAsText(*singleArgumentOf(arguments), callee.getName() == "repr"));
+         return text;
+      }
       if (callee.getName() == "getenv" && rawName.empty() && argumentCountOf(arguments) != 0
           && importedFrom(callee, "os")) {
          //c++ answers a null pointer for a variable that is not set, and streaming one
@@ -912,6 +921,9 @@ namespace {
          const SymbolTable* const scope = callee.getSymbolTable()->getClosestClass();
          const SymbolTable* const base = scope == nullptr ? nullptr : scope->getBaseClass();
          return base == nullptr ? Type() : Type::instanceOf(base->getName());
+      }
+      if ((callee.getName() == "str" || callee.getName() == "repr") && rawName.empty()) {
+         return BuiltinType::Str;
       }
       if (callee.getName() == "len" && rawName.empty()) {
          //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all

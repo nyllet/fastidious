@@ -2742,6 +2742,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseUncheckedWalk(*ce);
    refuseUnwalkableArgument(*ce);
    refuseLengthOfNoLength(*ce);
+   refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
 }
 
@@ -2794,6 +2795,66 @@ void TypeInferenceVisitor::refuseWalkingClassInstances(const NameExpr& callee, c
       return;
    }
    report_error(loc, cannotStoreAClass(BuiltinType::Set, className));
+}
+
+/**
+ * @brief Refuses str() or repr() of what fastidious cannot write as text.
+ *
+ * Each is lowered as the one placeholder of an f-string, f"{x}" or f"{x!r}", so what
+ * a placeholder refuses is refused here as well, in the same words.
+ */
+void TypeInferenceVisitor::refuseUnwritableAsText(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || (callee->getName() != "str" && callee->getName() != "repr")
+       || current_symbol_table->lookup(callee->getName()) != nullptr) {
+      return;
+   }
+   const std::string called = callee->getName() + "()";
+   const ArgumentListNode* const arguments = call.getArguments();
+   const auto* const positional = arguments == nullptr || arguments->getArguments().size() != 1
+                                   ? nullptr
+                                   : dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+   if (positional == nullptr) {
+      report_error(call.getLocation(), called + " is understood with one argument, and not with any other number yet");
+      return;
+   }
+   const ExpressionNode& given = *positional->getArgument();
+   if (given.getType().is(BuiltinType::Optional)) {
+      //written as what it holds, once something has proved it holds anything
+      refuseUnprovenOptional(given);
+      if (callee->getName() == "repr") {
+         report_error(given.getLocation(),
+                      "repr() of " + describeWithArticle(given.getType()) + " is not understood yet");
+         return;
+      }
+   }
+   const Type type = heldByAnOptional(given.getType());
+   //an object of a class the program does not declare has nothing to write it with,
+   //an exception apart, which is its message
+   const bool known = !type.is(BuiltinType::Instance) || current_symbol_table->findClass(type.getClassName()) != nullptr
+                   || python_exceptions::isUnderstood(type.getClassName());
+   const bool writable
+      = known
+     && (type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool)
+         || type.is(BuiltinType::Str) || type.is(BuiltinType::List) || type.is(BuiltinType::Set)
+         || type.is(BuiltinType::Tuple) || type.is(BuiltinType::Dict) || type.is(BuiltinType::Instance));
+   if (!writable) {
+      report_error(given.getLocation(), called + " of " + describeWithArticle(type) + " is not understood yet");
+      return;
+   }
+   refuseUnprintableObject(given);
+   if (callee->getName() != "repr" || !type.is(BuiltinType::Instance)) {
+      return;
+   }
+   const std::string& name = type.getClassName();
+   const SymbolTable* const body = current_symbol_table->findClass(name);
+   if (python_exceptions::isUnderstood(name) || (body != nullptr && body->derivesFromException())) {
+      report_error(given.getLocation(), "repr() of an exception is not understood yet");
+   } else if (body != nullptr && body->lookupMember("__repr__") == nullptr
+              && body->lookupMember("__str__") != nullptr) {
+      report_error(given.getLocation(), "repr() writes a '" + name + "' with '__repr__', which it does not have, "
+                                           "so python would write its class and an address");
+   }
 }
 
 /**

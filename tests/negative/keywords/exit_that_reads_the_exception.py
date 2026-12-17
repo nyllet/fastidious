@@ -15,10 +15,7 @@ instead, which is a different translation rather than an extra case.
 The three parameters are still required, and still annotated - they are simply dropped,
 the destructor taking none. Using one is what this file does.
 
-The `str(kind)` on that line is refused as well, a builtin fastidious has no c++
-meaning for, so this file reports two things rather than one. Both are checked in
-beside it: what makes a negative test worth reading is that every diagnostic it
-produces is pinned, not that it produces only one.
+The expected diagnostic is checked in beside this file.
 
 The supported shape is tests/regression/keywords/custom_context_manager.py.
 """

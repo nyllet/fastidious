@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/str_of_an_optional.py:12.27-30 [ERROR] 'name' may be None, so it cannot be used as a 'str': check it first, as in 'if name is not None:'

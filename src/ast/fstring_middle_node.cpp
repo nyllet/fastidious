@@ -149,27 +149,56 @@ std::string FstringMiddleNode::conversionProblem(const std::string& letter) {
    return "f-string: invalid conversion character '" + letter + "': expected 's', 'r', or 'a'";
 }
 
-/**
- * @brief A placeholder whose '!r' writes something other than str() does, written by to_repr.
- *
- * python's repr() and str() agree on a number and a container, so '!r' changes only a
- * str, which it quotes, and an object, which it writes with __repr__.
- */
-std::unique_ptr<ir::ExpressionNode> FstringMiddleNode::loweredAsRepr() const {
-   const Type type = myExpression->getType();
-   if (myConversion != "r" || !(type.is(BuiltinType::Str) || type.is(BuiltinType::Instance))) {
-      return nullptr;
+namespace {
+   /** A call to a function of the runtime header that writes its one argument as text. */
+   std::unique_ptr<ir::ExpressionNode> writtenBy(const char* function, std::unique_ptr<ir::ExpressionNode> value) {
+      std::unique_ptr<ir::NameExpr> written = std::make_unique<ir::NameExpr>(function, BuiltinType::Str);
+      written->setRuntimeHeader("fastidious/format.hpp");
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::move(value));
+      return std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments));
    }
-   std::unique_ptr<ir::NameExpr> written = std::make_unique<ir::NameExpr>("fastidious::to_repr", BuiltinType::Str);
-   written->setRuntimeHeader("fastidious/format.hpp");
-   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
-   //a constant str is a view, which to_repr's std::string overload does not take
-   arguments->append(type.is(BuiltinType::Str) ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr());
-   return std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments));
+
+   /**
+    * @brief What repr() writes, where that is not what str() writes, through to_repr.
+    *
+    * python's repr() and str() agree on a number and a container, so this is only a
+    * str, which it quotes, and an object, which it writes with __repr__.
+    */
+   std::unique_ptr<ir::ExpressionNode> reprOf(const ExpressionNode& expression) {
+      const Type type = expression.getType();
+      if (type.is(BuiltinType::Str)) {
+         //a constant str is a view, which to_repr's std::string overload does not take
+         return writtenBy("fastidious::to_repr", loweredAsAnOwnedString(expression));
+      }
+      return type.is(BuiltinType::Instance) ? writtenBy("fastidious::to_repr", expression.cloneAsIr()) : nullptr;
+   }
+
+   /** An object as text, which a string cannot be added to. */
+   std::unique_ptr<ir::ExpressionNode> objectAsText(const ExpressionNode& expression) {
+      //an object streams through its operator<<, and a string has nothing to add it with
+      return expression.getType().is(BuiltinType::Instance) ? writtenBy("fastidious::to_string", expression.cloneAsIr())
+                                                            : nullptr;
+   }
+}
+
+std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::loweredAsText(const ExpressionNode& expression, bool asRepr) {
+   std::unique_ptr<ir::ExpressionNode> text = asRepr ? reprOf(expression) : nullptr;
+   if (text == nullptr) {
+      text = loweredAsMessage(expression, true);
+   }
+   if (text == nullptr) {
+      text = objectAsText(expression);
+   }
+   if (text == nullptr) {
+      text = loweredAsAnOwnedString(expression);
+   }
+   return std::make_unique<ir::FstringMiddleNode>(std::move(text), "", "");
 }
 
 std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streamed) const {
-   if (std::unique_ptr<ir::ExpressionNode> repr = myExpression == nullptr ? nullptr : loweredAsRepr()) {
+   if (std::unique_ptr<ir::ExpressionNode> repr
+       = myExpression == nullptr || myConversion != "r" ? nullptr : reprOf(*myExpression)) {
       //what is formatted is the text repr() answers, so a spec applies as it does to a str
       const format_spec::Parts parts = format_spec::partsOf(myFormatSpec);
       return std::make_unique<ir::FstringMiddleNode>(
@@ -185,14 +214,8 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streame
    if (myExpression != nullptr) {
       placeholder = loweredAsMessage(*myExpression, !streamed);
    }
-   if (myExpression != nullptr && placeholder == nullptr && !streamed
-       && myExpression->getType().is(BuiltinType::Instance)) {
-      //an object streams through its operator<<, and a string has nothing to add it with
-      std::unique_ptr<ir::NameExpr> written = std::make_unique<ir::NameExpr>("fastidious::to_string", BuiltinType::Str);
-      written->setRuntimeHeader("fastidious/format.hpp");
-      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
-      arguments->append(myExpression->cloneAsIr());
-      placeholder = std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments));
+   if (myExpression != nullptr && placeholder == nullptr && !streamed) {
+      placeholder = objectAsText(*myExpression);
    }
    if (myExpression != nullptr && placeholder == nullptr) {
       placeholder = myFormatSpec.empty() ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr();

@@ -166,6 +166,7 @@ private:
    void refuseUnorderedOperands(const BinaryExpr& comparison);
    void refuseEqualityWithoutAnAnswer(const BinaryExpr& comparison);
    void refuseLengthOfNoLength(const CallExpr& call);
+   void refuseUnwritableAsText(const CallExpr& call);
    void refuseGeneratorOutsideAFor(const CallExpr& call);
    void walkAssignment(const AssignStatementNode* asn);
    void refuseGeneratorChangingAParameter(const FunctionDefNode& function);
