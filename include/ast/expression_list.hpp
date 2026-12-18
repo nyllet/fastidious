@@ -116,9 +116,7 @@ template <typename List> Type elementTypeOf(List* elements) {
       if (held.is(BuiltinType::Unknown)) {
          continue;
       }
-      if (answered.is(BuiltinType::Unknown) || (answered.is(BuiltinType::Int) && held.is(BuiltinType::Float))) {
-         answered = held;
-      }
+      answered = Type::widened(answered, held);
    }
    return answered;
 }

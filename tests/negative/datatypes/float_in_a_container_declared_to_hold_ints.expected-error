@@ -1,0 +1,6 @@
+tests/negative/datatypes/float_in_a_container_declared_to_hold_ints.py:18.5-10 [ERROR] list item has incompatible type 'float'; expected 'int'
+tests/negative/datatypes/float_in_a_container_declared_to_hold_ints.py:19.5-12 [ERROR] set item has incompatible type 'float'; expected 'int'
+tests/negative/datatypes/float_in_a_container_declared_to_hold_ints.py:20.5-9 [ERROR] dict key has incompatible type 'float'; expected 'int'
+tests/negative/datatypes/float_in_a_container_declared_to_hold_ints.py:21.5-9 [ERROR] dict value has incompatible type 'float'; expected 'int'
+tests/negative/datatypes/float_in_a_container_declared_to_hold_ints.py:22.5-8 [ERROR] list item has incompatible type 'float'; expected 'int'
+tests/negative/datatypes/float_in_a_container_declared_to_hold_ints.py:23.5-9 [ERROR] list item has incompatible type 'float'; expected 'int'

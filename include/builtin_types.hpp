@@ -234,6 +234,33 @@ public:
    bool operator==(const Type& other) const = default;
 
    /**
+    * @brief What a container literal holding both holds, as python widens them.
+    *
+    * An int beside a float is a float, and that reaches inside: `[[1], [0.5]]` is a
+    * list of lists of float, and a `std::vector<int>` would not convert to one. Any
+    * other disagreement keeps the first, for the rule refusing mixed elements to name.
+    */
+   static Type widened(const Type& first, const Type& second) {
+      if (first.is(BuiltinType::Unknown)) {
+         return second;
+      }
+      if (first.is(BuiltinType::Int) && second.is(BuiltinType::Float)) {
+         return second;
+      }
+      const bool aContainer = first.is(BuiltinType::List) || first.is(BuiltinType::Set)
+                           || first.is(BuiltinType::Dict) || first.is(BuiltinType::Tuple);
+      if (!aContainer || first.myKind != second.myKind || first.myParameters.size() != second.myParameters.size()) {
+         return first;
+      }
+      std::vector<Type> parameters;
+      parameters.reserve(first.myParameters.size());
+      for (std::size_t at = 0; at < first.myParameters.size(); ++at) {
+         parameters.push_back(widened(first.myParameters[at], second.myParameters[at]));
+      }
+      return {first.myKind, std::move(parameters)};
+   }
+
+   /**
     * Deleted so that 'type == BuiltinType::Int' does not compile, and whoever writes
     * it has to say which question they mean.
     *

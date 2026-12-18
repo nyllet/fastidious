@@ -1411,14 +1411,13 @@ void SemanticValidator::visit(const DictExpr* de) {
          isFirst = false;
          continue;
       }
-      if (!thisKey.is(BuiltinType::Unknown) && !keyType.is(BuiltinType::Unknown)
-          && thisKey.getKind() != keyType.getKind()) {
+      //an int beside a float is no disagreement, python widening the two as a list's do
+      if (doesNotFit(thisKey, keyType)) {
          report_error(de->getLocation(), whyTheEntriesDoNotFit(*de, declared, true, thisKey, keyType));
          declaredForTheLiteral = declared;
          return;
       }
-      if (!thisValue.is(BuiltinType::Unknown) && !valueType.is(BuiltinType::Unknown)
-          && thisValue.getKind() != valueType.getKind()) {
+      if (doesNotFit(thisValue, valueType)) {
          report_error(de->getLocation(), whyTheEntriesDoNotFit(*de, declared, false, thisValue, valueType));
          declaredForTheLiteral = declared;
          return;

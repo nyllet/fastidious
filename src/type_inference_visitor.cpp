@@ -1101,6 +1101,52 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
                                      + describe(right) + "' yet");
 }
 
+namespace {
+
+   /** @brief One place inside a container that holds what its declaration refuses. */
+   struct ElementMismatch {
+      Type container;
+      std::size_t at = 0;
+      Type given;
+      Type declared;
+   };
+
+   /**
+    * @brief The innermost place where a container holds a kind its declaration refuses.
+    *
+    * The innermost, because describe() names only the outer kind: a `list[list[int]]`
+    * given `[[0.5]]` is a list where a list was declared, and the float is the news.
+    */
+   std::optional<ElementMismatch> elementMismatch(const Type& annotation, const Type& assigned) {
+      const std::vector<Type>& declared = annotation.getParameters();
+      const std::vector<Type>& given = assigned.getParameters();
+      if (annotation.getKind() != assigned.getKind() || declared.size() != given.size()) {
+         return std::nullopt;
+      }
+      const auto isANumber = [](const Type& type) {
+         return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
+      };
+      for (std::size_t at = 0; at < declared.size(); ++at) {
+         if (declared[at].is(BuiltinType::Unknown) || given[at].is(BuiltinType::Unknown)) {
+            continue;
+         }
+         if (declared[at].getKind() == given[at].getKind()) {
+            if (auto inner = elementMismatch(declared[at], given[at])) {
+               return inner;
+            }
+            continue;
+         }
+         const bool narrows = given[at].is(BuiltinType::Float) && !declared[at].is(BuiltinType::Float);
+         if (isANumber(declared[at]) && isANumber(given[at]) && !narrows) {
+            continue;
+         }
+         return ElementMismatch{.container = annotation, .at = at, .given = given[at], .declared = declared[at]};
+      }
+      return std::nullopt;
+   }
+
+}
+
 /**
  * @brief Refuses a container declared to hold one kind and given another.
  *
@@ -1108,36 +1154,31 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
  * `std::unordered_set<std::string>`, which does not convert. mypy refuses it too.
  *
  * Only kinds that cannot overlap: `values: list[float] = [1, 2]` is clean to mypy and
- * has to stay so, an int literal standing for a float being ordinary python. A tuple
- * is checked more closely by a rule of its own, position by position.
+ * has to stay so, an int literal standing for a float being ordinary python. The other
+ * way round is refused, since `std::vector<int>{0.5}` is a narrowing c++ will not
+ * compile. A tuple is checked more closely by a rule of its own, position by position.
  */
 void TypeInferenceVisitor::refuseElementsTheAnnotationCannotHold(const yy::location& where, const Type& annotation,
                                                                  const Type& assigned) {
-   const std::vector<Type>& declared = annotation.getParameters();
-   const std::vector<Type>& given = assigned.getParameters();
-   if (annotation.getKind() != assigned.getKind() || declared.size() != given.size()) {
+   //a container given where one or None was declared is compared with the container
+   if (annotation.is(BuiltinType::Optional) && !assigned.is(BuiltinType::Optional)
+       && !assigned.is(BuiltinType::None)) {
+      refuseElementsTheAnnotationCannotHold(where, annotation.getValueType(), assigned);
       return;
    }
-   const auto isANumber = [](const Type& type) {
-      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
-   };
-   for (std::size_t at = 0; at < declared.size(); ++at) {
-      const bool unknown = declared[at].is(BuiltinType::Unknown) || given[at].is(BuiltinType::Unknown);
-      const bool overlaps
-         = declared[at].getKind() == given[at].getKind() || (isANumber(declared[at]) && isANumber(given[at]));
-      if (!unknown && !overlaps) {
-         //an optional holds one value rather than a run of them, so what is wrong is
-         //the whole assignment - which is the sentence every other mismatch takes, and
-         //what mypy reports for it too
-         if (annotation.is(BuiltinType::Optional)) {
-            report_error(where, "incompatible types in assignment: '" + describe(assigned) + "' cannot be assigned to "
-                                   + describeWithArticle(annotation));
-         } else {
-            report_error(where, incompatibleInside(annotation, at, given[at], declared[at]));
-         }
-         return;
-      }
+   const std::optional<ElementMismatch> wrong = elementMismatch(annotation, assigned);
+   if (!wrong) {
+      return;
    }
+   //an optional holds one value rather than a run of them, so what is wrong is the
+   //whole assignment - which is the sentence every other mismatch takes, and what mypy
+   //reports for it too
+   if (annotation.is(BuiltinType::Optional)) {
+      report_error(where, "incompatible types in assignment: '" + describe(assigned) + "' cannot be assigned to "
+                             + describeWithArticle(annotation));
+      return;
+   }
+   report_error(where, incompatibleInside(wrong->container, wrong->at, wrong->given, wrong->declared));
 }
 
 /**
@@ -3122,6 +3163,15 @@ void TypeInferenceVisitor::visit(const DictExpr* de) {
       entry->getKey()->accept(this);
       entry->getValue()->accept(this);
    }
+   //an inner literal spells its own type, so it is told what the widened whole holds
+   const Type held = de->getType();
+   const std::vector<Type>& sides = held.getParameters();
+   if (sides.size() == 2) {
+      for (const auto& entry : *de->getElements()) {
+         noteDeclaredContainer(*entry->getKey(), sides.front());
+         noteDeclaredContainer(*entry->getValue(), sides.back());
+      }
+   }
 }
 void TypeInferenceVisitor::visit(const ExpressionList* el) {
    for (const auto& expression : *el) {
@@ -3544,6 +3594,10 @@ void TypeInferenceVisitor::visit(const ListExpr* le) {
    }
    validateListOfWhatEnds(*le);
    le->getElements()->accept(this);
+   //an inner literal spells its own type, so it is told what the widened whole holds
+   for (const auto& element : *le->getElements()) {
+      noteDeclaredContainer(*element, le->getElementType());
+   }
 }
 
 /**
@@ -3769,6 +3823,10 @@ void TypeInferenceVisitor::visit(const SetExpr* se) {
       refuseUntypedEmptyContainer(se->getLocation(), "set", "set()", "seen: set[int] = set()");
    }
    se->getElements()->accept(this);
+   //an inner literal spells its own type, so it is told what the widened whole holds
+   for (const auto& element : *se->getElements()) {
+      noteDeclaredContainer(*element, elementTypeOf(se->getType()));
+   }
 }
 /**
  * @brief Never dispatched to, and that is a choice rather than a gap.
