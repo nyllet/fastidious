@@ -838,9 +838,22 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
       return;
    }
    Symbol* const attribute = class_table->lookup(field->getName());
-   if (attribute != nullptr && attribute->getType().is(BuiltinType::Unknown)) {
-      attribute->setType(asn.getRightExpression()->getType());
+   if (attribute == nullptr || !attribute->getType().is(BuiltinType::Unknown)) {
+      return;
    }
+   //'self.x += y' reads self.x first, which python raises AttributeError for when
+   //nothing has given it a value. Only __init__ is known to run before the rest: a
+   //method written above it may well have an attribute it gives no type to yet
+   const SymbolTable* method = current_symbol_table;
+   while (method != nullptr && method->getParent() != class_table) {
+      method = method->getParent();
+   }
+   if (asn.isAugmented() && method != nullptr && method->getName() == "__init__") {
+      report_error(asn.getLocation(),
+                   "'" + class_table->getName() + "' has no attribute '" + field->getName() + "'");
+      return;
+   }
+   attribute->setType(asn.getRightExpression()->getType());
 }
 
 void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
@@ -3149,10 +3162,16 @@ void TypeInferenceVisitor::visit(const ClassDef* cd) {
          i.assignment->accept(this);
       }
    }
+   //__init__ first, being what runs first: the attributes it gives a type to are then
+   //known to a method written above it, which reads them only after it has run
    const FunctionDefList* fdl = cd->getMemberFunctions();
    if (fdl != nullptr) {
-      for (const auto& i : *fdl) {
-         i->accept(this);
+      for (const bool constructor : {true, false}) {
+         for (const auto& i : *fdl) {
+            if ((i->getName() == "__init__") == constructor) {
+               i->accept(this);
+            }
+         }
       }
    }
    settleWhichMethodsOnlyRead(*cd);
