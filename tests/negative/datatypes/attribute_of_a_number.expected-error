@@ -1,0 +1,6 @@
+tests/negative/datatypes/attribute_of_a_number.py:16.11-15 [ERROR] 'int.real' is not supported yet: fastidious has no c++ meaning for it
+tests/negative/datatypes/attribute_of_a_number.py:16.23-27 [ERROR] 'int.imag' is not supported yet: fastidious has no c++ meaning for it
+tests/negative/datatypes/attribute_of_a_number.py:16.35-39 [ERROR] 'int.numerator' is not supported yet: fastidious has no c++ meaning for it
+tests/negative/datatypes/attribute_of_a_number.py:16.52-56 [ERROR] 'int.denominator' is not supported yet: fastidious has no c++ meaning for it
+tests/negative/datatypes/attribute_of_a_number.py:17.11-15 [ERROR] 'float.real' is not supported yet: fastidious has no c++ meaning for it
+tests/negative/datatypes/attribute_of_a_number.py:17.23-27 [ERROR] 'float.imag' is not supported yet: fastidious has no c++ meaning for it

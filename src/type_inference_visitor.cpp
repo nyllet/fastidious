@@ -1906,21 +1906,34 @@ void TypeInferenceVisitor::refuseUnprovenOptional(const ExpressionNode& used) {
 }
 
 /**
- * @brief Refuses an attribute read off a str, list, set or dict.
+ * @brief Refuses an attribute read off a value of a builtin type.
  *
- * Those four have methods and no data attributes. A call is refuseUnknownMethod's,
+ * None of them is a c++ class with members to read. A call is refuseUnknownMethod's,
  * which says the better thing about a method that is merely unmapped.
  */
 void TypeInferenceVisitor::refuseAttributeOfABuiltin(const MemberAccessExpr& access) {
    const Type held = access.getLeftExpression()->getType();
    const auto* const field = dynamic_cast<const NameExpr*>(access.getRightExpression());
    const Type receiver = held.is(BuiltinType::Optional) ? held.getValueType() : held;
-   const bool isContainer = receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
-                         || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict);
-   if (field == nullptr || !isContainer || &access == methodBeingCalled) {
+   const bool isANumber
+      = receiver.is(BuiltinType::Int) || receiver.is(BuiltinType::Float) || receiver.is(BuiltinType::Bool);
+   const bool isBuiltin = isANumber || receiver.is(BuiltinType::Str) || receiver.is(BuiltinType::List)
+                       || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict)
+                       || receiver.is(BuiltinType::Tuple);
+   if (field == nullptr || !isBuiltin || &access == methodBeingCalled) {
       return;
    }
-   report_error(access.getLocation(), "'" + describe(receiver) + "' has no attribute '" + field->getName() + "'");
+   //what python's numbers do have, where saying they have no such thing would be false
+   const std::string& name = field->getName();
+   const bool pythonHasIt = isANumber
+                         && (name == "real" || name == "imag"
+                             || (!receiver.is(BuiltinType::Float) && (name == "numerator" || name == "denominator")));
+   if (pythonHasIt) {
+      report_error(access.getLocation(),
+                   "'" + describe(receiver) + "." + name + "' is not supported yet: fastidious has no c++ meaning for it");
+      return;
+   }
+   report_error(access.getLocation(), "'" + describe(receiver) + "' has no attribute '" + name + "'");
 }
 
 /** Whether this is a method of the program's own that writes the object it is called on. */
