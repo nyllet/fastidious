@@ -1,3 +1,7 @@
-tests/negative/functions/endless_recursion.py:28.5-11 [ERROR] infinite recursion detected
-tests/negative/functions/endless_recursion.py:34.5-16 [ERROR] infinite recursion detected
-tests/negative/functions/endless_recursion.py:39.5-10 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:30.5-9 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:36.5-14 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:41.12-19 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:48.5-16 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:54.9-24 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:65.12-22 [ERROR] infinite recursion detected
+tests/negative/functions/endless_recursion.py:78.9-17 [ERROR] infinite recursion detected

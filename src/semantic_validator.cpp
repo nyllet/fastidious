@@ -72,6 +72,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <string>
@@ -2125,65 +2126,281 @@ void SemanticValidator::refuseParametersNothingUses(const FunctionDefNode& funct
 
 namespace {
 
-   /** The call this statement is made of, whether it stands alone or is returned. */
-   const CallExpr* calledBy(const StatementNode* statement) {
-      const auto* const expressed = dynamic_cast<const ExpressionStatement*>(statement);
-      if (expressed != nullptr) {
-         return dynamic_cast<const CallExpr*>(expressed->getExpression());
-      }
-      const auto* const returned = dynamic_cast<const ReturnStatement*>(statement);
-      return returned == nullptr ? nullptr : dynamic_cast<const CallExpr*>(returned->getExpression());
+   /** Where a path through a body can end, as bits: several may be possible at once. */
+   enum PathEnd : unsigned {
+      FallsThrough = 1U,
+      Leaves = 2U,
+      Recurses = 4U,
+      Breaks = 8U,
+      Continues = 16U
+   };
+
+   /** The function a body is asked about, and the first call to itself met in it. */
+   struct SelfCall {
+      std::string name;
+      bool isMethod = false;
+      std::optional<yy::location> first;
+   };
+
+   bool callsItselfIn(const ExpressionNode* expression, SelfCall& self);
+
+   bool anyCallsItself(const ExpressionList* expressions, SelfCall& self) {
+      return expressions != nullptr && std::ranges::any_of(*expressions, [&self](const auto& expression) {
+         return callsItselfIn(expression.get(), self);
+      });
    }
 
-   /** Whether this statement is a call to the named function, by its plain name. */
-   bool callsItself(const StatementNode* statement, const std::string& name) {
-      const CallExpr* const call = calledBy(statement);
-      const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
-      return callee != nullptr && callee->getName() == name;
+   /** Whether this is the call itself: by its plain name, or for a method through 'self'. */
+   bool isTheCallItself(const CallExpr& call, const SelfCall& self) {
+      if (!self.isMethod) {
+         const auto* const named = dynamic_cast<const NameExpr*>(call.getExpression());
+         return named != nullptr && named->getName() == self.name;
+      }
+      const auto* const member = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+      const auto* const receiver
+         = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getLeftExpression());
+      const auto* const method
+         = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getRightExpression());
+      return receiver != nullptr && method != nullptr && receiver->getName() == "self"
+          && method->getName() == self.name;
+   }
+
+   bool callInvolvesItself(const CallExpr& call, SelfCall& self) {
+      if (isTheCallItself(call, self)) {
+         if (!self.first.has_value()) {
+            self.first = call.getLocation();
+         }
+         return true;
+      }
+      if (callsItselfIn(call.getExpression(), self)) {
+         return true;
+      }
+      return call.getArguments() != nullptr
+          && std::ranges::any_of(call.getArguments()->getArguments(),
+                                 [&self](const auto& argument) { return callsItselfIn(argument.get(), self); });
    }
 
    /**
-    * @brief Whether this statement can send control somewhere other than the next line.
+    * @brief Whether working this expression out always calls the function itself.
     *
-    * A branch, a loop or a return is where a way out of a recursion lives, so a call
-    * below one of them may be reached only sometimes - which is the whole difference
-    * between a recursion that ends and one that does not.
+    * The right of an 'and' or an 'or' may never be reached, so it is not looked at.
     */
-   bool mayNotFallThrough(const StatementNode* statement) {
-      return dynamic_cast<const IfStatement*>(statement) != nullptr
-          || dynamic_cast<const ForStatementNode*>(statement) != nullptr
-          || dynamic_cast<const WhileStatement*>(statement) != nullptr
-          || dynamic_cast<const WithStatement*>(statement) != nullptr;
+   bool callsItselfIn(const ExpressionNode* expression, SelfCall& self) {
+      if (const auto* const call = dynamic_cast<const CallExpr*>(expression); call != nullptr) {
+         return callInvolvesItself(*call, self);
+      }
+      if (const auto* const binary = dynamic_cast<const BinaryExpr*>(expression); binary != nullptr) {
+         return callsItselfIn(binary->getLeftExpression(), self)
+             || (!isBooleanOperation(binary->getOperation()) && callsItselfIn(binary->getRightExpression(), self));
+      }
+      if (const auto* const unary = dynamic_cast<const UnaryExpr*>(expression); unary != nullptr) {
+         return callsItselfIn(unary->getExpression(), self);
+      }
+      if (const auto* const member = dynamic_cast<const MemberAccessExpr*>(expression); member != nullptr) {
+         return callsItselfIn(member->getLeftExpression(), self);
+      }
+      if (const auto* const positional = dynamic_cast<const PositionalArgument*>(expression); positional != nullptr) {
+         return callsItselfIn(positional->getArgument(), self);
+      }
+      if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(expression); keyword != nullptr) {
+         return callsItselfIn(keyword->getExpression(), self);
+      }
+      if (const auto* const name = dynamic_cast<const NameExpr*>(expression); name != nullptr) {
+         return callsItselfIn(name->getSubscript(), self);
+      }
+      if (const auto* const list = dynamic_cast<const ListExpr*>(expression); list != nullptr) {
+         return anyCallsItself(list->getElements(), self);
+      }
+      if (const auto* const set = dynamic_cast<const SetExpr*>(expression); set != nullptr) {
+         return anyCallsItself(set->getElements(), self);
+      }
+      if (const auto* const tuple = dynamic_cast<const TupleExpr*>(expression); tuple != nullptr) {
+         return anyCallsItself(tuple->getElements(), self);
+      }
+      if (const auto* const dict = dynamic_cast<const DictExpr*>(expression);
+          dict != nullptr && dict->getElements() != nullptr) {
+         return std::ranges::any_of(*dict->getElements(), [&self](const auto& entry) {
+            return callsItselfIn(entry->getKey(), self) || callsItselfIn(entry->getValue(), self);
+         });
+      }
+      if (const auto* const joined = dynamic_cast<const JoinedStringExpr*>(expression);
+          joined != nullptr && joined->getMiddleList() != nullptr) {
+         return std::ranges::any_of(joined->getMiddleList()->getMiddleNodes(), [&self](const auto& middle) {
+            return callsItselfIn(middle->getExpression(), self);
+         });
+      }
+      return false;
+   }
+
+   /** Whether a statement of this kind is anywhere in these statements, however deep. */
+   template <typename Wanted> bool holdsA(const StatementList* statements) {
+      if (statements == nullptr) {
+         return false;
+      }
+      return std::ranges::any_of(statements->getStatements(), [](const auto& statement) {
+         if (dynamic_cast<const Wanted*>(statement.get()) != nullptr) {
+            return true;
+         }
+         if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement.get());
+             conditional != nullptr) {
+            for (const IfStatement* branch = conditional; branch != nullptr; branch = branch->getElseIf()) {
+               if (holdsA<Wanted>(branch->getThenStatements()) || holdsA<Wanted>(branch->getElseStatements())) {
+                  return true;
+               }
+            }
+            return false;
+         }
+         if (const auto* const loop = dynamic_cast<const ForStatementNode*>(statement.get()); loop != nullptr) {
+            return holdsA<Wanted>(loop->getStatements());
+         }
+         if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement.get()); loop != nullptr) {
+            return holdsA<Wanted>(loop->getStatements());
+         }
+         if (const auto* const managed = dynamic_cast<const WithStatement*>(statement.get()); managed != nullptr) {
+            return holdsA<Wanted>(managed->getStatements());
+         }
+         const auto* const attempt = dynamic_cast<const TryStatement*>(statement.get());
+         return attempt != nullptr && std::ranges::any_of(attempt->getBlocks(), [](const StatementList* block) {
+            return holdsA<Wanted>(block);
+         });
+      });
+   }
+
+   unsigned endsOf(const StatementList* statements, SelfCall& self);
+
+   unsigned endsOfIf(const IfStatement& conditional, SelfCall& self) {
+      if (callsItselfIn(conditional.getExpression(), self)) {
+         return Recurses;
+      }
+      unsigned ends = endsOf(conditional.getThenStatements(), self);
+      if (conditional.getElseIf() != nullptr) {
+         ends |= endsOfIf(*conditional.getElseIf(), self);
+      } else if (conditional.getElseStatements() != nullptr) {
+         ends |= endsOf(conditional.getElseStatements(), self);
+      } else {
+         ends |= FallsThrough;
+      }
+      return ends;
+   }
+
+   /** A loop may run no times, so what follows it is reached too - unless it never stops. */
+   unsigned endsOfLoop(const ExpressionNode* header, const StatementList* body, bool forever, SelfCall& self) {
+      if (callsItselfIn(header, self)) {
+         return Recurses;
+      }
+      const unsigned inside = endsOf(body, self);
+      unsigned ends = inside & (Leaves | Recurses);
+      if ((inside & Breaks) != 0 || !forever) {
+         ends |= FallsThrough;
+      }
+      return ends;
+   }
+
+   /**
+    * A handler may run in place of the rest of the body, and the finally block after
+    * either. The compilers count a handler as reached only where the body raises
+    * something itself, so that is when it is a way out here.
+    */
+   unsigned endsOfTry(const TryStatement& attempt, SelfCall& self) {
+      const StatementList* const last
+         = attempt.getFinally() == nullptr ? nullptr : attempt.getFinally()->getStatements();
+      unsigned ends = endsOf(attempt.getStatements(), self);
+      if (holdsA<RaiseStatement>(attempt.getStatements())) {
+         const auto& handlers = attempt.getHandlers();
+         ends = std::accumulate(handlers.begin(), handlers.end(), ends, [&self](unsigned soFar, const auto& handler) {
+            return soFar | endsOf(handler->getStatements(), self);
+         });
+      }
+      if (last == nullptr) {
+         return ends;
+      }
+      const unsigned afterwards = endsOf(last, self);
+      return afterwards == Recurses ? Recurses : ends | (afterwards & ~static_cast<unsigned>(FallsThrough));
+   }
+
+   unsigned endsOfSimpleStatement(const StatementNode* statement, SelfCall& self) {
+      if (const auto* const expressed = dynamic_cast<const ExpressionStatement*>(statement); expressed != nullptr) {
+         return callsItselfIn(expressed->getExpression(), self) ? Recurses : FallsThrough;
+      }
+      if (const auto* const assigned = dynamic_cast<const AssignStatementNode*>(statement); assigned != nullptr) {
+         return callsItselfIn(assigned->getRightExpression(), self)
+                   || callsItselfIn(assigned->getLeftExpression(), self)
+                 ? Recurses
+                 : FallsThrough;
+      }
+      if (const auto* const returned = dynamic_cast<const ReturnStatement*>(statement); returned != nullptr) {
+         return callsItselfIn(returned->getExpression(), self) ? Recurses : Leaves;
+      }
+      if (const auto* const raised = dynamic_cast<const RaiseStatement*>(statement); raised != nullptr) {
+         return callsItselfIn(raised->getRaised(), self) ? Recurses : Leaves;
+      }
+      if (dynamic_cast<const BreakStatement*>(statement) != nullptr) {
+         return Breaks;
+      }
+      if (dynamic_cast<const ContinueStatement*>(statement) != nullptr) {
+         return Continues;
+      }
+      return FallsThrough;
+   }
+
+   unsigned endsOfStatement(const StatementNode* statement, SelfCall& self) {
+      if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement); conditional != nullptr) {
+         return endsOfIf(*conditional, self);
+      }
+      if (const auto* const loop = dynamic_cast<const ForStatementNode*>(statement); loop != nullptr) {
+         return endsOfLoop(loop->getExpression(), loop->getStatements(), false, self);
+      }
+      if (const auto* const loop = dynamic_cast<const WhileStatement*>(statement); loop != nullptr) {
+         const auto* const condition = dynamic_cast<const BoolExpr*>(loop->getExpression());
+         return endsOfLoop(loop->getExpression(), loop->getStatements(), condition != nullptr && condition->getValue(),
+                           self);
+      }
+      if (const auto* const managed = dynamic_cast<const WithStatement*>(statement); managed != nullptr) {
+         return callsItselfIn(managed->getExpression(), self) ? Recurses : endsOf(managed->getStatements(), self);
+      }
+      if (const auto* const attempt = dynamic_cast<const TryStatement*>(statement); attempt != nullptr) {
+         return endsOfTry(*attempt, self);
+      }
+      return endsOfSimpleStatement(statement, self);
+   }
+
+   /** Where the paths through these statements can end, walked in order. */
+   unsigned endsOf(const StatementList* statements, SelfCall& self) {
+      unsigned ends = FallsThrough;
+      if (statements == nullptr) {
+         return ends;
+      }
+      for (const auto& statement : statements->getStatements()) {
+         if ((ends & FallsThrough) == 0) {
+            break;
+         }
+         ends = (ends & ~static_cast<unsigned>(FallsThrough)) | endsOfStatement(statement.get(), self);
+      }
+      return ends;
    }
 
 }
 
 /**
- * @brief Refuses a function that calls itself with nothing able to stop it.
+ * @brief Refuses a function that calls itself on every path through it.
  *
  * `def f(): f()` is a RecursionError in python and *infinite recursion detected* from
- * the c++ compiler, so the generated project does not build at all. Only a call on the
- * straight line from the first statement is refused: the walk stops at the first
- * branch, loop or return, because that is where a way out lives and a recursion with
- * one is ordinary. A call the compiler can still prove endless past that point is left
- * to the compiler.
+ * the c++ compiler, so the generated project does not build at all. A path is followed
+ * as the compiler follows it: a call on one branch of an if and not the other leaves a
+ * way out, a loop may run no times, and a return or raise before the call ends a path
+ * without it. A generator is left alone, calling one running none of its body.
  */
 void SemanticValidator::refuseEndlessRecursion(const FunctionDefNode& function) {
    const StatementList* const body = function.getStatements();
    //main calling itself is refused by the rule about calling main at all, which says
    //something more useful about it - so this one stays quiet rather than reporting the
    //same line twice
-   if (body == nullptr || function.getName() == "main") {
+   if (body == nullptr || function.getName() == "main" || holdsA<YieldStatement>(body)) {
       return;
    }
-   for (const auto& statement : body->getStatements()) {
-      if (callsItself(statement.get(), function.getName())) {
-         report_error(statement->getLocation(), "infinite recursion detected");
-         return;
-      }
-      if (mayNotFallThrough(statement.get()) || dynamic_cast<const ReturnStatement*>(statement.get()) != nullptr) {
-         return;
-      }
+   SelfCall self {.name = function.getName(), .isMethod = function.isMemberFunction(), .first = std::nullopt};
+   if (endsOf(body, self) == Recurses && self.first.has_value()) {
+      report_error(*self.first, "infinite recursion detected");
    }
 }
 
