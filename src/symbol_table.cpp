@@ -319,6 +319,16 @@ bool SymbolTable::declaresGeneratedName(std::string_view generated) const {
    }) || (base_class_ != nullptr && base_class_->declaresGeneratedName(generated));
 }
 
+bool SymbolTable::couldGenerateAtOrBelow(std::string_view generated) const {
+   const auto becomes = [generated](const auto& entry) {
+      const std::string own = generatedNameFor(entry.first);
+      return generated.starts_with(own) && generated.find_first_not_of('_', own.size()) == std::string_view::npos;
+   };
+   return std::ranges::any_of(symbols_, becomes) || declaresGeneratedName(generated)
+       || std::ranges::any_of(children_,
+                              [generated](const auto& inner) { return inner->couldGenerateAtOrBelow(generated); });
+}
+
 std::string SymbolTable::generatedNameFor(std::string_view name, const SymbolTable* const scope) {
    std::string generated = generatedNameFor(name);
    //a class body's own statements are the members, so nothing there gives way; outside

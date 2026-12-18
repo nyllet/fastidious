@@ -353,7 +353,9 @@ namespace {
     *
     * A container moves what it holds, and the object a move left behind holds nothing -
     * so its destructor must not run __del__ over it a second time. The name is the one
-    * nothing else in the class generates, an attribute being free to be called this.
+    * nothing in the class can generate, an attribute or a parameter being free to be
+    * called this. A local gives way to a member by gaining underscores, so the flag
+    * gives way by number, which no renaming produces.
     */
    std::string inertFlagFor(ir::FunctionDefList& methods, const SymbolTable* classTable) {
       const auto ends = [](const std::unique_ptr<ir::FunctionDefNode>& method) { return method->isDestructor(); };
@@ -362,8 +364,8 @@ namespace {
          return {};
       }
       std::string flag = "moved_from";
-      while (classTable != nullptr && classTable->declaresGeneratedName(flag)) {
-         flag += '_';
+      for (int number = 2; classTable != nullptr && classTable->couldGenerateAtOrBelow(flag); ++number) {
+         flag = "moved_from" + std::to_string(number);
       }
       (*destructor)->setInertFlag(flag);
       return flag;

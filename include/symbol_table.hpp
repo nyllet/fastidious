@@ -97,6 +97,14 @@ public:
     * '__pin' is written 'pin', which is what a parameter called 'pin' would shadow.
     */
    [[nodiscard]] bool declaresGeneratedName(std::string_view generated) const;
+   /**
+    * @brief Whether anything this scope, a class it derives from or a scope inside it
+    * declares could be written under this name in the c++.
+    *
+    * A method's local gives way to a member by gaining underscores, so 'x' may be
+    * written 'x', 'x_' or 'x__' - each of which is taken.
+    */
+   [[nodiscard]] bool couldGenerateAtOrBelow(std::string_view generated) const;
 
    [[nodiscard]] Symbol* lookup_or_insert(const yy::location&, std::string name);
 
