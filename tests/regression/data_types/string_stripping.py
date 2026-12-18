@@ -6,8 +6,9 @@ one. They go the way `sorted()` goes: lowering rewrites `text.strip()` into a ca
 generated project. **A copy is the faithful shape rather than a compromise** - a str is
 immutable in python too, so `strip()` returns a new one there as well.
 
-What counts as whitespace is space, tab, newline, vertical tab, form feed and carriage
-return, which is exactly what python's `str.isspace()` says for ASCII. python also
+What counts as whitespace is space, tab, newline, vertical tab, form feed, carriage
+return and the four separators 0x1C to 0x1F, which is what python's `str.isspace()`
+says for ASCII - the separators being the ones `std::isspace` leaves out. python also
 strips the unicode whitespace characters; that difference is noted in str.hpp and
 cannot show up in text a std::string holds one byte per character.
 
@@ -37,6 +38,7 @@ def main() -> None:
     print(framed(padded.rstrip()))
     print(framed('nothing to strip'.strip()))
     print(framed('   '.strip()))
+    print(framed('\x1fseparated\x1c'.strip()))
     if len(sys.argv) == 99:  # never true, but not foldable either
         print(framed(padded.strip()))
 

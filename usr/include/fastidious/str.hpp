@@ -47,13 +47,15 @@ namespace fastidious {
       /**
        * @brief What python's str.strip() treats as whitespace.
        *
-       * For ASCII that is exactly what std::isspace answers yes to. python also
-       * strips the unicode whitespace
-       * characters, which this does not - a difference that only shows up in text
-       * fastidious cannot read into a std::string as one character each anyway.
+       * For ASCII that is what std::isspace answers yes to, and the four separators
+       * 0x1C to 0x1F, which python counts as whitespace and std::isspace does not.
+       * python also strips the unicode whitespace characters, which this does not - a
+       * difference that only shows up in text fastidious cannot read into a std::string
+       * as one character each anyway.
        */
       inline bool isSpace(char c) {
-         return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+         return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r' ||
+                (c >= '\x1c' && c <= '\x1f');
       }
    }
 
