@@ -1,1 +1,4 @@
-tests/negative/datatypes/ordering_a_str_against_an_int.py:14.8-18 [ERROR] Unsupported operand types for < ("str" and "int")
+tests/negative/datatypes/ordering_a_str_against_an_int.py:15.8-18 [ERROR] Unsupported operand types for < ("str" and "int")
+tests/negative/datatypes/ordering_a_str_against_an_int.py:17.8-19 [ERROR] Unsupported operand types for <= ("str" and "int")
+tests/negative/datatypes/ordering_a_str_against_an_int.py:19.8-18 [ERROR] Unsupported operand types for > ("str" and "int")
+tests/negative/datatypes/ordering_a_str_against_an_int.py:21.8-19 [ERROR] Unsupported operand types for >= ("str" and "int")

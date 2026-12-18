@@ -3,7 +3,8 @@
     'add_elem' changes 'values' and never reads it, so this argument is set but not used
 
 The list is written out in the call, appended to, and gone by the next statement, so
-nothing will ever read what was put in it. python runs that and keeps nothing. The
+nothing will ever read what was put in it, whether it is passed by position or by
+name. python runs that and keeps nothing. The
 wording is what gcc and clang say about a variable in the same position.
 
 The refusal is about the python rather than about c++, which is what makes it
@@ -21,6 +22,7 @@ def add_elem(values: list[int], element: int) -> None:
 def main() -> None:
     """append to a list that is gone by the next line"""
     add_elem([1, 2, 3], 4)
+    add_elem(values=[1, 2, 3], element=4)
 
 
 if __name__ == '__main__':

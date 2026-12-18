@@ -1,0 +1,2 @@
+tests/negative/datatypes/startswith_between_a_start_and_an_end.py:13.11-25 [ERROR] startswith() takes one prefix here. Looking between a start and an end is not implemented yet - c++ has no member for it, so it wants a substr or a compare() built during lowering
+tests/negative/datatypes/startswith_between_a_start_and_an_end.py:14.11-23 [ERROR] endswith() takes one prefix here. Looking between a start and an end is not implemented yet - c++ has no member for it, so it wants a substr or a compare() built during lowering

@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/str_with_no_argument.py:12.13-15 [ERROR] str() is understood with one argument, and not with any other number yet

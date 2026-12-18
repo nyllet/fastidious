@@ -1,0 +1,1 @@
+tests/negative/datatypes/value_of_a_method_that_answers_nothing.py:14.5-8 [ERROR] 'append()' answers nothing, so there is nothing to assign

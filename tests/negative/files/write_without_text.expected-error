@@ -1,0 +1,1 @@
+tests/negative/files/write_without_text.py:13.9-20 [ERROR] write() takes the one piece of text to write

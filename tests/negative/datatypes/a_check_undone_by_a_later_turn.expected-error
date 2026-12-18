@@ -1,2 +1,4 @@
-tests/negative/datatypes/a_check_undone_by_a_later_turn.py:27.19-23 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'
-tests/negative/datatypes/a_check_undone_by_a_later_turn.py:37.19-23 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'
+tests/negative/datatypes/a_check_undone_by_a_later_turn.py:28.19-23 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'
+tests/negative/datatypes/a_check_undone_by_a_later_turn.py:38.19-23 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'
+tests/negative/datatypes/a_check_undone_by_a_later_turn.py:48.19-23 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'
+tests/negative/datatypes/a_check_undone_by_a_later_turn.py:61.19-23 [ERROR] 'found' may be None, so it cannot be used as a 'list': check it first, as in 'if found is not None:'

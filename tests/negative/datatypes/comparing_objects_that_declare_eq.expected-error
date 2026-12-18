@@ -1,0 +1,1 @@
+tests/negative/datatypes/comparing_objects_that_declare_eq.py:25.11-30 [ERROR] '==' over a 'Point' is not supported yet: its '__eq__' would have to become c++'s 'operator=='

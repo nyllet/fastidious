@@ -1,0 +1,1 @@
+tests/negative/builtin_functions/str_of_a_file.py:13.20-25 [ERROR] str() of a 'file' is not understood yet
