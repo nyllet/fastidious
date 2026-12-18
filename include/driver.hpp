@@ -34,13 +34,9 @@ struct LexerState {
    bool isOpeningClassSymbolTable = false;
    /** The base the class being opened derives from, which its scope has to know before its body. */
    std::string baseOfClassBeingOpened;
-   //Whether a newline inside brackets is handed over as a token.
-   //
-   //python calls this implicit line joining: inside (), [] or {} a newline does not
-   //end the statement. CPython's tokenizer still *reports* one, as an NL, and its
-   //parser ignores it - so this lexer reports it too and the two token streams match,
-   //while the parser here skips it the same way. Only tools/tokenizer.cpp, which
-   //exists to be compared against CPython, asks for them.
+   //Whether a newline that ends no statement - a blank line, or one inside brackets - is
+   //handed over as an NL. CPython's tokenizer reports one and its parser ignores it, so
+   //only tools/tokenizer.cpp, which is compared against CPython, asks for them.
    bool reportNonLogicalNewlines = false;
 
    /** @brief Whether the lexer is inside brackets, where a newline joins lines. */

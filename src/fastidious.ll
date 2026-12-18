@@ -585,8 +585,9 @@ if (!driver.lexer_state.indent_stack.size())
 <BOL>\n {
     driver.location.lines(1);
     driver.location.step();
-
-    return yy::parser::make_NL(driver.location);
+    if (driver.lexer_state.reportNonLogicalNewlines) {
+       return yy::parser::make_NL(driver.location);
+    }
 }
 
 <BOL>[ ]+ {
@@ -700,10 +701,7 @@ if (!driver.lexer_state.indent_stack.size())
     driver.location.lines(1);
     driver.location.step();
 
-    //a blank line inside brackets joins just as any other newline there does
-    if (driver.lexer_state.insideBrackets() && !driver.lexer_state.reportNonLogicalNewlines) {
-       //nothing to hand over
-    } else {
+    if (driver.lexer_state.reportNonLogicalNewlines) {
        return yy::parser::make_NL(driver.location);
     }
 }

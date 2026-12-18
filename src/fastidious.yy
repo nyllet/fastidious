@@ -262,9 +262,6 @@ optional_leading_comments:
         }
         $$ += $2;
      }
-   | optional_leading_comments NL {
-        $$ = std::move($1);
-     }
 ;
 
 fstring_middle:
@@ -334,9 +331,7 @@ optional_program_statements:
       %empty {
          $$ = std::make_unique<StatementList>();
      }
-     | optional_program_statements NL {
-         $$ = std::move($1);
-    } | optional_program_statements program_statement {
+     | optional_program_statements program_statement {
          $$ = std::move($1);
          $$->append(std::move($2));
     }
@@ -755,10 +750,7 @@ end_of_line:
 ;
 
 statement:
-     NL {
-        $$ = nullptr;
-     }
-     | assign_statement end_of_line {
+     assign_statement end_of_line {
         $$ = std::move($1);
         $$->add_comment(std::move($2));
      }
@@ -1034,9 +1026,6 @@ class_body:
    | class_body COMMENT NEWLINE {
        $$ = std::move($1);
        $$.pendingComments.push_back(std::move($2)); //it belongs to whatever comes next
-    }
-   | class_body NL {
-       $$ = std::move($1);
     }
 ;
 
