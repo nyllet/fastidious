@@ -83,8 +83,9 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
          if (leftName == "self") {
             SymbolTable* class_table = st->getClosestClass();
             if (class_table == nullptr) {
-               myparser->error(loc, std::string("trying to assign a class member ") + leftName + '.' + rightName
-                                       + " outside of a class definition");
+               myparser->error(loc, "'" + leftName + "." + rightName
+                                       + "' is set outside a class, and only a method has an object of its class "
+                                         "to call 'self'");
                return;
             }
             //'self.d[k] = v' writes into what the attribute already holds and declares

@@ -1,0 +1,1 @@
+tests/negative/keywords/class/self_assigned_outside_a_class.py:14.5-14 [ERROR] 'self.value' is set outside a class, and only a method has an object of its class to call 'self'

@@ -361,35 +361,14 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    nameBeingDeclared = enclosingDeclaredName;
    declaredForTheLiteral = enclosingDeclared;
    validateSubscriptedTarget(*asn);
-   if (dynamic_cast<const MemberAccessExpr*>(asn->getLeftExpression()) != nullptr) {
-      const MemberAccessExpr* mae = dynamic_cast<const MemberAccessExpr*>(asn->getLeftExpression());
-      if (dynamic_cast<const NameExpr*>(mae->getLeftExpression()) != nullptr
-          && dynamic_cast<const NameExpr*>(mae->getRightExpression()) != nullptr) {
-         const std::string& leftName(dynamic_cast<const NameExpr*>(mae->getLeftExpression())->getName());
-         const std::string& rightName(dynamic_cast<const NameExpr*>(mae->getRightExpression())->getName());
-         if (leftName == "self") {
-            //'self.x = ...' is a use of the instance, and the left of an assignment is
-            //never walked - so without this a plain setter is refused for never using 'self'
-            selfWasUsed = true;
-            const SymbolTable* class_table = current_symbol_table->getClosestClass();
-            if (class_table == nullptr) {
-               report_error(asn->getLocation(), std::string("trying to assign a class member ") + leftName + '.'
-                                                   + rightName + " outside of a class definition");
-               return;
-            }
-            //'self.d[k] = v' declares nothing, so whether the class has 'd' at all is
-            //left to the pass that knows what the receiver is - which answers it in a
-            //sentence about the class rather than about a symbol table
-            const bool writesIntoTheAttribute
-               = dynamic_cast<const NameExpr*>(mae->getRightExpression())->getSubscript() != nullptr;
-            if (class_table->lookupMember(rightName) == nullptr && class_table->lookup(rightName) == nullptr
-                && !writesIntoTheAttribute) {
-               report_error(asn->getLocation(), std::string("failed to find ") + rightName + " in the symbol table "
-                                                   + class_table->getName());
-            }
-            return;
-         }
-      }
+   //'self.x = ...' is a use of the instance, and the left of an assignment is never
+   //walked - so without this a plain setter is refused for never using 'self'. Whether
+   //the class has 'x' is settled while parsing, which is where an attribute is declared
+   const auto* const attribute = dynamic_cast<const MemberAccessExpr*>(asn->getLeftExpression());
+   const auto* const object
+      = attribute == nullptr ? nullptr : dynamic_cast<const NameExpr*>(attribute->getLeftExpression());
+   if (object != nullptr && object->getName() == "self") {
+      selfWasUsed = true;
    }
 }
 
@@ -876,6 +855,10 @@ void SemanticValidator::validateEncoding(const KeywordArgument& encoding) {
  */
 void SemanticValidator::validateManagedWith(const WithStatement& ws) {
    const std::string className = ws.getManagerClassName();
+   //a call of no known type builds something nothing declared, which is reported as such
+   if (className.empty() && ws.getCall() != nullptr && ws.getCall()->getType().is(BuiltinType::Unknown)) {
+      return;
+   }
    if (className.empty()) {
       report_error(ws.getLocation(),
                    "a with statement opens either a file - 'with open(name, encoding=\"utf-8\") "
@@ -2714,7 +2697,8 @@ void SemanticValidator::visit(const ImportStatement* is) {
    if (!fromTheStandardLibrary) {
       const std::filesystem::path filePath = main_file_name.parent_path() / std::string(is->getModuleName() + ".py");
       if (!std::filesystem::exists(filePath)) {
-         report_error(is->getLocation(), std::string("module ") + filePath.string() + " not found");
+         //python's words, the module being named rather than the file it would be read from
+         report_error(is->getLocation(), "No module named '" + is->getModuleName() + "'");
       }
    }
 }

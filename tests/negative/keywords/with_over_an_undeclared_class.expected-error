@@ -1,0 +1,1 @@
+tests/negative/keywords/with_over_an_undeclared_class.py:13.10-14 [ERROR] 'Guard' has not been declared

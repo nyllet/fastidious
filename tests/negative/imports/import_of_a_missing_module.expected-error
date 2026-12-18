@@ -1,0 +1,1 @@
+tests/negative/imports/import_of_a_missing_module.py:10.1-6 [ERROR] No module named 'nosuchmodule'
