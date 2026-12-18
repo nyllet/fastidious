@@ -8,6 +8,7 @@ A scalar bool is not converted at all: 'std::cout << flag' already prints 1, so 
 generation leaves it alone rather than wrapping it in a call. Inside a container the
 conversion is unavoidable, since c++ cannot print a vector, and there too the element
 comes out as 1 or 0 - see fastidious::to_string in usr/include/fastidious/format.hpp.
+str() of a bool is the same text, 1 or 0, where python's str(True) is 'True'.
 
 This is why the file lives in tests/extensions: python cannot produce the expected
 output, because python would print True. The expected output is checked in instead.
@@ -27,3 +28,5 @@ def main() -> None:
     print(is_the_answer(7))
     flags = [True, False, True]
     print(flags)
+    kept = "kept as text: " + str(flag)
+    print(kept)
