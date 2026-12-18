@@ -20,8 +20,27 @@ add_executable(wide_constant_comparison ${SOURCES})
 
 ==== src/wide_constant_comparison.cpp
 #include <iostream>
+#include <string>
 /** @brief A comparison between a wide constant and one that fits an int. ... */
+std::string said(bool answer);
+
 inline constexpr auto XI = false;
+inline constexpr auto NE = true;
+inline constexpr auto LT = true;
+inline constexpr auto LE = false;
+inline constexpr auto GT = true;
+inline constexpr auto GE = false;
+
+/** @brief The answer in words, the same in both languages ... */
+std::string said(bool answer) {
+if (answer) {
+return "true";
+}
+
+return "false";
+
+}
+
 
 /** @brief Compare the constant against something only a run can answer. ... */
 int main(int argc, [[maybe_unused]] char** argv) {
@@ -32,5 +51,6 @@ std::cout << "the constant is false, as python says" << '\n';
 std::cout << "the constant is true" << '\n';
 }
 
+std::cout << said(NE) << " " << said(LT) << " " << said(LE) << " " << said(GT) << " " << said(GE) << '\n';
 
 }

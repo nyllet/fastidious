@@ -1,1 +1,2 @@
 tests/negative/datatypes/conversion_python_does_not_have.py:13.19 [ERROR] f-string: invalid conversion character 'x': expected 's', 'r', or 'a'
+tests/negative/datatypes/conversion_python_does_not_have.py:14.19 [ERROR] f-string: invalid conversion character 'x': expected 's', 'r', or 'a'
