@@ -97,13 +97,17 @@ Symbol* SymbolTable::insert(const yy::location& loc, const std::string& name) {
    //NOT a rule about what c++ reserves, although it reserves this too: 'my__name' and
    //'_Version' are reserved just as surely and are accepted. What is refused is asking
    //for privacy where there is nothing to be private from
+   const auto isAName = [](const std::string& candidate) {
+      return !candidate.empty() && std::isdigit(static_cast<unsigned char>(candidate[0])) == 0;
+   };
    if (isPrivateName(name) && !isClass) {
-      report(loc, "'" + name + "' asks to be private, which only means something inside a class. Write '"
-                     + generatedNameFor(name) + "'");
+      const std::string unprivate = generatedNameFor(name);
+      report(loc, "'" + name + "' asks to be private, which only means something inside a class"
+                     + (isAName(unprivate) ? ". Write '" + unprivate + "'" : std::string()));
       has_errors_ = true;
    }
    const std::string generated = isClass ? generatedNameFor(name) : name;
-   if (generated != name && (generated.empty() || std::isdigit(static_cast<unsigned char>(generated[0])) != 0)) {
+   if (generated != name && !isAName(generated)) {
       report(loc, "'" + name + "' would become '" + generated + "' in c++, which is not a name");
       has_errors_ = true;
    } else if (isCppKeyword(generated)) {

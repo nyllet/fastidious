@@ -1,0 +1,1 @@
+tests/negative/naming/private_attribute_with_no_name_left.py:16.9-16 [ERROR] '__9' would become '9' in c++, which is not a name

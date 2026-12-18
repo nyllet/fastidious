@@ -1,0 +1,1 @@
+tests/negative/naming/class_named_after_a_builtin_exception.py:11.1-19.0 [ERROR] 'ValueError' is a built-in exception, which a class cannot redefine

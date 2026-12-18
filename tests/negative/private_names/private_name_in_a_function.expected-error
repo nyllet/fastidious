@@ -1,1 +1,2 @@
-tests/negative/private_names/private_name_in_a_function.py:9.5-11 [ERROR] '__count' asks to be private, which only means something inside a class. Write 'count'
+tests/negative/private_names/private_name_in_a_function.py:10.5-11 [ERROR] '__count' asks to be private, which only means something inside a class. Write 'count'
+tests/negative/private_names/private_name_in_a_function.py:11.5-7 [ERROR] '__2' asks to be private, which only means something inside a class
