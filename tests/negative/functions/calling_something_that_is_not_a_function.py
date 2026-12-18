@@ -1,7 +1,7 @@
 """Brackets after something that is not a function
 
 Only a name or a member access may stand in front of a call's brackets - a function, a
-class, or a method. The six shapes below put something else there, and each one reaches
+class, or a method. The seven shapes below put something else there, and each one reaches
 the c++ compiler as *expression cannot be used as a function*, a complaint about a shape
 the author never wrote.
 
@@ -28,7 +28,7 @@ def helper(value: int) -> int:
 
 
 def main() -> None:
-    """Put six things that are not functions in front of brackets"""
+    """Put seven things that are not functions in front of brackets"""
     count = 2
     print(1(count))
     print('text'(count))
@@ -36,6 +36,7 @@ def main() -> None:
     print([1, 2](count))
     print(helper(count)(count))
     print((count + 1)(count))
+    print(None(count))
 
 
 if __name__ == '__main__':

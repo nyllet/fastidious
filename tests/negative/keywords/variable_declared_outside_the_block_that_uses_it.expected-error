@@ -1,1 +1,7 @@
-tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:15.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the if block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:19.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the else block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:28.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the elif block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:37.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the with block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:44.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the try block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:53.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the except block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:62.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the finally block, so declare it there
+tests/negative/keywords/variable_declared_outside_the_block_that_uses_it.py:79.5-11 [ERROR] The scope of the variable 'message' can be reduced: every use of it is inside the if block, so declare it there

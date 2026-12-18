@@ -1,0 +1,1 @@
+tests/negative/keywords/class/str_returning_what_is_not_a_str.py:17.5-7 [ERROR] Return type of "__str__" has to be "str", as in supertype "object"

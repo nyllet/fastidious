@@ -10,7 +10,8 @@ after one is reached either way, a call on every branch of an if is reached whic
 is taken, and a method reaches itself through `self`. A handler is a way out only
 where its try raises something itself, which is how both compilers count one. The
 shapes below are the call alone, after other work, handed back by a return, after a
-loop, on both branches, in a method and after a try that raises nothing.
+loop, on both branches, in the condition of an if and of a while, in a method and
+after a try that raises nothing.
 
 **`countdown`, `halve` and `checked` are the boundary and are deliberately accepted**:
 a return before the call, a call on one branch only, or a handler the try can reach,
@@ -54,6 +55,20 @@ def on_both_branches(n: int) -> None:
         on_both_branches(n - 1)
     else:
         on_both_branches(n + 1)
+
+
+def in_a_condition(n: int) -> bool:
+    """Ask itself before deciding anything"""
+    if in_a_condition(n):
+        return True
+    return False
+
+
+def in_a_loop_condition(n: int) -> int:
+    """Ask itself whether to go round"""
+    while in_a_loop_condition(n) > 0:
+        n -= 1
+    return n
 
 
 def after_a_try(n: int) -> int:
