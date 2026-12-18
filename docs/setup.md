@@ -89,7 +89,7 @@ each script does.
   same unused import, undefined name and unused variable.
 - **valgrind**, optional. `tools/pre-commit.sh` runs fastidious under it
   when it is installed, and warns and carries on when it is not.
-- **`timeout`**, used by `tools/status.sh`. FreeBSD and Linux have it; macOS
+- **`timeout`**, used by `tools/status.sh` and `tools/pre-commit.sh`. FreeBSD and Linux have it; macOS
   does not ship it, so coreutils is needed there. Nothing else in the scripts
   needs the GNU spelling of a tool: `stat` is tried both ways and `find` is
   given only what POSIX defines.

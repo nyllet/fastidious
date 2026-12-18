@@ -246,12 +246,26 @@ fi
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT
 
+# A backlog entry that has started passing, or a backlog negative that has started
+# being refused, is in the wrong category. Checked first, being minutes rather than the
+# hour the loop below takes.
+FASTIDIOUS=$BUILD_DIR/fastidious
+# shellcheck source=tools/categories.sh
+. tools/categories.sh
+category_report_backlog
+category_report_backlog_negative
+if [ "$category_problems" -ne 0 ]; then
+    printf '%d file(s) in tests/backlog are not in the category they claim to be in, listed above. bailing out\n' \
+        "$category_problems" >&2
+    exit 1
+fi
+printf '\n'
+
 
 # Find all Python test files except those under tests/negative/ and tests/backlog/,
 # sort them by file size (smallest first), and run mypy on each.
 # tests/backlog holds programs that are meant to work but do not yet, so they would
-# fail here by definition. tools/status.sh reports on them instead, and says when one
-# has started passing and can be promoted to tests/regression.
+# fail here by definition; whether one has started passing is checked above.
 find tests \
     -path 'tests/negative' -prune -o \
     -path 'tests/backlog' -prune -o \

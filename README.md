@@ -4,7 +4,7 @@ Builds, in Debug and Release:
 [![Linux build][linux-badge]][linux-ci]
 [![macOS build][macos-badge]][macos-ci]
 
-The test suite, `tools/status.sh` and then `tools/pre-commit.sh`:
+The test suite, `tools/pre-commit.sh`:
 [![Linux tests][linux-tests-badge]][linux-tests-ci]
 [![macOS tests][macos-tests-badge]][macos-tests-ci]
 

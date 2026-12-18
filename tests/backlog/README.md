@@ -2,9 +2,9 @@
 
 Every `.py` file here is a program that is **meant** to work and does not yet. Failing
 is the expected state; each one's docstring says what it is waiting for.
-`tools/status.sh` runs them and says the moment one starts passing, which is the
-signal to move it to `tests/regression` (or to `tests/extensions`, if python cannot
-produce its expected output).
+`tools/status.sh` and `tools/pre-commit.sh` run them and say the moment one starts
+passing, the gate failing on it. That is the signal to move it to `tests/regression`
+(or to `tests/extensions`, if python cannot produce its expected output).
 
 `negative/` is the same idea the other way round: a program fastidious **accepts today
 and should refuse**, where being accepted is the expected state and a refusal is the

@@ -161,6 +161,7 @@ which is how one of them silently stopped checking its subject once already.
   backlog entries have started passing and should be promoted, and whether any negative test is
   wrongly accepted. It runs no linters and no valgrind, so it is quick enough to use while working,
   and exits non-zero if anything is in the wrong category. Start here to see where things stand.
+  Its backlog checks live in `tools/categories.sh`, which `pre-commit.sh` sources as well.
 - `tools/pre-commit.sh` is the full regression suite, and is meant to be usable as a git
   `pre-commit` hook. It **finds its own build directory** rather than assuming one: any directory
   under the working tree holding a `fastidious`, newest first, but preferring a Debug build over a
@@ -174,6 +175,9 @@ which is how one of them silently stopped checking its subject once already.
   closing clang-tidy sweeps. The default is every core; a machine that cannot take that sets
   `FASTIDIOUS_JOBS` once in a profile rather than passing the flag every run, and `-j` beats
   both.
+  **It fails first on a misfiled backlog entry** - a `tests/backlog` program that has started
+  passing, or a `tests/backlog/negative` one that has started being refused - by the same
+  definition `status.sh` uses, so that the promotion is not left to someone remembering to look.
   For every `*.py` file under
   `tests/` (excluding `tests/negative/` and `tests/backlog/`, smallest file first) it: runs
   `mypy --strict`, `pyflakes3`, `pylint`; diffs the tokenizer's output against

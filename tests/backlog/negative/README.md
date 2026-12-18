@@ -9,10 +9,10 @@ It is the mirror of the directory above. There, a file is meant to work and does
 yet, and passing is the news. Here, a file is meant to be refused and is not yet, and
 being refused is the news.
 
-`tools/status.sh` runs `fastidious` over each and says which have started being
-refused. `tools/pre-commit.sh` prunes the whole of `tests/backlog`, so nothing here is
-linted, built or run by the gate - a file that is accepted on purpose would fail it by
-definition, exactly as a backlog program does.
+`tools/status.sh` and `tools/pre-commit.sh` both run `fastidious` over each and say
+which have started being refused, the gate failing on one. Nothing here is linted or
+built by the gate - a file that is accepted on purpose would fail that by definition,
+exactly as a backlog program does.
 
 ## Why neither directory next door will hold these
 

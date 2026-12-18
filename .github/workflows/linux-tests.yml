@@ -69,22 +69,12 @@ jobs:
           clang-tidy --version | head -2 | tail -1
           cppcheck --version
 
-      # tools/status.sh reads ./build_debug by name, and tools/pre-commit.sh prefers a
-      # Debug build over a newer one of any other kind - a Release build defines NDEBUG,
-      # which compiles out the assert()s the suite leans on.
+      # tools/pre-commit.sh prefers a Debug build over a newer one of any other kind - a
+      # Release build defines NDEBUG, which compiles out the assert()s the suite leans on.
       - name: Configure and build
         run: |
           cmake -B build_debug -S . -DCMAKE_BUILD_TYPE=Debug
           cmake --build build_debug --parallel
 
-      # First, because it is minutes rather than an hour and it says whether every test
-      # is in the category it claims to be in.
-      - name: Categories
-        run: tools/status.sh
-
-      # Run even when the step above failed. status.sh reports only which file is in
-      # the wrong category; pre-commit.sh is the one that prints the difference, and
-      # stopping at the first of the two leaves a failure with nothing to read.
       - name: The suite
-        if: ${{ !cancelled() }}
         run: tools/pre-commit.sh
