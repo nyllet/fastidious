@@ -63,7 +63,10 @@ namespace format_spec {
          ++at;
       }
       while (at < spec.size() && std::isdigit(static_cast<unsigned char>(spec[at])) != 0) {
-         parts.width = parts.width * 10 + static_cast<unsigned long>(spec[at] - '0');
+         //stopping once past what is accepted keeps a long run of digits from wrapping
+         if (parts.width <= widest) {
+            parts.width = parts.width * 10 + static_cast<unsigned long>(spec[at] - '0');
+         }
          ++at;
       }
       if (at < spec.size() && spec[at] == '.') {

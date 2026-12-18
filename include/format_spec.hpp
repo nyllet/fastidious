@@ -31,6 +31,13 @@
  */
 namespace format_spec {
 
+   /**
+    * @brief The widest width or precision both standard libraries' std::format accept.
+    *
+    * libstdc++ keeps them in sixteen bits. python takes far more, and pads to it.
+    */
+   inline constexpr unsigned long widest = 65535;
+
    /** @brief A spec taken apart, as both languages write it. */
    struct Parts {
       /** @brief Whether the whole spec was read. python's ',' grouping and '=' alignment are not. */
@@ -45,7 +52,7 @@ namespace format_spec {
       bool alternateForm {false};
       /** @brief Whether a '0' stands in front of the width. */
       bool zeroFlag {false};
-      /** @brief How wide to pad to, 0 for a spec that does not say. */
+      /** @brief How wide to pad to, 0 for a spec that does not say, and past widest no further. */
       unsigned long width {0};
       /** @brief The digits after the '.', empty where none was written. */
       std::string precision;

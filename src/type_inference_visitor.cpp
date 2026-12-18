@@ -3428,6 +3428,17 @@ void TypeInferenceVisitor::refuseUnusableFormatSpec(const FstringMiddleNode& pla
       report_error(placeholder.getLocation(), "fastidious has no c++ meaning for the format spec '" + spec + "' yet");
       return;
    }
+   //the precision is compared by its length first, being any number of digits
+   const std::string precision = parts.precision.substr(parts.precision.find_first_not_of('0') == std::string::npos
+                                                           ? parts.precision.size()
+                                                           : parts.precision.find_first_not_of('0'));
+   const std::string widest = std::to_string(format_spec::widest);
+   if (parts.width > format_spec::widest || precision.size() > widest.size()
+       || (precision.size() == widest.size() && precision > widest)) {
+      report_error(placeholder.getLocation(), "the format spec '" + spec + "' asks for a width or a precision over "
+                                                 + widest + ", which is more than c++'s std::format accepts");
+      return;
+   }
    const Type held = en->getType();
    if (held.is(BuiltinType::List) || held.is(BuiltinType::Tuple) || held.is(BuiltinType::Set)
        || held.is(BuiltinType::Dict) || held.is(BuiltinType::Instance)) {

@@ -1,0 +1,2 @@
+tests/negative/datatypes/format_width_cpp_cannot_take.py:16.18 [ERROR] the format spec '050000162' asks for a width or a precision over 65535, which is more than c++'s std::format accepts
+tests/negative/datatypes/format_width_cpp_cannot_take.py:17.17 [ERROR] the format spec '.65536f' asks for a width or a precision over 65535, which is more than c++'s std::format accepts
