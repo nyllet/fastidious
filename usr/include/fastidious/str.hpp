@@ -54,8 +54,8 @@ namespace fastidious {
        * as one character each anyway.
        */
       inline bool isSpace(char c) {
-         return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r' ||
-                (c >= '\x1c' && c <= '\x1f');
+         return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r'
+             || (c >= '\x1c' && c <= '\x1f');
       }
    }
 

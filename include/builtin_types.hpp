@@ -247,8 +247,8 @@ public:
       if (first.is(BuiltinType::Int) && second.is(BuiltinType::Float)) {
          return second;
       }
-      const bool aContainer = first.is(BuiltinType::List) || first.is(BuiltinType::Set)
-                           || first.is(BuiltinType::Dict) || first.is(BuiltinType::Tuple);
+      const bool aContainer = first.is(BuiltinType::List) || first.is(BuiltinType::Set) || first.is(BuiltinType::Dict)
+                           || first.is(BuiltinType::Tuple);
       if (!aContainer || first.myKind != second.myKind || first.myParameters.size() != second.myParameters.size()) {
          return first;
       }

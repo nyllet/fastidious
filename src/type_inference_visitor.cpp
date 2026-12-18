@@ -849,8 +849,7 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
       method = method->getParent();
    }
    if (asn.isAugmented() && method != nullptr && method->getName() == "__init__") {
-      report_error(asn.getLocation(),
-                   "'" + class_table->getName() + "' has no attribute '" + field->getName() + "'");
+      report_error(asn.getLocation(), "'" + class_table->getName() + "' has no attribute '" + field->getName() + "'");
       return;
    }
    attribute->setType(asn.getRightExpression()->getType());
@@ -1153,7 +1152,7 @@ namespace {
          if (isANumber(declared[at]) && isANumber(given[at]) && !narrows) {
             continue;
          }
-         return ElementMismatch{.container = annotation, .at = at, .given = given[at], .declared = declared[at]};
+         return ElementMismatch {.container = annotation, .at = at, .given = given[at], .declared = declared[at]};
       }
       return std::nullopt;
    }
@@ -1174,8 +1173,7 @@ namespace {
 void TypeInferenceVisitor::refuseElementsTheAnnotationCannotHold(const yy::location& where, const Type& annotation,
                                                                  const Type& assigned) {
    //a container given where one or None was declared is compared with the container
-   if (annotation.is(BuiltinType::Optional) && !assigned.is(BuiltinType::Optional)
-       && !assigned.is(BuiltinType::None)) {
+   if (annotation.is(BuiltinType::Optional) && !assigned.is(BuiltinType::Optional) && !assigned.is(BuiltinType::None)) {
       refuseElementsTheAnnotationCannotHold(where, annotation.getValueType(), assigned);
       return;
    }
@@ -1942,8 +1940,8 @@ void TypeInferenceVisitor::refuseAttributeOfABuiltin(const MemberAccessExpr& acc
                          && (name == "real" || name == "imag"
                              || (!receiver.is(BuiltinType::Float) && (name == "numerator" || name == "denominator")));
    if (pythonHasIt) {
-      report_error(access.getLocation(),
-                   "'" + describe(receiver) + "." + name + "' is not supported yet: fastidious has no c++ meaning for it");
+      report_error(access.getLocation(), "'" + describe(receiver) + "." + name
+                                            + "' is not supported yet: fastidious has no c++ meaning for it");
       return;
    }
    report_error(access.getLocation(), "'" + describe(receiver) + "' has no attribute '" + name + "'");
