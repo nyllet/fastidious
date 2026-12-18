@@ -1,1 +1,2 @@
-tests/negative/keywords/class/attribute_added_to_before_it_has_a_value.py:16.9-24 [ERROR] 'Pizza' has no attribute 'ingredients'
+tests/negative/keywords/class/attribute_added_to_before_it_has_a_value.py:17.9-24 [ERROR] 'Pizza' has no attribute 'ingredients'
+tests/negative/keywords/class/attribute_added_to_before_it_has_a_value.py:30.13-22 [ERROR] 'Tally' has no attribute 'count'
