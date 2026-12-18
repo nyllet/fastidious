@@ -7,6 +7,7 @@ condition is the test an `if` would make:
     name or "stranger"        !name.empty() ? name : "stranger"
     count and other           count ? other : count
     a or b or "anon"          !a.empty() ? a : !b.empty() ? b : "anon"
+    a and b and c             a ? (b ? c : b) : a
     text or "nothing"         the value text holds, where it holds a true one
 
 A chain is one conditional per operand whichever way it was bracketed, and an optional
@@ -39,6 +40,7 @@ def pick(name: str, count: int, other: int, text: str | None) -> None:
     print(-(count or other))
     first = name and PUNCTUATION
     print(first)
+    print(count and other and count)
 
 
 def main() -> None:
