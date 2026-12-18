@@ -1481,27 +1481,29 @@ namespace {
     *
     * The guard's block becomes main()'s body only where the module declares no main()
     * of its own. Where it declares one, that function is the entry point and the block
-    * is written nowhere at all - so the only statements that may stand in it are the
-    * ones the generated program performs anyway: calling main, which is what starting
-    * it does, and sys.exit around that call, main answering None so python leaves with
-    * 0 exactly as the generated main returns 0.
+    * is written nowhere at all - so the only statement that may stand in it is the one
+    * the generated program performs anyway: calling main, which is what starting it does.
     */
    bool handsOverToMain(const StatementNode* statement) {
       const auto* const expressionStatement = dynamic_cast<const ExpressionStatement*>(statement);
-      if (expressionStatement == nullptr) {
+      return expressionStatement != nullptr && nameOfCallee(expressionStatement->getExpression()) == "'main()'";
+   }
+
+   /** Whether a statement is 'sys.exit(main())', handing on what main answers. */
+   bool exitsWithWhatMainAnswers(const StatementNode* statement) {
+      const auto* const expressionStatement = dynamic_cast<const ExpressionStatement*>(statement);
+      const ExpressionNode* const called
+         = expressionStatement == nullptr ? nullptr : expressionStatement->getExpression();
+      if (nameOfCallee(called) != "'sys.exit()'") {
          return false;
       }
-      const ExpressionNode* called = expressionStatement->getExpression();
-      if (nameOfCallee(called) == "'sys.exit()'") {
-         const ArgumentListNode* passed = dynamic_cast<const CallExpr*>(called)->getArguments();
-         if (passed == nullptr || passed->getArguments().size() != 1) {
-            return false;
-         }
-         const ExpressionNode* only = passed->getArguments().front().get();
-         const auto* const positional = dynamic_cast<const PositionalArgument*>(only);
-         called = positional == nullptr ? only : positional->getArgument();
+      const ArgumentListNode* const passed = dynamic_cast<const CallExpr*>(called)->getArguments();
+      if (passed == nullptr || passed->getArguments().size() != 1) {
+         return false;
       }
-      return nameOfCallee(called) == "'main()'";
+      const ExpressionNode* const only = passed->getArguments().front().get();
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(only);
+      return nameOfCallee(positional == nullptr ? only : positional->getArgument()) == "'main()'";
    }
 
    /**
@@ -1544,6 +1546,12 @@ void SemanticValidator::validateMainGuard(const IfStatement& guard, bool declare
       return;
    }
    for (const auto& inTheGuard : guard.getThenStatements()->getStatements()) {
+      //main answers None, which is all an entry point may answer here - mypy's sentence
+      if (exitsWithWhatMainAnswers(inTheGuard.get())) {
+         report_error(inTheGuard->getLocation(),
+                      "'main' does not return a value (it only ever returns None): call it on its own");
+         continue;
+      }
       if (!isComment(inTheGuard.get()) && !handsOverToMain(inTheGuard.get())) {
          report_error(inTheGuard->getLocation(),
                       "this module declares a 'main()', which is where it "

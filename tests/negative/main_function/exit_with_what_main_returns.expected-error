@@ -1,0 +1,1 @@
+tests/negative/main_function/exit_with_what_main_returns.py:20.5-20 [ERROR] 'main' does not return a value (it only ever returns None): call it on its own
