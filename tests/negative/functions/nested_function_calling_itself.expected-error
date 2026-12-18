@@ -1,0 +1,1 @@
+tests/negative/functions/nested_function_calling_itself.py:17.16-19 [ERROR] 'down' calls itself, which a nested function cannot do yet. Declare it outside the function

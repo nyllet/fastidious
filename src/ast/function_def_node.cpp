@@ -140,9 +140,14 @@ FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location&
    if (type_hint.is(BuiltinType::Unknown) && name != "__init__") {
       myparser->error(loc, std::string("Syntax error. Missing type hint for '") + name + "'.");
    }
+   //every block opens a table, so the one around this function's own is the module's,
+   //a class body's, or one inside another function
+   const SymbolTable* const enclosing = mySymbolTable == nullptr ? nullptr : mySymbolTable->getParent();
+   myIsNested = enclosing != nullptr && enclosing->getParent() != nullptr && !enclosing->isClassScope();
    //a name beginning with '__' is either private or a dunder, and neither is part
-   //of the class's public interface, so neither needs a docstring
-   if (docstring.empty() && !name.starts_with("__")) {
+   //of the class's public interface, so neither needs a docstring. Nor does a nested
+   //function, which pylint does not ask one of
+   if (docstring.empty() && !name.starts_with("__") && !myIsNested) {
       myparser->error(loc, std::string("Syntax error. Missing docstring for '") + name + "'.");
    }
    //Whether this is a method at all is a question for the enclosing scope: the lexer
@@ -167,6 +172,9 @@ FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location&
       if (symbol != nullptr) {
          symbol->setType(type_hint);
          symbol->markAsFunction();
+         if (myIsNested) {
+            symbol->markAsNestedFunction();
+         }
          if (myIsStatic) {
             //a call reaches it through the class name, which is refused for a method
             symbol->markAsStaticMethod();
@@ -344,6 +352,7 @@ std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() con
    retval->setComment(getComment()); //whatever was written above the def
    retval->setPrivate(SymbolTable::isPrivateName(name));
    retval->setStatic(myIsStatic);
+   retval->setLocal(myIsNested);
    retval->setStreamOperator(declaring != nullptr && (name == "__str__" || (name == "__repr__" && !besideAStr)));
    //whether the body writes anything of the instance is the symbol's to answer: it was
    //settled across the whole class while the types were worked out, and the ir carries
@@ -561,6 +570,10 @@ bool FunctionDefNode::isMemberFunction() const {
    return isClassMember;
 }
 
+bool FunctionDefNode::isNested() const {
+   return myIsNested;
+}
+
 bool FunctionDefNode::isStatic() const {
    return myIsStatic;
 }
@@ -571,6 +584,15 @@ void FunctionDefNode::setClassMember(bool mem) {
 
 namespace ir {
    bool FunctionDefNode::needsStatementTerminator() const {
-      return false;
+      //a lambda is the value of a declaration, which ends like any other
+      return myIsLocal;
+   }
+
+   bool FunctionDefNode::isLocal() const {
+      return myIsLocal;
+   }
+
+   void FunctionDefNode::setLocal(bool local) {
+      myIsLocal = local;
    }
 }

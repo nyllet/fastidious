@@ -1,0 +1,9 @@
+tests/negative/functions/nested_function_using_the_names_around_it.py:19.24-29 [ERROR] 'factor' belongs to the function 'times' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:19.33-38 [ERROR] 'offset' belongs to the function 'times' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:29.9-13 [ERROR] 'total' belongs to the function 'doubled' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:30.16-20 [ERROR] 'total' belongs to the function 'doubled' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:40.9-13 [ERROR] 'total' belongs to the function 'bump' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:53.16-20 [ERROR] 'twice' belongs to the function 'four_times' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:53.22-26 [ERROR] 'twice' belongs to the function 'four_times' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:69.20-23 [ERROR] 'self' belongs to the function 'squared' is nested in, and a nested function cannot use its names yet
+tests/negative/functions/nested_function_using_the_names_around_it.py:69.32-35 [ERROR] 'self' belongs to the function 'squared' is nested in, and a nested function cannot use its names yet

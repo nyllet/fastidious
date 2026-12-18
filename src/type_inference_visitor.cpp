@@ -3527,10 +3527,14 @@ void TypeInferenceVisitor::refuseGeneratorChangingAParameter(const FunctionDefNo
 }
 
 void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
+   const bool enclosingInsideMain = isInsideMain;
    if (fdn->isMain()) {
       hasProperMainFunction = true;
       isInsideMain = true;
+   } else if (fdn->isNested()) {
+      isInsideMain = false;
    }
+   SymbolTable* const enclosingTable = current_symbol_table;
    current_symbol_table = fdn->getCurrentSymbolTable();
    //the method whose body this is, so that what it writes can be recorded against it.
    //A function outside a class has no instance to write to and marks nothing
@@ -3560,7 +3564,8 @@ void TypeInferenceVisitor::visit(const FunctionDefNode* fdn) {
    methodBeingWalked = enclosingMethod;
    recordChangedParameters(*fdn);
    refuseChangedOptionalParameters(*fdn);
-   isInsideMain = false;
+   isInsideMain = fdn->isNested() && enclosingInsideMain;
+   current_symbol_table = enclosingTable;
 }
 
 void TypeInferenceVisitor::visit(const IfStatement* is) {

@@ -319,6 +319,10 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
    noteTargetInFinally(asn->getLeftExpression());
    noteLocalDeclared(*asn, target);
+   //'x += 1' reads x as well, which is where it is reported
+   if (target != nullptr && !asn->isAugmented()) {
+      refuseNameOfTheEnclosingFunction(target->getName(), target->getLocation());
+   }
    if (target != nullptr && current_symbol_table != nullptr && current_symbol_table->getParent() == nullptr) {
       const std::string& declared = target->getName();
       const bool isModuleDunder = declared.starts_with("__") && declared.ends_with("__");
@@ -2460,10 +2464,25 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    insideTheEnterMethod = fdn->getName() == "__enter__";
    const bool enclosingGenerator = std::exchange(insideAGenerator, fdn->getReturnType().is(BuiltinType::Iterator));
    const bool enclosingYield = std::exchange(sawAYield, false);
+   const bool enclosingInsideMain = isInsideMain;
    if (fdn->isMain()) {
       hasProperMainFunction = true;
       isInsideMain = true;
+   } else if (fdn->isNested()) {
+      //its body is a lambda's, which main's arguments do not reach
+      isInsideMain = false;
    }
+   const SymbolTable* const enclosingNestedScope = nestedScope;
+   const std::string enclosingNestedName = nestedName;
+   if (fdn->isNested()) {
+      nestedScope = fdn->getCurrentSymbolTable();
+      nestedName = fdn->getName();
+      if (fdn->getReturnType().is(BuiltinType::Iterator)) {
+         report_error(fdn->getLocation(), "'" + fdn->getName() + "' is a generator, which a nested function cannot "
+                                                                  "be yet. Declare it outside the function");
+      }
+   }
+   SymbolTable* const enclosingTable = current_symbol_table;
    current_symbol_table = fdn->getCurrentSymbolTable();
    const ParameterList* parameters = fdn->getParameters();
    //__exit__ becomes a destructor, which takes nothing, so its three exception
@@ -2537,6 +2556,12 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    sawAYield = enclosingYield;
    reportUnreadLocals();
    namesUsed = enclosingNamesUsed;
+   //a name the nested function reached for is one the enclosing function uses, and
+   //reporting it unused would be a second message about the one mistake
+   if (!fdn->isNested()) {
+      namesReachedFromInside.clear();
+   }
+   namesUsed.insert(namesReachedFromInside.begin(), namesReachedFromInside.end());
    //a method that never mentions 'self' is a function that happens to live in a class.
    //c++ says so out loud: cppcheck answers 'can be static' for the member function this
    //generates, and tools/pre-commit.sh runs cppcheck over every generated project with
@@ -2558,11 +2583,68 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
                        + "' never uses 'self', so it is a function rather than a method. Write it with the "
                          "'@staticmethod' decorator, or have it use the instance");
    }
-   selfWasUsed = enclosingSelfWasUsed;
+   //what a nested function does with 'self' it does for the method around it
+   selfWasUsed = enclosingSelfWasUsed || (fdn->isNested() && selfWasUsed);
    forbiddenNames = enclosingForbidden;
    loopDepth = enclosingLoopDepth;
    insideTheEnterMethod = enclosingEnter;
-   isInsideMain = false;
+   isInsideMain = fdn->isNested() && enclosingInsideMain;
+   nestedScope = enclosingNestedScope;
+   nestedName = enclosingNestedName;
+   current_symbol_table = enclosingTable;
+}
+
+/**
+ * @brief Refuses a nested function using a name of the function it is nested in.
+ *
+ * It is written as a lambda that captures nothing yet, so the enclosing function's
+ * locals - its parameters, its variables and the functions nested beside this one -
+ * are out of its reach. Assigning one is refused too: python would make it a new
+ * local of the nested function, where c++ would see the outer one.
+ */
+void SemanticValidator::refuseNameOfTheEnclosingFunction(const std::string& name, const yy::location& where) {
+   if (nestedScope == nullptr) {
+      return;
+   }
+   bool leftTheNestedFunction = false;
+   for (const SymbolTable* scope = current_symbol_table; scope != nullptr; scope = scope->getParent()) {
+      if (scope->isClassScope()) {
+         continue; //skipped on the way out, as lookup() does
+      }
+      if (scope->lookupInThisScope(name) != nullptr) {
+         if (!leftTheNestedFunction || scope->getParent() == nullptr) {
+            return;
+         }
+         namesReachedFromInside.insert(name);
+         if (name == nestedName) {
+            report_error(where, "'" + name + "' calls itself, which a nested function cannot do yet. "
+                                             "Declare it outside the function");
+         } else {
+            report_error(where, "'" + name + "' belongs to the function '" + nestedName
+                                   + "' is nested in, and a nested function cannot use its names yet");
+         }
+         return;
+      }
+      leftTheNestedFunction = leftTheNestedFunction || scope == nestedScope;
+   }
+}
+
+/**
+ * @brief Refuses a nested function named above its def.
+ *
+ * It is a local, bound when the def runs: python raises UnboundLocalError for a call
+ * above it, and the lambda it becomes is not declared there either. mypy's words.
+ */
+void SemanticValidator::refuseNestedFunctionUsedBeforeItsDef(const NameExpr& ne) {
+   const Symbol* const symbol = current_symbol_table->lookup(ne.getName());
+   if (symbol == nullptr || !symbol->isNestedFunction()) {
+      return;
+   }
+   const yy::position& used = ne.getLocation().begin;
+   const yy::position& defined = symbol->getFirstLocation().begin;
+   if (used.line < defined.line || (used.line == defined.line && used.column < defined.column)) {
+      report_error(ne.getLocation(), "Name \"" + ne.getName() + "\" is used before definition");
+   }
 }
 
 /**
@@ -2931,6 +3013,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //text: whether anything was left to read it
    noteReadOf(current_symbol_table->lookup(ne->getName()));
    noteLocalRead(current_symbol_table->lookup(ne->getName()));
+   refuseNameOfTheEnclosingFunction(ne->getName(), ne->getLocation());
+   refuseNestedFunctionUsedBeforeItsDef(*ne);
    //no naming convention is enforced from here, and a use is the wrong place for one
    //anyway: a name used ten times would be reported ten times. A class name is already
    //checked where it is declared, by SymbolTable::classNameProblem.

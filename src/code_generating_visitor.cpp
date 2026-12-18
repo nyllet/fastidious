@@ -1209,7 +1209,34 @@ void CodeGeneratingVisitor::visit(const ir::FunctionDefNode* fdn) {
    if (!fdn->getDocString().empty()) {
       writeDocComment(fdn->getDocString());
    }
+   if (fdn->isLocal()) {
+      writeLambda(*fdn);
+      return;
+   }
    writeFunctionDefinition(fdn);
+}
+
+/**
+ * @brief A nested function, as the lambda a local of the enclosing function holds.
+ *
+ * c++ has no function inside a function. A lambda is the local python's def binds,
+ * and a return in its body leaves the lambda, never the main it may stand in.
+ */
+void CodeGeneratingVisitor::writeLambda(const ir::FunctionDefNode& fdn) {
+   *currentStream.top() << "const auto " << fdn.getName() << " = [](";
+   if (fdn.getParameters() != nullptr) {
+      fdn.getParameters()->accept(this);
+   }
+   *currentStream.top() << ") -> " << type_to_string(fdn.getReturnType()) << " {\n";
+   const bool enclosingInsideMain = std::exchange(isInsideMain, false);
+   const Type enclosingReturnType = std::exchange(currentReturnType, fdn.getReturnType());
+   SymbolTable* const enclosingTable = current_symbol_table;
+   current_symbol_table = fdn.getStatements()->getSymbolTable();
+   fdn.getStatements()->accept(this);
+   current_symbol_table = enclosingTable;
+   currentReturnType = enclosingReturnType;
+   isInsideMain = enclosingInsideMain;
+   *currentStream.top() << "\n}";
 }
 
 /**

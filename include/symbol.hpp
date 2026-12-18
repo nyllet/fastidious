@@ -196,6 +196,9 @@ public:
    bool isFunction() const;
 
    void markAsFunction();
+   /** Whether the function was declared inside another one, which makes it a local of that one. */
+   bool isNestedFunction() const;
+   void markAsNestedFunction();
    /**
     * Whether '@staticmethod' declared this method.
     *
@@ -252,6 +255,7 @@ private:
    std::set<std::size_t> myParametersRead;
    std::size_t myRequiredParameterCount {0};
    bool myIsFunction {false};
+   bool myIsNestedFunction {false};
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};

@@ -1,0 +1,1 @@
+tests/negative/functions/nested_function_declared_twice.py:17.5-7 [ERROR] Name "twice" already defined on line 14

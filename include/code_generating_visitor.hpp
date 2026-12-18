@@ -174,6 +174,7 @@ private:
    void writeDeclarations(const ir::FunctionDefList*);
    void writeDeclarationOf(const ir::AssignStatementNode&, const ir::NameExpr& target);
    void writeFunctionDefinition(const ir::FunctionDefNode*);
+   void writeLambda(const ir::FunctionDefNode&);
    void writeFunctionSignature(const ir::FunctionDefNode*);
    [[nodiscard]] std::pair<std::string, std::string> streamOperatorNames(const ir::FunctionDefNode&) const;
    std::string renderedMainBody(const ir::StatementList& body, const SymbolTable* scope);

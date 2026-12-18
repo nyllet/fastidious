@@ -1,0 +1,1 @@
+tests/negative/functions/nested_function_called_above_its_def.py:13.13-17 [ERROR] Name "twice" is used before definition

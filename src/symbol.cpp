@@ -198,6 +198,14 @@ void Symbol::markAsFunction() {
    myIsFunction = true;
 }
 
+bool Symbol::isNestedFunction() const {
+   return myIsNestedFunction;
+}
+
+void Symbol::markAsNestedFunction() {
+   myIsNestedFunction = true;
+}
+
 bool Symbol::isStaticMethod() const {
    return myIsStaticMethod;
 }

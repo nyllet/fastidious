@@ -106,6 +106,9 @@ namespace ir {
       bool isUsingCommandLineArguments() const override;
       bool needsStatementTerminator() const override;
       void setPrivate(bool);
+      /** Whether this is a local of the function around it, written as a lambda. */
+      bool isLocal() const;
+      void setLocal(bool);
 
    private:
       bool myIsPrivate {false};
@@ -114,6 +117,7 @@ namespace ir {
       bool myOverrides {false};
       bool myOnlyReads {false};
       bool myIsStreamOperator {false};
+      bool myIsLocal {false};
       std::string myInertFlag;
       std::string myBaseName;
       std::string myBaseHeader;
@@ -154,6 +158,8 @@ public:
    const StatementList* getStatements() const;
    bool isMain() const;
    bool isMemberFunction() const;
+   /** Whether this was declared inside another function, whose local it then is. */
+   bool isNested() const;
    /** Whether '@staticmethod' was written above the def. */
    bool isStatic() const;
    void setClassMember(bool);
@@ -163,6 +169,7 @@ private:
    std::optional<std::size_t> baseInitialiserPosition() const;
    bool isClassMember;
    bool myIsStatic {false};
+   bool myIsNested {false};
    std::string name;
    std::unique_ptr<ParameterList> parameterList;
    Type myReturnType;

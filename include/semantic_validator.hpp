@@ -140,6 +140,12 @@ public:
    std::map<const Symbol*, std::vector<std::vector<const StatementList*>>> localsRead;
    void noteLocalDeclared(const AssignStatementNode&, const NameExpr* target);
    void noteLocalRead(const Symbol*);
+   //the own scope of the innermost nested function being walked, and its name
+   const SymbolTable* nestedScope {nullptr};
+   std::string nestedName;
+   std::set<std::string> namesReachedFromInside;
+   void refuseNameOfTheEnclosingFunction(const std::string& name, const yy::location& where);
+   void refuseNestedFunctionUsedBeforeItsDef(const NameExpr&);
    void refuseScopeThatCanBeReduced();
    void refuseAttributeThatIsNotAName(const MemberAccessExpr& access);
    void refuseAttributeOfAModuleFunction(const MemberAccessExpr& access);
