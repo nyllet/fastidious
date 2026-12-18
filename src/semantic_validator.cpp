@@ -2453,6 +2453,25 @@ void SemanticValidator::refuseMissingBaseInitialiser(const FunctionDefNode& fdn)
    }
 }
 
+void SemanticValidator::refuseUnannotatedParameters(const FunctionDefNode& fdn) {
+   const ParameterList* const parameters = fdn.getParameters();
+   if (parameters == nullptr) {
+      return;
+   }
+   bool isFirst = true;
+   for (const auto& i : parameters->getParameters()) {
+      //'self' names the object a method is already bound to, and carries no
+      //annotation in python either
+      const bool isSelf = isFirst && fdn.isMemberFunction() && i->getName() == "self";
+      isFirst = false;
+      if (!isSelf && i->getType().is(BuiltinType::Unknown)) {
+         report_error(i->getLocation(),
+                      std::string("Missing type hint for parameter '") + i->getName() + "' of '" + fdn.getName() + "'");
+      }
+      validateType(i->getType(), i->getLocation());
+   }
+}
+
 void SemanticValidator::visit(const FunctionDefNode* fdn) {
    refusePassInADocumentedBody(*fdn);
    refuseCLibraryName(*fdn);
@@ -2484,31 +2503,19 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    }
    SymbolTable* const enclosingTable = current_symbol_table;
    current_symbol_table = fdn->getCurrentSymbolTable();
-   const ParameterList* parameters = fdn->getParameters();
    //__exit__ becomes a destructor, which takes nothing, so its three exception
    //parameters vanish. python still requires them and mypy --strict still wants them
    //annotated - and 'object' is the honest annotation there - so the annotations are
    //left unchecked rather than being made to name a c++ type they never reach
    const bool isExit = fdn->isMemberFunction() && fdn->getName() == "__exit__";
-   if (parameters != nullptr && !isExit) {
-      bool isFirst = true;
-      for (const auto& i : parameters->getParameters()) {
-         //'self' names the object a method is already bound to, and carries no
-         //annotation in python either
-         const bool isSelf = isFirst && fdn->isMemberFunction() && i->getName() == "self";
-         isFirst = false;
-         if (!isSelf && i->getType().is(BuiltinType::Unknown)) {
-            report_error(i->getLocation(), std::string("Missing type hint for parameter '") + i->getName() + "' of '"
-                                              + fdn->getName() + "'");
-         }
-         validateType(i->getType(), i->getLocation());
-      }
+   if (!isExit) {
+      refuseUnannotatedParameters(*fdn);
    }
    const std::vector<std::string> enclosingForbidden = forbiddenNames;
    if (isExit) {
       forbiddenNames.clear();
       bool isFirst = true;
-      for (const auto& i : parameters->getParameters()) {
+      for (const auto& i : fdn->getParameters()->getParameters()) {
          if (!isFirst) {
             forbiddenNames.push_back(i->getName());
          }

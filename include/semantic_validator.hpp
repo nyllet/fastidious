@@ -198,6 +198,7 @@ public:
    void visitFinally(const FinallyClause&, const std::vector<const ReturnStatement*>& returns);
    void refuseBroadHandler(const ExceptClause&);
    void refuseMissingBaseInitialiser(const FunctionDefNode&);
+   void refuseUnannotatedParameters(const FunctionDefNode&);
    void validateDelMethod(const FunctionDefNode&);
    void validateManagedWith(const WithStatement&);
    void validateWith(const WithStatement&);

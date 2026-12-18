@@ -17,6 +17,7 @@
  */
 
 #include <memory>
+#include <string>
 #include "ast/call_expr.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/expression_statement.hpp"

@@ -126,6 +126,39 @@ namespace {
       }
    }
 
+   //what a call needs to know about the function, kept on its name's symbol
+   void recordOnItsSymbol(Symbol& symbol, const Type& type_hint, const ParameterList* parameterList, bool isNested,
+                          bool isStatic) {
+      symbol.setType(type_hint);
+      symbol.markAsFunction();
+      if (isNested) {
+         symbol.markAsNestedFunction();
+      }
+      if (isStatic) {
+         //a call reaches it through the class name, which is refused for a method
+         symbol.markAsStaticMethod();
+      }
+      if (parameterList == nullptr) {
+         return;
+      }
+      std::vector<std::string> names;
+      names.reserve(parameterList->getParameters().size());
+      std::ranges::transform(parameterList->getParameters(), std::back_inserter(names),
+                             [](const auto& parameter) { return parameter->getName(); });
+      symbol.setParameterNames(std::move(names));
+      std::vector<Type> types;
+      types.reserve(parameterList->getParameters().size());
+      std::ranges::transform(parameterList->getParameters(), std::back_inserter(types),
+                             [](const auto& parameter) { return parameter->getType(); });
+      symbol.setParameterTypes(std::move(types));
+      //a parameter with a default may be left out of a call, so the names say
+      //how many arguments a call may pass and this says how few
+      symbol.setRequiredParameterCount(
+         static_cast<std::size_t>(std::ranges::count_if(parameterList->getParameters(), [](const auto& parameter) {
+         return parameter->getDefaultValue() == nullptr;
+      })));
+   }
+
 }
 
 FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location& loc, const std::string& nm,
@@ -170,32 +203,7 @@ FunctionDefNode::FunctionDefNode(yy::parser* const myparser, const yy::location&
    if (mySymbolTable != nullptr && mySymbolTable->getParent() != nullptr) {
       Symbol* const symbol = mySymbolTable->getParent()->lookupInThisScope(name);
       if (symbol != nullptr) {
-         symbol->setType(type_hint);
-         symbol->markAsFunction();
-         if (myIsNested) {
-            symbol->markAsNestedFunction();
-         }
-         if (myIsStatic) {
-            //a call reaches it through the class name, which is refused for a method
-            symbol->markAsStaticMethod();
-         }
-         if (parameterList != nullptr) {
-            std::vector<std::string> names;
-            names.reserve(parameterList->getParameters().size());
-            std::ranges::transform(parameterList->getParameters(), std::back_inserter(names),
-                                   [](const auto& parameter) { return parameter->getName(); });
-            symbol->setParameterNames(std::move(names));
-            std::vector<Type> types;
-            types.reserve(parameterList->getParameters().size());
-            std::ranges::transform(parameterList->getParameters(), std::back_inserter(types),
-                                   [](const auto& parameter) { return parameter->getType(); });
-            symbol->setParameterTypes(std::move(types));
-            //a parameter with a default may be left out of a call, so the names say
-            //how many arguments a call may pass and this says how few
-            symbol->setRequiredParameterCount(static_cast<std::size_t>(
-               std::ranges::count_if(parameterList->getParameters(),
-                                     [](const auto& parameter) { return parameter->getDefaultValue() == nullptr; })));
-         }
+         recordOnItsSymbol(*symbol, type_hint, parameterList.get(), myIsNested, myIsStatic);
       }
    }
    if (name == "main") {
