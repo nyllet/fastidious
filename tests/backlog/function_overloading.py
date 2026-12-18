@@ -2,7 +2,7 @@
 
 NOT SUPPORTED YET. fastidious rejects this with
 
-    Failed to insert 'print_me' into the symbol table: it already exists
+    Name "print_me" already defined on line 17
 
 because SymbolTable::insert() allows one symbol per name in a scope. Overloading
 needs a name to carry several declarations and a call to pick between them by

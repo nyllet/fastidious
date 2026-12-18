@@ -140,7 +140,8 @@ Symbol* SymbolTable::insert(const yy::location& loc, const std::string& name) {
    //what makes 'self.owner = owner' in a constructor work
    const auto iter = symbols_.find(name);
    if (iter != symbols_.end()) {
-      std::cerr << "Failed to insert '" << name << "' into the symbol table: it already exists" << '\n';
+      report(loc, "Name \"" + name + "\" already defined on line "
+                     + std::to_string(iter->second->getFirstLocation().begin.line));
       has_errors_ = true;
       return iter->second.get();
    }
