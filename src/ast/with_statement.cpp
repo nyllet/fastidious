@@ -71,8 +71,7 @@ namespace {
 }
 
 const CallExpr* WithStatement::getCall() const {
-   const auto* const call = dynamic_cast<const CallExpr*>(myExpression.get());
-   return call != nullptr && call->getMethodName().empty() ? call : nullptr;
+   return dynamic_cast<const CallExpr*>(myExpression.get());
 }
 
 const CallExpr* WithStatement::getOpenCall() const {

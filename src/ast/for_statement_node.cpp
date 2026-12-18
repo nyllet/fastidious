@@ -108,7 +108,7 @@ namespace {
     */
    const ArgumentListNode* rangeArgumentsOf(const ExpressionNode* iterable) {
       const auto* const call = dynamic_cast<const CallExpr*>(iterable);
-      if (call == nullptr || !call->getMethodName().empty()) {
+      if (call == nullptr) {
          return nullptr;
       }
       const auto* const callee = dynamic_cast<const NameExpr*>(call->getExpression());
@@ -177,7 +177,7 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
          method->getLeftExpression()->cloneAsIr(), std::make_unique<ir::NameExpr>("entries", Type()), Type());
       return markedReadOnlyByAsserts(std::make_unique<ir::ForStatementNode>(
          myLoopVariable, myValueVariable,
-         std::make_unique<ir::CallExpr>("", std::move(entries), std::make_unique<ir::ArgumentListNode>()),
+         std::make_unique<ir::CallExpr>(std::move(entries), std::make_unique<ir::ArgumentListNode>()),
          myStatements->cloneAsIr()));
    }
    //a std::optional is a range of its own, of no element or one, so the loop has to be

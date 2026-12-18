@@ -25,11 +25,10 @@ namespace ir {
 
    class CallExpr : public ir::ExpressionNode {
    public:
-      CallExpr(std::string, std::unique_ptr<ExpressionNode>, std::unique_ptr<ArgumentListNode>);
+      CallExpr(std::unique_ptr<ExpressionNode>, std::unique_ptr<ArgumentListNode>);
       void accept(CodeGeneratingVisitor*) const override;
       const ir::ArgumentListNode* getArguments() const;
       const ir::ExpressionNode* getExpression() const;
-      const std::string& getMethodName() const;
       std::set<std::string> getSourceIncludes() const override;
       Type getType() const override;
       bool isUsingCommandLineArguments() const override;
@@ -49,7 +48,6 @@ namespace ir {
    private:
       std::unique_ptr<ArgumentListNode> myArguments;
       std::unique_ptr<ExpressionNode> myExpression;
-      std::string myFunctionName;
       Type myResolvedType;
       bool myOwnsACopy {false};
    };
@@ -113,7 +111,6 @@ public:
    CallExpr() = delete;   //every expression comes from somewhere in the source
    CallExpr(const yy::location&, std::unique_ptr<ExpressionNode>);
    CallExpr(const yy::location&, std::unique_ptr<ExpressionNode>, std::unique_ptr<ArgumentListNode>);
-   CallExpr(const yy::location&, std::unique_ptr<ExpressionNode>, std::string, std::unique_ptr<ArgumentListNode>);
    CallExpr(const CallExpr&) = delete;
    CallExpr(CallExpr&&) = delete;
    CallExpr& operator=(const CallExpr&) = delete;
@@ -125,11 +122,9 @@ public:
    const ArgumentListNode* getArguments() const;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
    const ExpressionNode* getExpression() const;
-   const std::string& getMethodName() const;
    Type getType() const override;
 
 private:
    std::unique_ptr<ArgumentListNode> myArguments;
    std::unique_ptr<ExpressionNode> myExpression;
-   std::string myFunctionName;
 };

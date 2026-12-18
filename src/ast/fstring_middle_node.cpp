@@ -124,7 +124,7 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::loweredAsPaddedFloatTe
                                 ? std::string()
                                 : parts.fill + (parts.align.empty() ? ">" : parts.align) + std::to_string(parts.width);
    return std::make_unique<ir::FstringMiddleNode>(
-      std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments)), myString, padding);
+      std::make_unique<ir::CallExpr>(std::move(written), std::move(arguments)), myString, padding);
 }
 
 const std::string& FstringMiddleNode::getConversion() const {
@@ -156,7 +156,7 @@ namespace {
       written->setRuntimeHeader("fastidious/format.hpp");
       std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
       arguments->append(std::move(value));
-      return std::make_unique<ir::CallExpr>("", std::move(written), std::move(arguments));
+      return std::make_unique<ir::CallExpr>(std::move(written), std::move(arguments));
    }
 
    /**
@@ -225,8 +225,8 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streame
    if (!myFormatSpec.empty() && myExpression != nullptr && myExpression->getType().is(BuiltinType::Bool)) {
       std::unique_ptr<ir::ArgumentListNode> number = std::make_unique<ir::ArgumentListNode>();
       number->append(std::move(placeholder));
-      placeholder = std::make_unique<ir::CallExpr>(
-         "", std::make_unique<ir::NameExpr>("static_cast<int>", BuiltinType::Int), std::move(number));
+      placeholder = std::make_unique<ir::CallExpr>(std::make_unique<ir::NameExpr>("static_cast<int>", BuiltinType::Int),
+                                                   std::move(number));
    }
    return std::make_unique<ir::FstringMiddleNode>(std::move(placeholder), myString, loweredFormatSpec());
 }

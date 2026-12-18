@@ -97,7 +97,6 @@ namespace {
       std::unique_ptr<ir::ArgumentListNode> widened = std::make_unique<ir::ArgumentListNode>();
       widened->append(element.cloneAsIr());
       return std::make_unique<ir::CallExpr>(
-         "",
          std::make_unique<ir::NameExpr>("static_cast<" + (named.empty() ? std::string("double") : named) + ">",
                                         elementType),
          std::move(widened));

@@ -2673,7 +2673,7 @@ void TypeInferenceVisitor::refuseWrongArity(const CallExpr& call) {
       return;
    }
    const auto* const name = dynamic_cast<const NameExpr*>(call.getExpression());
-   if (name == nullptr || !call.getMethodName().empty()) {
+   if (name == nullptr) {
       return;
    }
    //a class is not a function that answers one: 'Dog(...)' runs __init__, and a class

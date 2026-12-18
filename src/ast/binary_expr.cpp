@@ -154,7 +154,7 @@ namespace {
       view->setRuntimeHeader("<string_view>");
       std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
       held->append(std::move(text));
-      return std::make_unique<ir::CallExpr>("", std::move(view), std::move(held));
+      return std::make_unique<ir::CallExpr>(std::move(view), std::move(held));
    }
 
 }
@@ -237,7 +237,7 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredIntegerComparison() const
    std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
    arguments->append(leftExpression->cloneAsIr());
    arguments->append(rightExpression->cloneAsIr());
-   return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+   return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
 }
 
 namespace {
@@ -316,8 +316,7 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredMixedContainerEquality() 
    std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
    arguments->append(leftExpression->cloneAsIr());
    arguments->append(rightExpression->cloneAsIr());
-   std::unique_ptr<ir::ExpressionNode> equal
-      = std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+   std::unique_ptr<ir::ExpressionNode> equal = std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
    return myOperation == BinaryOperation::EqEqual
            ? std::move(equal)
            : std::make_unique<ir::UnaryExpr>(UnaryOperation::Not, std::move(equal));
@@ -649,7 +648,7 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredRepetition() const {
    std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
    arguments->append(leftRepeats ? loweredAsAString(*leftExpression) : loweredAsAString(*rightExpression));
    arguments->append(leftRepeats ? rightExpression->cloneAsIr() : leftExpression->cloneAsIr());
-   return std::make_unique<ir::CallExpr>("", std::move(called), std::move(arguments));
+   return std::make_unique<ir::CallExpr>(std::move(called), std::move(arguments));
 }
 
 const ExpressionNode* BinaryExpr::comparedAgainstNone() const {
@@ -1010,8 +1009,8 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredDivision() const {
       std::unique_ptr<ir::ArgumentListNode> converted = std::make_unique<ir::ArgumentListNode>();
       converted->append(leftExpression->getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(*leftExpression)
                                                                             : std::move(left));
-      left = std::make_unique<ir::CallExpr>(
-         "", std::make_unique<ir::NameExpr>("static_cast<double>", BuiltinType::Float), std::move(converted));
+      left = std::make_unique<ir::CallExpr>(std::make_unique<ir::NameExpr>("static_cast<double>", BuiltinType::Float),
+                                            std::move(converted));
    }
    return std::make_unique<ir::BinaryExpr>(std::move(left), BinaryOperation::Slash, rightExpression->cloneAsIr());
 }
@@ -1043,7 +1042,7 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredPower() const {
    std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>(
       isAnInt ? "fastidious::power" : (isASquareRoot ? "std::sqrt" : "std::pow"), getType());
    callee->setRuntimeHeader(isAnInt ? "fastidious/arithmetic.hpp" : "<cmath>");
-   return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+   return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
 }
 
 namespace ir {

@@ -91,7 +91,7 @@ namespace {
       std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
       arguments->append(std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {1}));
       arguments->append(character.cloneAsIr());
-      std::unique_ptr<ir::CallExpr> owned = std::make_unique<ir::CallExpr>("", std::move(built), std::move(arguments));
+      std::unique_ptr<ir::CallExpr> owned = std::make_unique<ir::CallExpr>(std::move(built), std::move(arguments));
       owned->setOwnsACopy();
       return owned;
    }
@@ -111,7 +111,7 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expre
    wrapper->setRuntimeHeader("<string>");
    std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
    held->append(expression.cloneAsIr());
-   std::unique_ptr<ir::CallExpr> owned = std::make_unique<ir::CallExpr>("", std::move(wrapper), std::move(held));
+   std::unique_ptr<ir::CallExpr> owned = std::make_unique<ir::CallExpr>(std::move(wrapper), std::move(held));
    //streaming one needs no copy: std::cout takes a view and a literal as they are
    owned->setOwnsACopy();
    return owned;
@@ -154,7 +154,7 @@ namespace {
                                                 const Type& answer) {
       std::unique_ptr<ir::ExpressionNode> asked = std::make_unique<ir::MemberAccessExpr>(
          std::move(receiver), std::make_unique<ir::NameExpr>(method, answer), answer);
-      return std::make_unique<ir::CallExpr>("", std::move(asked), std::make_unique<ir::ArgumentListNode>());
+      return std::make_unique<ir::CallExpr>(std::move(asked), std::make_unique<ir::ArgumentListNode>());
    }
 }
 
@@ -177,7 +177,7 @@ std::unique_ptr<ir::ExpressionNode> loweredAsMessage(const ExpressionNode& expre
    wrapper->setRuntimeHeader("<string>");
    std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
    arguments->append(std::move(message));
-   std::unique_ptr<ir::CallExpr> copy = std::make_unique<ir::CallExpr>("", std::move(wrapper), std::move(arguments));
+   std::unique_ptr<ir::CallExpr> copy = std::make_unique<ir::CallExpr>(std::move(wrapper), std::move(arguments));
    copy->setOwnsACopy();
    return copy;
 }
@@ -229,7 +229,7 @@ namespace {
 std::unique_ptr<ir::ExpressionNode> cloneAsIrPresenceTest(const ExpressionNode& expression) {
    std::unique_ptr<ir::ExpressionNode> asked = std::make_unique<ir::MemberAccessExpr>(
       expression.cloneAsIr(), std::make_unique<ir::NameExpr>("has_value", BuiltinType::Bool), BuiltinType::Bool);
-   return std::make_unique<ir::CallExpr>("", std::move(asked), std::make_unique<ir::ArgumentListNode>());
+   return std::make_unique<ir::CallExpr>(std::move(asked), std::make_unique<ir::ArgumentListNode>());
 }
 
 std::unique_ptr<ir::ExpressionNode> cloneAsIrCondition(const ExpressionNode& expression) {
@@ -403,7 +403,7 @@ Type constantType(const Type& declared, const ExpressionNode* value) {
 std::string constructedClassName(const ExpressionNode* value) {
    const auto* const call = dynamic_cast<const CallExpr*>(value);
    //a method call builds nothing, whatever its receiver is
-   if (call == nullptr || !call->getMethodName().empty()) {
+   if (call == nullptr) {
       return {};
    }
    const auto* const callee = dynamic_cast<const NameExpr*>(call->getExpression());

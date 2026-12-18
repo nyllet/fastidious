@@ -569,27 +569,7 @@ void CodeGeneratingVisitor::visit(const ir::CallExpr* ce) {
       hasErrors = true;
       return;
    }
-   const auto* const callee = dynamic_cast<const ir::NameExpr*>(en);
-   if (callee != nullptr && callee->getName() == "sys" && ce->getMethodName() == "exit") {
-      if (isInsideMain) {
-         *currentStream.top() << "return ";
-      } else {
-         *currentStream.top() << "std::exit(";
-      }
-      ce->getArguments()->accept(this);
-      if (!isInsideMain) {
-         *currentStream.top() << ")";
-      }
-      return;
-   }
-   if (callee != nullptr && callee->getName() == "random" && ce->getMethodName() == "choice") {
-      *currentStream.top() << "fastidious::Random::choice";
-   } else {
-      en->accept(this);
-      if (!ce->getMethodName().empty()) {
-         *currentStream.top() << '.' << ce->getMethodName();
-      }
-   }
+   en->accept(this);
    *currentStream.top() << '(';
    ce->getArguments()->accept(this);
    *currentStream.top() << ')';

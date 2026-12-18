@@ -49,20 +49,13 @@
 
 namespace ir {
 
-   CallExpr::CallExpr(std::string functionName, std::unique_ptr<ExpressionNode> expression,
-                      std::unique_ptr<ArgumentListNode> arguments)
-      : myArguments(std::move(arguments)), myExpression(std::move(expression)),
-        myFunctionName(std::move(functionName)) {
+   CallExpr::CallExpr(std::unique_ptr<ExpressionNode> expression, std::unique_ptr<ArgumentListNode> arguments)
+      : myArguments(std::move(arguments)), myExpression(std::move(expression)) {
    }
 }
 
 CallExpr::CallExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> en, std::unique_ptr<ArgumentListNode> args)
-   : ExpressionNode(loc), myArguments(std::move(args)), myExpression(std::move(en)), myFunctionName("") {
-}
-
-CallExpr::CallExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> en, std::string nm,
-                   std::unique_ptr<ArgumentListNode> args)
-   : ExpressionNode(loc), myArguments(std::move(args)), myExpression(std::move(en)), myFunctionName(std::move(nm)) {
+   : ExpressionNode(loc), myArguments(std::move(args)), myExpression(std::move(en)) {
 }
 
 namespace ir {
@@ -335,7 +328,7 @@ namespace {
       const Type held = carried.getValueType();
       std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
          receiver.cloneAsIr(), std::make_unique<ir::NameExpr>("value", held), held);
-      return std::make_unique<ir::CallExpr>("", std::move(reached), std::make_unique<ir::ArgumentListNode>());
+      return std::make_unique<ir::CallExpr>(std::move(reached), std::make_unique<ir::ArgumentListNode>());
    }
 
    /**
@@ -390,7 +383,7 @@ namespace {
       const std::string name
          = super->getType().getClassName() + "::" + SymbolTable::generatedNameFor(called->getName());
       return std::make_unique<ir::CallExpr>(
-         "", std::make_unique<ir::NameExpr>(name, callType),
+         std::make_unique<ir::NameExpr>(name, callType),
          arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
    }
 
@@ -420,7 +413,6 @@ namespace {
       }
       const std::string name = named->getName() + "::" + SymbolTable::generatedNameFor(called->getName());
       return std::make_unique<ir::CallExpr>(
-         "",
          std::make_unique<ir::MemberAccessExpr>(object->getArgument()->cloneAsIr(),
                                                 std::make_unique<ir::NameExpr>(name, callType), callType),
          std::move(rest));
@@ -434,7 +426,6 @@ namespace {
     * still carrying python. Codegen prints an already-decided shape.
     */
    std::unique_ptr<ir::ExpressionNode> loweredMethodCall(const MemberAccessExpr& method,
-                                                         const std::string& generatedName,
                                                          const ArgumentListNode* arguments, const Type& callType) {
       //'random' is a module rather than a value, so there is nothing for codegen to
       //write a member access on - and left alone it reaches the generated c++ as
@@ -443,7 +434,7 @@ namespace {
       //that, the same rewrite sorted() gets
       if (isRandomChoice(method)) {
          return std::make_unique<ir::CallExpr>(
-            "", runtimeFunction("fastidious::Random::choice", callType, "fastidious/random.hpp"),
+            runtimeFunction("fastidious::Random::choice", callType, "fastidious/random.hpp"),
             arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
       }
       //left alone, os.remove(path) is a member access on a name c++ never declared
@@ -453,7 +444,7 @@ namespace {
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredAsAString(*argument));
             return std::make_unique<ir::CallExpr>(
-               "", runtimeFunction("fastidious::remove", BuiltinType::None, "fastidious/filesystem.hpp"),
+               runtimeFunction("fastidious::remove", BuiltinType::None, "fastidious/filesystem.hpp"),
                std::move(argumentList));
          }
       }
@@ -466,7 +457,7 @@ namespace {
             std::unique_ptr<ir::ExpressionNode> view = std::make_unique<ir::MemberAccessExpr>(
                method.getLeftExpression()->cloneAsIr(), std::make_unique<ir::NameExpr>(memberName->getName(), callType),
                callType);
-            return std::make_unique<ir::CallExpr>("", std::move(view), std::make_unique<ir::ArgumentListNode>());
+            return std::make_unique<ir::CallExpr>(std::move(view), std::make_unique<ir::ArgumentListNode>());
          }
       }
       //f.write(text) is 'f << text': c++ writes to a stream with an operator where python
@@ -496,8 +487,7 @@ namespace {
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredReceiver(*method.getLeftExpression()));
             return std::make_unique<ir::CallExpr>(
-               "", runtimeFunction(listFunction, elementTypeOf(held), "fastidious/element.hpp"),
-               std::move(argumentList));
+               runtimeFunction(listFunction, elementTypeOf(held), "fastidious/element.hpp"), std::move(argumentList));
          }
          const std::string runtime
             = name == nullptr
@@ -506,7 +496,7 @@ namespace {
          if (!runtime.empty()) {
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredReceiver(*method.getLeftExpression()));
-            return std::make_unique<ir::CallExpr>("", runtimeFunction(runtime, BuiltinType::Str, "fastidious/str.hpp"),
+            return std::make_unique<ir::CallExpr>(runtimeFunction(runtime, BuiltinType::Str, "fastidious/str.hpp"),
                                                   std::move(argumentList));
          }
          //the same question of the same method, so it is asked once: a name that is not a
@@ -524,9 +514,9 @@ namespace {
             std::unique_ptr<ir::ExpressionNode> renamed
                = std::make_unique<ir::MemberAccessExpr>(loweredReceiver(*method.getLeftExpression()),
                                                         std::make_unique<ir::NameExpr>(member, answered), answered);
-            return std::make_unique<ir::CallExpr>(
-               generatedName, std::move(renamed),
-               arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
+            return std::make_unique<ir::CallExpr>(std::move(renamed), arguments == nullptr
+                                                                         ? std::make_unique<ir::ArgumentListNode>()
+                                                                         : arguments->cloneAsIr());
          }
       }
       return nullptr;
@@ -562,7 +552,7 @@ namespace {
       view->setRuntimeHeader("<string_view>");
       std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
       held->append(std::move(lowered));
-      return std::make_unique<ir::CallExpr>("", std::move(view), std::move(held));
+      return std::make_unique<ir::CallExpr>(std::move(view), std::move(held));
    }
 
    /**
@@ -579,9 +569,9 @@ namespace {
       std::unique_ptr<ir::ArgumentListNode> walked = std::make_unique<ir::ArgumentListNode>();
       walked->append(countableText(argument));
       std::unique_ptr<ir::ArgumentListNode> counted = std::make_unique<ir::ArgumentListNode>();
-      counted->append(std::make_unique<ir::CallExpr>("", runtimeFunction("std::ssize", BuiltinType::Int, "<iterator>"),
+      counted->append(std::make_unique<ir::CallExpr>(runtimeFunction("std::ssize", BuiltinType::Int, "<iterator>"),
                                                      std::move(walked)));
-      return std::make_unique<ir::CallExpr>("", std::make_unique<ir::NameExpr>("static_cast<int>", BuiltinType::Int),
+      return std::make_unique<ir::CallExpr>(std::make_unique<ir::NameExpr>("static_cast<int>", BuiltinType::Int),
                                             std::move(counted));
    }
 
@@ -605,7 +595,7 @@ namespace {
    std::unique_ptr<ir::ExpressionNode> walkEnd(const ExpressionNode& argument, const std::string& which) {
       std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
          loweredWalked(argument), std::make_unique<ir::NameExpr>(which, Type()), Type());
-      return std::make_unique<ir::CallExpr>("", std::move(reached), std::make_unique<ir::ArgumentListNode>());
+      return std::make_unique<ir::CallExpr>(std::move(reached), std::make_unique<ir::ArgumentListNode>());
    }
 
    /**
@@ -619,15 +609,15 @@ namespace {
       if (heldByAnOptional(argument.getType()).is(BuiltinType::Str) || !reachedTwiceOver(argument)) {
          std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
          held->append(loweredWalked(argument));
-         return std::make_unique<ir::CallExpr>(
-            "", runtimeFunction("fastidious::to_set", callType, "fastidious/format.hpp"), std::move(held));
+         return std::make_unique<ir::CallExpr>(runtimeFunction("fastidious::to_set", callType, "fastidious/format.hpp"),
+                                               std::move(held));
       }
       std::unique_ptr<ir::ArgumentListNode> ends = std::make_unique<ir::ArgumentListNode>();
       ends->append(walkEnd(argument, "begin"));
       ends->append(walkEnd(argument, "end"));
       //the element type is deduced from the iterators, so the name needs no parameters
       //spelled after it - which is as well, the ir having no way to spell a type
-      return std::make_unique<ir::CallExpr>("", runtimeFunction("std::unordered_set", callType, "<unordered_set>"),
+      return std::make_unique<ir::CallExpr>(runtimeFunction("std::unordered_set", callType, "<unordered_set>"),
                                             std::move(ends));
    }
 
@@ -648,33 +638,30 @@ namespace {
    }
 
    /** The c++ shape a call to len, sorted or set lowers to, or nullptr for anything else. */
-   std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const std::string& rawName,
-                                                          const ArgumentListNode* arguments, const Type& callType) {
-      if (callee.getName() == "len" && rawName.empty() && singleArgumentOf(arguments) != nullptr) {
+   std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const ArgumentListNode* arguments,
+                                                          const Type& callType) {
+      if (callee.getName() == "len" && singleArgumentOf(arguments) != nullptr) {
          return loweredLength(*singleArgumentOf(arguments));
       }
-      if ((callee.getName() == "str" || callee.getName() == "repr") && rawName.empty()
-          && singleArgumentOf(arguments) != nullptr) {
+      if ((callee.getName() == "str" || callee.getName() == "repr") && singleArgumentOf(arguments) != nullptr) {
          //the text f"{x}" or f"{x!r}" makes of it, which is what python defines them as
          std::unique_ptr<ir::JoinedStringExpr> text = std::make_unique<ir::JoinedStringExpr>();
          text->append(FstringMiddleNode::loweredAsText(*singleArgumentOf(arguments), callee.getName() == "repr"));
          return text;
       }
-      if (callee.getName() == "getenv" && rawName.empty() && argumentCountOf(arguments) != 0
-          && importedFrom(callee, "os")) {
+      if (callee.getName() == "getenv" && argumentCountOf(arguments) != 0 && importedFrom(callee, "os")) {
          //c++ answers a null pointer for a variable that is not set, and streaming one
          //is undefined behaviour - so this goes through the runtime header, which hands
          //back a std::optional the way python hands back None. The two argument form
          //picks the overload that supplies the fallback instead
          const bool hasFallback = argumentCountOf(arguments) == 2;
          return std::make_unique<ir::CallExpr>(
-            "",
             runtimeFunction("fastidious::getenv",
                             hasFallback ? Type(BuiltinType::Str) : Type::optionalOf(BuiltinType::Str),
                             "fastidious/env.hpp"),
             arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : ownedArguments(*arguments));
       }
-      if (callee.getName() == "remove" && rawName.empty() && importedFrom(callee, "os")) {
+      if (callee.getName() == "remove" && importedFrom(callee, "os")) {
          const ExpressionNode* argument = singleArgumentOf(arguments);
          if (argument != nullptr) {
             //python raises where the plain c++ call would quietly do nothing, so this
@@ -682,11 +669,11 @@ namespace {
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredAsAString(*argument));
             return std::make_unique<ir::CallExpr>(
-               "", runtimeFunction("fastidious::remove", BuiltinType::None, "fastidious/filesystem.hpp"),
+               runtimeFunction("fastidious::remove", BuiltinType::None, "fastidious/filesystem.hpp"),
                std::move(argumentList));
          }
       }
-      if (callee.getName() == "sorted" && rawName.empty()) {
+      if (callee.getName() == "sorted") {
          const ExpressionNode* argument = singleArgumentOf(arguments);
          if (argument != nullptr) {
             //c++ cannot sort a set in place and has no expression that returns a sorted
@@ -695,10 +682,10 @@ namespace {
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredWalked(*argument));
             return std::make_unique<ir::CallExpr>(
-               "", runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
+               runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
          }
       }
-      if (callee.getName() == "set" && rawName.empty()) {
+      if (callee.getName() == "set") {
          const ExpressionNode* argument = singleArgumentOf(arguments);
          //set() is the only way to write an empty set in python, {} being a dict. It
          //lowers to an empty ir::SetExpr, which codegen writes as a bare {} - the
@@ -782,17 +769,16 @@ std::unique_ptr<ir::ExpressionNode> loweredDiscardedPop(const ExpressionNode* ex
    if (poppedEnd(call->getArguments()) == PoppedEnd::First) {
       std::unique_ptr<ir::ArgumentListNode> front = std::make_unique<ir::ArgumentListNode>();
       front->append(std::make_unique<ir::CallExpr>(
-         "",
          std::make_unique<ir::MemberAccessExpr>(loweredReceiver(*method->getLeftExpression()),
                                                 std::make_unique<ir::NameExpr>("begin", Type()), Type()),
          std::make_unique<ir::ArgumentListNode>()));
       std::unique_ptr<ir::ExpressionNode> erased = std::make_unique<ir::MemberAccessExpr>(
          loweredReceiver(*method->getLeftExpression()), std::make_unique<ir::NameExpr>("erase", Type()), Type());
-      return std::make_unique<ir::CallExpr>("", std::move(erased), std::move(front));
+      return std::make_unique<ir::CallExpr>(std::move(erased), std::move(front));
    }
    std::unique_ptr<ir::ExpressionNode> shortened = std::make_unique<ir::MemberAccessExpr>(
       loweredReceiver(*method->getLeftExpression()), std::make_unique<ir::NameExpr>("pop_back", Type()), Type());
-   return std::make_unique<ir::CallExpr>("", std::move(shortened), std::make_unique<ir::ArgumentListNode>());
+   return std::make_unique<ir::CallExpr>(std::move(shortened), std::make_unique<ir::ArgumentListNode>());
 }
 
 /**
@@ -817,7 +803,6 @@ bool isLoweredMethod(const Type& receiver, const std::string& method) {
 }
 
 std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
-   const std::string functionName = SymbolTable::generatedNameFor(myFunctionName);
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
    if (method != nullptr) {
       std::unique_ptr<ir::ExpressionNode> rewritten = loweredSuperCall(*method, myArguments.get(), getType());
@@ -825,7 +810,7 @@ std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
          rewritten = loweredCallThroughTheClass(*method, myArguments.get(), getType());
       }
       if (rewritten == nullptr) {
-         rewritten = loweredMethodCall(*method, functionName, myArguments.get(), getType());
+         rewritten = loweredMethodCall(*method, myArguments.get(), getType());
       }
       if (rewritten != nullptr) {
          return rewritten;
@@ -833,14 +818,13 @@ std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
    }
    const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
    if (callee != nullptr) {
-      std::unique_ptr<ir::ExpressionNode> rewritten
-         = loweredBuiltinCall(*callee, myFunctionName, myArguments.get(), getType());
+      std::unique_ptr<ir::ExpressionNode> rewritten = loweredBuiltinCall(*callee, myArguments.get(), getType());
       if (rewritten != nullptr) {
          return rewritten;
       }
    }
-   std::unique_ptr<ir::CallExpr> lowered = std::make_unique<ir::CallExpr>(functionName, myExpression->cloneAsIr(),
-                                                                          loweredArguments(callee, myArguments.get()));
+   std::unique_ptr<ir::CallExpr> lowered
+      = std::make_unique<ir::CallExpr>(myExpression->cloneAsIr(), loweredArguments(callee, myArguments.get()));
    lowered->setResolvedType(getType());
    return lowered;
 }
@@ -872,25 +856,11 @@ const ExpressionNode* CallExpr::getExpression() const {
 }
 
 namespace ir {
-   const std::string& CallExpr::getMethodName() const {
-      return myFunctionName;
-   }
-}
-
-const std::string& CallExpr::getMethodName() const {
-   return myFunctionName;
-}
-
-namespace ir {
    std::set<std::string> CallExpr::getSourceIncludes() const {
       std::set<std::string> set0 = myExpression->getSourceIncludes();
       if (myArguments != nullptr) {
          const std::set<std::string> set1 = myArguments->getSourceIncludes();
          set0.insert(set1.begin(), set1.end());
-      }
-      if (dynamic_cast<const NameExpr*>(myExpression.get())
-          && dynamic_cast<const NameExpr*>(myExpression.get())->getName() == "random" && myFunctionName == "choice") {
-         set0.insert("\"fastidious/random.hpp\"");
       }
       return set0;
    }
@@ -911,41 +881,41 @@ namespace ir {
 namespace {
 
    /** What a call to a builtin answers, or Unknown when the callee is not one. */
-   Type builtinCallType(const NameExpr& callee, const std::string& rawName, const ArgumentListNode* arguments) {
-      if (rawName.empty() && callee.getSymbolTable()->findClass(callee.getName()) != nullptr) {
+   Type builtinCallType(const NameExpr& callee, const ArgumentListNode* arguments) {
+      if (callee.getSymbolTable()->findClass(callee.getName()) != nullptr) {
          //Dog("Rex", 3) is not a call to something called Dog, it is a Dog
          return Type::instanceOf(callee.getName());
       }
-      if (callee.getName() == "super" && rawName.empty()) {
+      if (callee.getName() == "super") {
          //the instance seen as what its class derives from
          const SymbolTable* const scope = callee.getSymbolTable()->getClosestClass();
          const SymbolTable* const base = scope == nullptr ? nullptr : scope->getBaseClass();
          return base == nullptr ? Type() : Type::instanceOf(base->getName());
       }
-      if ((callee.getName() == "str" || callee.getName() == "repr") && rawName.empty()) {
+      if ((callee.getName() == "str" || callee.getName() == "repr")) {
          return BuiltinType::Str;
       }
-      if (callee.getName() == "len" && rawName.empty()) {
+      if (callee.getName() == "len") {
          //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all
          //along; the python-facing side never did, so 'n = len(x)' was auto and a
          //container built from it had an element type of auto, which is not a type
          return BuiltinType::Int;
       }
-      if (callee.getName() == "getenv" && rawName.empty() && importedFrom(callee, "os")) {
+      if (callee.getName() == "getenv" && importedFrom(callee, "os")) {
          //os.getenv(name) is 'str | None' in python, and saying so is what makes the
          //generated code safe: an unchecked optional is refused where a char* that may
          //be null would have been streamed. With a fallback it always answers a str
          return argumentCountOf(arguments) == 2 ? Type(BuiltinType::Str) : Type::optionalOf(BuiltinType::Str);
       }
-      if (callee.getName() == "remove" && rawName.empty() && importedFrom(callee, "os")) {
+      if (callee.getName() == "remove" && importedFrom(callee, "os")) {
          //None, so a value taken from it is refused by the rule that covers any such call
          return BuiltinType::None;
       }
-      if (callee.getName() == "sorted" && rawName.empty()) {
+      if (callee.getName() == "sorted") {
          //sorted() always returns a new list, whatever it was handed
          return Type::listOf(elementTypeOfTheArgument(arguments));
       }
-      if (callee.getName() == "set" && rawName.empty()) {
+      if (callee.getName() == "set") {
          //and set() a set of the same elements, the empty call included - which has no
          //argument to ask, so it answers a set of nothing in particular and the
          //declaration beside it supplies what it holds
@@ -994,7 +964,7 @@ namespace {
 Type CallExpr::getType() const {
    const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
    if (callee != nullptr) {
-      const Type answered = builtinCallType(*callee, myFunctionName, myArguments.get());
+      const Type answered = builtinCallType(*callee, myArguments.get());
       if (!answered.is(BuiltinType::Unknown)) {
          return answered;
       }

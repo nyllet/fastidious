@@ -70,7 +70,7 @@ std::unique_ptr<ir::StatementNode> RaiseStatement::cloneAsIr() const {
          }
       }
       return std::make_unique<ir::RaiseStatement>(
-         std::make_unique<ir::CallExpr>("", std::move(thrown), std::move(message)));
+         std::make_unique<ir::CallExpr>(std::move(thrown), std::move(message)));
    }
    return std::make_unique<ir::RaiseStatement>(myRaised->cloneAsIr());
 }

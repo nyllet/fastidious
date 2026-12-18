@@ -65,7 +65,7 @@ namespace {
    std::optional<std::vector<std::unique_ptr<ir::ExpressionNode>>> loweredPrintArguments(
       const ExpressionNode* expression) {
       const auto* const call = dynamic_cast<const CallExpr*>(expression);
-      if (call == nullptr || !call->getMethodName().empty()) {
+      if (call == nullptr) {
          return std::nullopt;
       }
       const auto* const callee = dynamic_cast<const NameExpr*>(call->getExpression());

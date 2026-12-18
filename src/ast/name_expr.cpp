@@ -128,8 +128,7 @@ std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
       std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
       arguments->append(std::make_unique<ir::NameExpr>(generated, container));
       return std::make_unique<ir::CallExpr>(
-         "", std::make_unique<ir::NameExpr>("std::get<" + std::to_string(index) + ">", getType()),
-         std::move(arguments));
+         std::make_unique<ir::NameExpr>("std::get<" + std::to_string(index) + ">", getType()), std::move(arguments));
    }
    if (mySubscription != nullptr && countsFromTheEnd(mySubscription.get())
        && (container.is(BuiltinType::List) || container.is(BuiltinType::Str))) {
@@ -141,7 +140,7 @@ std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
       arguments->append(mySubscription->cloneAsIr());
       std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>("fastidious::at", getType());
       callee->setRuntimeHeader("fastidious/element.hpp");
-      return std::make_unique<ir::CallExpr>("", std::move(callee), std::move(arguments));
+      return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
    }
    if (mySubscription != nullptr) {
       //a dict is asked for its key by the type it stores, so a view standing as one
