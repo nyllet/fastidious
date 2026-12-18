@@ -1,0 +1,4 @@
+tests/negative/datatypes/container_annotation_without_its_types.py:14.12-15 [ERROR] Missing type arguments for generic type "list"
+tests/negative/datatypes/container_annotation_without_its_types.py:15.11-15 [ERROR] Missing type arguments for generic type "tuple"
+tests/negative/datatypes/container_annotation_without_its_types.py:16.12-15 [ERROR] Missing type arguments for generic type "dict"
+tests/negative/datatypes/container_annotation_without_its_types.py:17.11-13 [ERROR] Missing type arguments for generic type "set"

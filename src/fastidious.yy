@@ -1009,7 +1009,10 @@ optional_type_hint:
     $$ = BuiltinType::Unknown;
    }
    | RARROW type_hint {
-    $$ = $2;
+    //a type_hint answers Unknown only where it has refused the hint, which is then not
+    //also missing - and nothing reads the type once the parse has failed
+    Type hint($2);
+    $$ = hint.is(BuiltinType::Unknown) ? Type(BuiltinType::None) : std::move(hint);
    };
 
 class_body:
@@ -1103,16 +1106,13 @@ type_hint:
            $$ = BuiltinType::Float;
         } else if (arg == "int") {
            $$ = BuiltinType::Int;
-        } else if (arg == "list") {
-           $$ = BuiltinType::List;
         } else if (arg == "str") {
            $$ = BuiltinType::Str;
-        } else if (arg == "tuple") {
-           $$ = BuiltinType::Tuple;
-        } else if (arg == "dict") {
-           $$ = BuiltinType::Dict;
-        } else if (arg == "set") {
-           $$ = BuiltinType::Set;
+        } else if (arg == "list" || arg == "tuple" || arg == "dict" || arg == "set") {
+           //the elements decide the c++ type, so a container that does not name them
+           //has no declaration to give. mypy's words
+           error(@1, "Missing type arguments for generic type \"" + arg + "\"");
+           $$ = Type();
         } else {
            $$ = Type::instanceOf(arg);
         }
@@ -1130,6 +1130,11 @@ type_hint:
            $$ = Type::tupleOf(std::move(parameters));
         } else if (container == "dict" && parameters.size() == 2) {
            $$ = Type::dictOf(std::move(parameters.front()), std::move(parameters.back()));
+        } else if (container == "list" || container == "set" || container == "Iterator" || container == "dict") {
+           const std::size_t wanted = container == "dict" ? 2 : 1;
+           error(@1, "\"" + container + "\" expects " + std::to_string(wanted) + " type argument"
+                        + (wanted == 1 ? "" : "s") + ", but " + std::to_string(parameters.size()) + " given");
+           $$ = Type();
         } else {
            error(@1, std::string("unsupported type hint: ") + container + " with " + std::to_string(parameters.size()) + " parameter(s)");
            $$ = Type();
