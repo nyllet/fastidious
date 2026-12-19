@@ -389,6 +389,8 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 modes, an `__exit__` that reads or swallows the exception, the rest of
 python's own exceptions, a generator anywhere but in a `for` loop, `yield from`,
 a nested function that calls itself or is a generator,
+`async` and `await`, which are to be written with c++26's `std::execution` once a
+standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
 slicing, a chained comparison such as `0 <= x < 10`, ordering lists, tuples
 and objects, `*=` and `/=`, `//`, joining two lists or two tuples, repeating a

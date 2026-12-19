@@ -1,0 +1,1 @@
+tests/negative/syntax/async_without_std_execution.py:13.1-5 [ERROR] 'async' is not supported yet. It will be written with c++26's std::execution once the c++ standard libraries ship it

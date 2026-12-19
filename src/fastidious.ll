@@ -558,6 +558,13 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 
+<INITIAL,FSTRING_EXPR>"async"|"await" {
+   //no c++ standard library ships std::execution yet, and nothing else is to run them
+   driver.report_error("'" + std::string(yytext) + "' is not supported yet. It will be written with c++26's "
+                       "std::execution once the c++ standard libraries ship it");
+   return yy::parser::make_YYerror(driver.location);
+}
+
 <INITIAL,FSTRING_EXPR>{NAME} {
    if (python::builtins::is_keyword(yytext)) {
       //a python keyword with no rule of its own above. Telling the author this is an
