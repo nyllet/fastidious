@@ -1,0 +1,3 @@
+tests/negative/datatypes/strip_given_what_is_no_set_of_characters.py:15.11-20 [ERROR] strip expected at most 1 argument, got 2
+tests/negative/datatypes/strip_given_what_is_no_set_of_characters.py:16.23-26 [ERROR] rstrip(None) strips whitespace, which is what rstrip() says: leave the None out
+tests/negative/datatypes/strip_given_what_is_no_set_of_characters.py:17.22 [ERROR] strip arg must be None or str

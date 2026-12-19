@@ -3266,13 +3266,7 @@ void TypeInferenceVisitor::validateStringMethod(const CallExpr& call) {
    }
    const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
    if (name->getName() == "strip" || name->getName() == "lstrip" || name->getName() == "rstrip") {
-      //fastidious::strip takes the string and nothing else, so an argument here would
-      //be dropped on the floor rather than honoured - the silent kind of wrong
-      if (!arguments.empty()) {
-         report_error(call.getLocation(),
-            name->getName() + "() strips whitespace here, and takes nothing to say "
-            "otherwise. Stripping a given set of characters is not implemented yet");
-      }
+      refuseWhatCannotBeStripped(name->getName(), call);
       return;
    }
    if (name->getName() != "startswith" && name->getName() != "endswith") {
@@ -3292,6 +3286,31 @@ void TypeInferenceVisitor::validateStringMethod(const CallExpr& call) {
    } else if (!prefix.is(BuiltinType::Str) && !prefix.is(BuiltinType::Unknown)) {
       report_error(call.getLocation(),
                    name->getName() + "() needs a str to look for, and this one is " + describeWithArticle(prefix));
+   }
+}
+
+/** strip() and its halves take whitespace, or one str of the characters to remove. */
+void TypeInferenceVisitor::refuseWhatCannotBeStripped(const std::string& method, const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.size() > 1) {
+      report_error(call.getLocation(),
+                   method + " expected at most 1 argument, got " + std::to_string(arguments.size()));
+      return;
+   }
+   if (arguments.empty()) {
+      return;
+   }
+   //a keyword argument was refused by SemanticValidator, which knows no parameter for it
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments.front().get());
+   if (positional == nullptr) {
+      return;
+   }
+   const Type characters = positional->getArgument()->getType();
+   if (characters.is(BuiltinType::None)) {
+      report_error(positional->getLocation(),
+                   method + "(None) strips whitespace, which is what " + method + "() says: leave the None out");
+   } else if (!characters.is(BuiltinType::Str) && !characters.is(BuiltinType::Unknown)) {
+      report_error(positional->getLocation(), method + " arg must be None or str");
    }
 }
 

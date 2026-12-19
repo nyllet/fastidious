@@ -96,6 +96,31 @@ namespace fastidious {
    }
 
    /**
+    * @brief python's str.lstrip(characters): a copy without the leading run of any of
+    * those characters. They are a set, not a prefix to remove as a unit.
+    */
+   inline std::string lstrip(std::string_view text, std::string_view characters) {
+      const std::size_t first = text.find_first_not_of(characters);
+      return first == std::string_view::npos ? std::string() : std::string(text.substr(first));
+   }
+
+   /** @brief python's str.rstrip(characters): the same at the end. */
+   inline std::string rstrip(std::string_view text, std::string_view characters) {
+      const std::size_t last = text.find_last_not_of(characters);
+      return last == std::string_view::npos ? std::string() : std::string(text.substr(0, last + 1));
+   }
+
+   /** @brief python's str.strip(characters): the same at either end. */
+   inline std::string strip(std::string_view text, std::string_view characters) {
+      const std::size_t first = text.find_first_not_of(characters);
+      if (first == std::string_view::npos) {
+         return std::string();
+      }
+      const std::size_t last = text.find_last_not_of(characters);
+      return std::string(text.substr(first, last - first + 1));
+   }
+
+   /**
     * @brief python's `text * n`: the text written out n times, in one new str.
     *
     * c++ has no `operator*` for a string at all, so this is the only spelling. The

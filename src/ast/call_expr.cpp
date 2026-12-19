@@ -629,6 +629,9 @@ namespace {
          if (!runtime.empty()) {
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredReceiver(*method.getLeftExpression()));
+            if (singleArgumentOf(arguments) != nullptr) {
+               argumentList->append(singleArgumentOf(arguments)->cloneAsIr());   //the characters to strip
+            }
             return std::make_unique<ir::CallExpr>(runtimeFunction(runtime, BuiltinType::Str, "fastidious/str.hpp"),
                                                   std::move(argumentList));
          }

@@ -12,11 +12,8 @@ says for ASCII - the separators being the ones `std::isspace` leaves out. python
 strips the unicode whitespace characters; that difference is noted in str.hpp and
 cannot show up in text a std::string holds one byte per character.
 
-**Stripping a given set of characters - `text.strip('x')` - is refused**, as not
-implemented rather than as wrong: see
-tests/backlog/data_types/stripping_a_set_of_characters.py. It had to be refused
-explicitly, because lowering passes only the string to `fastidious::strip` and would
-otherwise have dropped the argument without a word.
+Stripping a given set of characters - `text.strip('x')` - is
+tests/regression/data_types/stripping_a_set_of_characters.py.
 
 The brackets around each result are what make the stripping visible; without them the
 test would pass whether anything had been stripped or not.
