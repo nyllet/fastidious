@@ -1,0 +1,3 @@
+tests/negative/datatypes/pop_given_what_is_no_position.py:13.11-20 [ERROR] 'str' object cannot be interpreted as an integer
+tests/negative/datatypes/pop_given_what_is_no_position.py:14.11-20 [ERROR] 'float' object cannot be interpreted as an integer
+tests/negative/datatypes/pop_given_what_is_no_position.py:15.11-20 [ERROR] pop expected at most 1 argument, got 2

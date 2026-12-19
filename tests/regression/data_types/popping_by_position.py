@@ -1,9 +1,9 @@
 """Taking an element off either end of a list by position
 
-python's pop(i) takes any position. fastidious understands the two that name an **end**:
-`pop(0)` is the front, and `pop(-1)` is the back, which is what a bare `pop()` already
-means. A position between them is refused, in
-tests/negative/datatypes/pop_given_a_position.py.
+python's pop(i) takes any position. The two that name an **end** are each a line of
+c++: `pop(0)` is the front, and `pop(-1)` is the back, which is what a bare `pop()`
+already means. A position between them is
+tests/regression/data_types/popping_by_an_arbitrary_position.py.
 
 Each end needs its own c++, and each **spelling** of each end needs its own again, so
 all four are here:

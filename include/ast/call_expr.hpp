@@ -81,7 +81,7 @@ bool changesItsReceiver(const Type& receiver, const std::string& method);
 enum class PoppedEnd {
    Last,
    First,
-   Unsupported
+   Between
 };
 PoppedEnd poppedEnd(const ArgumentListNode* arguments);
 

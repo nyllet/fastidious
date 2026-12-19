@@ -2100,8 +2100,7 @@ void TypeInferenceVisitor::reportChangesOutOfOrder() {
  * of the statement and the element is moved out of it - so the question is asked of the
  * one position where it means something.
  *
- * A position is a second question python answers and this does not, so it is refused
- * rather than quietly taken off the end instead.
+ * A position has to be a whole number, as python says when it is not.
  */
 void TypeInferenceVisitor::validatePop(const CallExpr& call) {
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
@@ -2109,11 +2108,17 @@ void TypeInferenceVisitor::validatePop(const CallExpr& call) {
    if (named == nullptr || named->getName() != "pop" || !method->getLeftExpression()->getType().is(BuiltinType::List)) {
       return;
    }
-   if (poppedEnd(call.getArguments()) == PoppedEnd::Unsupported) {
-      report_error(call.getLocation(),
-                   "pop() understands the two ends and no position between them: write 'pop(0)' for "
-                   "the first element, or 'pop()' for the last");
+   if (call.getArguments() != nullptr && call.getArguments()->getArguments().size() > 1) {
+      report_error(call.getLocation(), "pop expected at most 1 argument, got "
+                                          + std::to_string(call.getArguments()->getArguments().size()));
       return;
+   }
+   if (poppedEnd(call.getArguments()) == PoppedEnd::Between) {
+      const Type position = expressionInside(*call.getArguments()->getArguments().front())->getType();
+      if (!position.is(BuiltinType::Int) && !position.is(BuiltinType::Unknown)) {
+         report_error(call.getLocation(), "'" + describe(position) + "' object cannot be interpreted as an integer");
+         return;
+      }
    }
    const ExpressionNode* const popped = method->getLeftExpression();
    if (&call == callAsAStatement && dynamic_cast<const NameExpr*>(popped) == nullptr && !isAnAttributeOfSelf(popped)) {

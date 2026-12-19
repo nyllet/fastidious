@@ -409,6 +409,26 @@ namespace {
       return chain;
    }
 
+   /**
+    * A pop whose answer is read, as a call to the runtime header. The list is the
+    * argument, so it has to be something with an address that outlives the call - which
+    * is what TypeInferenceVisitor has already asked.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredPop(const ExpressionNode& list, const Type& held,
+                                                  const ArgumentListNode* arguments) {
+      std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+      argumentList->append(loweredReceiver(list));
+      const PoppedEnd end = poppedEnd(arguments);
+      if (end == PoppedEnd::Between) {
+         argumentList->append(singleArgumentOf(arguments)->cloneAsIr());
+      }
+      //pop(0) takes the front, which a vector has no member for either: erase()
+      //answers the element after the one it removed rather than the one removed
+      const std::string function = end == PoppedEnd::First ? "fastidious::pop_front" : "fastidious::pop";
+      return std::make_unique<ir::CallExpr>(runtimeFunction(function, elementTypeOf(held), "fastidious/element.hpp"),
+                                            std::move(argumentList));
+   }
+
    /** A python method as the c++ member that does the same, spelled differently. */
    std::unique_ptr<ir::ExpressionNode> loweredRenamedMember(const MemberAccessExpr& method, const std::string& python,
                                                             const std::string& member,
@@ -608,19 +628,10 @@ namespace {
       {
          const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
          const Type held = heldByTheReceiver(method.getLeftExpression()->getType());
-         std::string listFunction = name == nullptr ? std::string() : runtimeListFunctionFor(held, name->getName());
-         //pop(0) takes the front, which a vector has no member for either: erase()
-         //answers the element after the one it removed rather than the one removed
-         if (listFunction == "fastidious::pop" && poppedEnd(arguments) == PoppedEnd::First) {
-            listFunction = "fastidious::pop_front";
-         }
+         const std::string listFunction
+            = name == nullptr ? std::string() : runtimeListFunctionFor(held, name->getName());
          if (!listFunction.empty()) {
-            //the list is the argument, so it has to be something with an address that
-            //outlives the call - which is what TypeInferenceVisitor has already asked
-            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
-            argumentList->append(loweredReceiver(*method.getLeftExpression()));
-            return std::make_unique<ir::CallExpr>(
-               runtimeFunction(listFunction, elementTypeOf(held), "fastidious/element.hpp"), std::move(argumentList));
+            return loweredPop(*method.getLeftExpression(), held, arguments);
          }
          const std::string runtime
             = name == nullptr
@@ -920,14 +931,13 @@ PoppedEnd poppedEnd(const ArgumentListNode* const arguments) {
    }
    const std::optional<long long> position = wholeNumberWrittenOut(singleArgumentOf(arguments));
    if (!position.has_value()) {
-      return PoppedEnd::Unsupported;
+      return PoppedEnd::Between;
    }
-   //-1 is the back, which is what a bare pop() already means, so only 0 changes what is
-   //generated. Any other position is one c++ cannot name in a line
+   //-1 is the back, which is what a bare pop() already means
    if (*position == 0) {
       return PoppedEnd::First;
    }
-   return *position == -1 ? PoppedEnd::Last : PoppedEnd::Unsupported;
+   return *position == -1 ? PoppedEnd::Last : PoppedEnd::Between;
 }
 
 bool callsSysExit(const ExpressionNode* expression) {
@@ -954,8 +964,11 @@ std::unique_ptr<ir::ExpressionNode> loweredDiscardedPop(const ExpressionNode* ex
    const auto* const call = dynamic_cast<const CallExpr*>(expression);
    const auto* const method = call == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(call->getExpression());
    const auto* const name = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   //a position between the ends still asks whether an element is there, which only
+   //the runtime header answers
    if (name == nullptr
-       || runtimeListFunctionFor(heldByTheReceiver(method->getLeftExpression()->getType()), name->getName()).empty()) {
+       || runtimeListFunctionFor(heldByTheReceiver(method->getLeftExpression()->getType()), name->getName()).empty()
+       || poppedEnd(call->getArguments()) == PoppedEnd::Between) {
       return nullptr;
    }
    //the element is left where it is and the list simply gets shorter, which is the

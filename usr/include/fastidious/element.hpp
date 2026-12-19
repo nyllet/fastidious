@@ -101,6 +101,25 @@ namespace fastidious {
    }
 
    /**
+    * @brief The element python's `c.pop(i)` takes from anywhere, handed back as it goes.
+    *
+    * The position counts from the end when it is negative, as `at()` above does, and one
+    * that names no element throws where `erase()` would be undefined behaviour.
+    */
+   template <typename Container> auto pop(Container&& container, std::ptrdiff_t index) {
+      using Element = typename std::remove_reference_t<Container>::value_type;
+
+      const std::ptrdiff_t wanted = index < 0 ? std::ssize(container) + index : index;
+      if (wanted < 0 || wanted >= std::ssize(container)) {
+         throw std::out_of_range(container.empty() ? "pop from empty list" : "pop index out of range");
+      }
+      const auto where = std::ranges::next(container.begin(), wanted);
+      Element answer = std::move(*where);
+      container.erase(where);
+      return answer;
+   }
+
+   /**
     * @brief python's min() of a container: its smallest element, the first of equals.
     *
     * std::ranges::min of an empty range is undefined behaviour where python raises
