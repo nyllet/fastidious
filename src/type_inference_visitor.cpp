@@ -3300,6 +3300,7 @@ void TypeInferenceVisitor::validateStringMethod(const CallExpr& call) {
       refuseWhatCannotBeStripped(name->getName(), call);
       return;
    }
+   refuseWrongStringArguments(name->getName(), call);
    if (name->getName() != "startswith" && name->getName() != "endswith") {
       return;
    }
@@ -3317,6 +3318,125 @@ void TypeInferenceVisitor::validateStringMethod(const CallExpr& call) {
    } else if (!prefix.is(BuiltinType::Str) && !prefix.is(BuiltinType::Unknown)) {
       report_error(call.getLocation(),
                    name->getName() + "() needs a str to look for, and this one is " + describeWithArticle(prefix));
+   }
+}
+
+namespace {
+
+   /** The type of what a positional argument holds, Unknown for a keyword one. */
+   Type positionalTypeOf(const ExpressionNode& argument) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(&argument);
+      return positional == nullptr ? Type() : positional->getArgument()->getType();
+   }
+
+   bool isAStrOrUnknown(const Type& type) {
+      return type.is(BuiltinType::Str) || type.is(BuiltinType::Unknown);
+   }
+
+   /** str methods that take nothing, as python says when they are given something. */
+   bool takesNoArguments(const std::string& method) {
+      return method == "upper" || method == "lower" || method.starts_with("is");
+   }
+
+}
+
+/**
+ * Refuses what a str method that becomes a runtime function cannot be given, in python's
+ * words. find(), index() and count() take a start and an end as well in python, and
+ * split() a most number of splits, which have no runtime function yet.
+ */
+void TypeInferenceVisitor::refuseWrongStringArguments(const std::string& method, const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   const std::string given = std::to_string(arguments.size());
+   if (takesNoArguments(method)) {
+      if (!arguments.empty()) {
+         report_error(call.getLocation(), "str." + method + "() takes no arguments (" + given + " given)");
+      }
+   } else if (method == "find" || method == "index" || method == "count") {
+      if (arguments.empty()) {
+         report_error(call.getLocation(), method + " expected at least 1 argument, got 0");
+      } else if (arguments.size() > 1) {
+         report_error(call.getLocation(), method + "() between a start and an end is not implemented yet");
+      } else if (!isAStrOrUnknown(positionalTypeOf(*arguments.front()))) {
+         report_error(call.getLocation(),
+                      method + "() argument 1 must be str, not " + describe(positionalTypeOf(*arguments.front())));
+      }
+   } else if (method == "replace") {
+      refuseWrongReplaceArguments(call);
+   } else if (method == "split") {
+      refuseWrongSplitArguments(call);
+   } else if (method == "join") {
+      refuseWrongJoinArguments(call);
+   }
+}
+
+void TypeInferenceVisitor::refuseWrongReplaceArguments(const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.size() < 2) {
+      report_error(call.getLocation(),
+                   "replace() takes at least 2 positional arguments (" + std::to_string(arguments.size()) + " given)");
+      return;
+   }
+   if (arguments.size() > 3) {
+      report_error(call.getLocation(),
+                   "replace() takes at most 3 arguments (" + std::to_string(arguments.size()) + " given)");
+      return;
+   }
+   for (std::size_t i = 0; i < 2; ++i) {
+      if (!isAStrOrUnknown(positionalTypeOf(*arguments[i]))) {
+         report_error(call.getLocation(), "replace() argument " + std::to_string(i + 1) + " must be str, not "
+                                             + describe(positionalTypeOf(*arguments[i])));
+      }
+   }
+   if (arguments.size() == 3) {
+      const Type times = positionalTypeOf(*arguments[2]);
+      if (!times.is(BuiltinType::Int) && !times.is(BuiltinType::Unknown)) {
+         report_error(call.getLocation(), "'" + describe(times) + "' object cannot be interpreted as an integer");
+      }
+   }
+}
+
+void TypeInferenceVisitor::refuseWrongSplitArguments(const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.empty()) {
+      return;
+   }
+   if (arguments.size() > 1) {
+      report_error(call.getLocation(), "split() with a most number of splits is not implemented yet");
+      return;
+   }
+   const Type separator = positionalTypeOf(*arguments.front());
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments.front().get());
+   const auto* const written
+      = positional == nullptr ? nullptr : dynamic_cast<const StringExpr*>(positional->getArgument());
+   if (separator.is(BuiltinType::None)) {
+      report_error(call.getLocation(),
+                   "split(None) splits on whitespace, which is what split() says: leave the None out");
+   } else if (!isAStrOrUnknown(separator)) {
+      report_error(call.getLocation(), "must be str or None, not " + describe(separator));
+   } else if (written != nullptr && written->getString().empty()) {
+      report_error(call.getLocation(), "empty separator");
+   }
+}
+
+void TypeInferenceVisitor::refuseWrongJoinArguments(const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.size() != 1) {
+      report_error(call.getLocation(),
+                   "str.join() takes exactly one argument (" + std::to_string(arguments.size()) + " given)");
+      return;
+   }
+   const Type joined = positionalTypeOf(*arguments.front());
+   if (joined.is(BuiltinType::Unknown)) {
+      return;
+   }
+   if (!joined.is(BuiltinType::List)) {
+      report_error(call.getLocation(),
+                   "join() is understood for a list of str so far, and this is " + describeWithArticle(joined));
+   } else if (!joined.getParameters().empty() && !isAStrOrUnknown(joined.getParameters().front())) {
+      report_error(call.getLocation(), "Argument 1 to \"join\" of \"str\" has incompatible type \"list["
+                                          + describe(joined.getParameters().front())
+                                          + "]\"; expected \"Iterable[str]\"");
    }
 }
 

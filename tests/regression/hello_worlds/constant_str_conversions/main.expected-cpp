@@ -151,7 +151,7 @@ std::cout << table.at(std::string(LABEL)) << '\n';
 
 /** @brief Ask a str method of it, which answers a new str rather than a view of one ... */
 std::string asked() {
-return fastidious::strip(std::string(LABEL));
+return fastidious::strip(LABEL);
 
 }
 

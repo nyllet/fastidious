@@ -97,8 +97,6 @@ The programs work; what is at issue is what they are written as.
 - **An accumulating loop draws cppcheck's `useStlAlgorithm`**, which the gate makes fatal,
   so a test carrying that shape has to work around it.
   `tests/regression/data_types/sets.py`
-- **A str literal handed to a runtime function is wrapped in `std::string(...)`**, which
-  only a member called on it needs. `tests/regression/data_types/stripping_a_set_of_characters.py`
 - **A module and a class of its name write one header**, which is one file on macOS.
   `tests/regression/hello_worlds/with_modules/main.py`
 

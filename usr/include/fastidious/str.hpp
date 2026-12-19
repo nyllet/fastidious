@@ -29,7 +29,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,6 +42,10 @@
  * Anything c++ spells itself -
  * startswith is starts_with, and in is contains - is generated as that member instead
  * and never comes through here.
+ *
+ * A std::string holds bytes, so the questions about letters and digits are answered for
+ * ASCII, and the case of a letter outside it is left alone where python would change
+ * it. A position or a count is in bytes, as len() is.
  */
 namespace fastidious {
 
@@ -57,6 +64,193 @@ namespace fastidious {
          return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r'
              || (c >= '\x1c' && c <= '\x1f');
       }
+
+      /** An ASCII capital letter. */
+      inline bool isUpper(char c) {
+         return c >= 'A' && c <= 'Z';
+      }
+
+      /** An ASCII small letter. */
+      inline bool isLower(char c) {
+         return c >= 'a' && c <= 'z';
+      }
+
+      /** An ASCII digit. */
+      inline bool isDigit(char c) {
+         return c >= '0' && c <= '9';
+      }
+
+      /** An ASCII letter of either case. */
+      inline bool isAlpha(char c) {
+         return isUpper(c) || isLower(c);
+      }
+
+      /** python's answer for every is*() method: something there, and all of it passing. */
+      template <typename Test> bool isEveryCharacter(std::string_view text, Test test) {
+         return !text.empty() && std::ranges::all_of(text, test);
+      }
+   }
+
+   /** @brief python's str.upper(): a copy with every ASCII letter in upper case. */
+   inline std::string upper(std::string_view text) {
+      std::string retval(text);
+      std::ranges::transform(retval, retval.begin(),
+                             [](char c) { return detail::isLower(c) ? static_cast<char>(c - 'a' + 'A') : c; });
+      return retval;
+   }
+
+   /** @brief python's str.lower(): a copy with every ASCII letter in lower case. */
+   inline std::string lower(std::string_view text) {
+      std::string retval(text);
+      std::ranges::transform(retval, retval.begin(),
+                             [](char c) { return detail::isUpper(c) ? static_cast<char>(c - 'A' + 'a') : c; });
+      return retval;
+   }
+
+   /** @brief python's str.isdigit(). */
+   inline bool isdigit(std::string_view text) {
+      return detail::isEveryCharacter(text, detail::isDigit);
+   }
+
+   /** @brief python's str.isalpha(). */
+   inline bool isalpha(std::string_view text) {
+      return detail::isEveryCharacter(text, detail::isAlpha);
+   }
+
+   /** @brief python's str.isalnum(). */
+   inline bool isalnum(std::string_view text) {
+      return detail::isEveryCharacter(text, [](char c) { return detail::isAlpha(c) || detail::isDigit(c); });
+   }
+
+   /** @brief python's str.isspace(). */
+   inline bool isspace(std::string_view text) {
+      return detail::isEveryCharacter(text, detail::isSpace);
+   }
+
+   /** @brief python's str.isupper(): a letter there, and none of them in lower case. */
+   inline bool isupper(std::string_view text) {
+      return std::ranges::any_of(text, detail::isUpper) && std::ranges::none_of(text, detail::isLower);
+   }
+
+   /** @brief python's str.islower(): a letter there, and none of them in upper case. */
+   inline bool islower(std::string_view text) {
+      return std::ranges::any_of(text, detail::isLower) && std::ranges::none_of(text, detail::isUpper);
+   }
+
+   /**
+    * @brief python's str.find(): where the text first holds what is sought, or -1.
+    *
+    * c++'s find() answers npos for absent, which compares and prints as an enormous
+    * number rather than as python's -1, so it is not handed on as it stands.
+    */
+   inline std::ptrdiff_t find(std::string_view text, std::string_view sought) {
+      const std::size_t where = text.find(sought);
+      return where == std::string_view::npos ? -1 : static_cast<std::ptrdiff_t>(where);
+   }
+
+   /** @brief python's str.index(): find(), raising ValueError where python does. */
+   inline std::ptrdiff_t index(std::string_view text, std::string_view sought) {
+      const std::size_t where = text.find(sought);
+      if (where == std::string_view::npos) {
+         throw std::invalid_argument("substring not found");
+      }
+      return static_cast<std::ptrdiff_t>(where);
+   }
+
+   /**
+    * @brief python's str.count(): how many times the text holds what is sought, none of
+    * them overlapping. An empty one is found between every two characters and at
+    * either end, as python finds it.
+    */
+   inline std::ptrdiff_t count(std::string_view text, std::string_view sought) {
+      if (sought.empty()) {
+         return std::ssize(text) + 1;
+      }
+      std::ptrdiff_t found = 0;
+      for (std::size_t at = text.find(sought); at != std::string_view::npos;
+           at = text.find(sought, at + sought.size())) {
+         ++found;
+      }
+      return found;
+   }
+
+   /**
+    * @brief python's str.replace(): a copy with what was there written over, the first
+    * `times` of them or, where it is negative, all of them. An empty one is found
+    * before every character and after the last, as python finds it.
+    */
+   inline std::string replace(std::string_view text, std::string_view old, std::string_view replacement,
+                              std::ptrdiff_t times = -1) {
+      std::string retval;
+      std::size_t from = 0;
+      for (std::ptrdiff_t replaced = 0; times < 0 || replaced < times; ++replaced) {
+         if (old.empty()) {
+            retval.append(replacement);
+            if (from == text.size()) {
+               return retval;
+            }
+            retval.push_back(text[from++]);
+            continue;
+         }
+         const std::size_t at = text.find(old, from);
+         if (at == std::string_view::npos) {
+            break;
+         }
+         retval.append(text.substr(from, at - from)).append(replacement);
+         from = at + old.size();
+      }
+      return retval.append(text.substr(from));
+   }
+
+   /**
+    * @brief python's str.split(separator): the pieces between each separator, the empty
+    * ones included. An empty separator is python's ValueError.
+    */
+   inline std::vector<std::string> split(std::string_view text, std::string_view separator) {
+      if (separator.empty()) {
+         throw std::invalid_argument("empty separator");
+      }
+      std::vector<std::string> pieces;
+      std::size_t from = 0;
+      for (std::size_t at = text.find(separator); at != std::string_view::npos; at = text.find(separator, from)) {
+         pieces.emplace_back(text.substr(from, at - from));
+         from = at + separator.size();
+      }
+      pieces.emplace_back(text.substr(from));
+      return pieces;
+   }
+
+   /**
+    * @brief python's str.split() with nothing given: the words between runs of
+    * whitespace, with none at either end and no empty ones.
+    */
+   inline std::vector<std::string> split(std::string_view text) {
+      std::vector<std::string> words;
+      for (std::size_t at = 0; at < text.size();) {
+         if (detail::isSpace(text[at])) {
+            ++at;
+            continue;
+         }
+         const std::size_t start = at;
+         while (at < text.size() && !detail::isSpace(text[at])) {
+            ++at;
+         }
+         words.emplace_back(text.substr(start, at - start));
+      }
+      return words;
+   }
+
+   /** @brief python's separator.join(values): the values with the separator between each two. */
+   template <std::ranges::input_range Values> std::string join(std::string_view separator, const Values& values) {
+      std::string retval;
+      for (bool first = true; const auto& value : values) {
+         if (!first) {
+            retval.append(separator);
+         }
+         retval.append(value);
+         first = false;
+      }
+      return retval;
    }
 
    /** @brief python's str.lstrip(): a copy without the leading whitespace. */

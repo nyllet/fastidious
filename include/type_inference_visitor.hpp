@@ -243,6 +243,10 @@ private:
    void refuseUnwalkableArgument(const CallExpr& call);
    void refuseAbsOfWhatIsNoNumber(const CallExpr& call);
    void refuseWhatCannotBeStripped(const std::string& method, const CallExpr& call);
+   void refuseWrongStringArguments(const std::string& method, const CallExpr& call);
+   void refuseWrongReplaceArguments(const CallExpr& call);
+   void refuseWrongSplitArguments(const CallExpr& call);
+   void refuseWrongJoinArguments(const CallExpr& call);
    void refuseUnwrittenPrefixes(const NameExpr& method, const ExpressionNode& receiver, const ExpressionNode& prefixes);
    void refuseUnorderableArguments(const CallExpr& call);
    void refuseListSortArguments(const CallExpr& call);

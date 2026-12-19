@@ -1,0 +1,14 @@
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:18.11-20 [ERROR] str.upper() takes no arguments (1 given)
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:18.26-34 [ERROR] find expected at least 1 argument, got 0
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:18.39-47 [ERROR] find() argument 1 must be str, not int
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:18.53-61 [ERROR] find() between a start and an end is not implemented yet
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:19.11-22 [ERROR] replace() takes at least 2 positional arguments (1 given)
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:19.30-41 [ERROR] replace() argument 2 must be str, not int
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:19.52-63 [ERROR] 'str' object cannot be interpreted as an integer
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:20.11-20 [ERROR] empty separator
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:20.27-36 [ERROR] must be str or None, not int
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:20.42-51 [ERROR] split(None) splits on whitespace, which is what split() says: leave the None out
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:20.60-69 [ERROR] split() with a most number of splits is not implemented yet
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:21.11-18 [ERROR] Argument 1 to "join" of "str" has incompatible type "list[int]"; expected "Iterable[str]"
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:21.30-37 [ERROR] join() is understood for a list of str so far, and this is a 'set'
+tests/negative/datatypes/str_method_given_what_it_cannot_take.py:21.49-60 [ERROR] str.isdigit() takes no arguments (1 given)

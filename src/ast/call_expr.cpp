@@ -43,6 +43,7 @@
 #include "type_inference_visitor.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <memory>
 #include <ranges>
@@ -101,6 +102,18 @@ namespace {
       }
       const auto* const positional = dynamic_cast<const PositionalArgument*>(list.front().get());
       return positional == nullptr ? nullptr : positional->getArgument();
+   }
+
+   /** Appends what each positional argument holds; a keyword one was refused already. */
+   void appendPositionalArguments(ir::ArgumentListNode& lowered, const ArgumentListNode* arguments) {
+      if (arguments == nullptr) {
+         return;
+      }
+      for (const auto& i : arguments->getArguments()) {
+         if (const auto* const positional = dynamic_cast<const PositionalArgument*>(i.get()); positional != nullptr) {
+            lowered.append(positional->getArgument()->cloneAsIr());
+         }
+      }
    }
 
    /** The one positional argument of a call whose others are all keyword arguments, as sorted() takes. */
@@ -214,18 +227,26 @@ namespace {
     * The fastidious:: function a python str method becomes, for the ones c++ has no
     * member for at all. Empty when there is none.
     *
-    * strip() and its two halves are the whole of it so far. They return a copy, which
-    * is what python returns too - a str is immutable there - so the shape is faithful
-    * rather than a compromise.
+    * Each has the python method's name. One that answers a str answers a copy, which is
+    * what python answers too - a str is immutable there - so the shape is faithful rather
+    * than a compromise.
     */
    std::string runtimeStringFunctionFor(const Type& receiver, const std::string& method) {
-      if (!receiver.is(BuiltinType::Str)) {
-         return "";
+      static const std::set<std::string, std::less<>> functions {
+         "count", "find",  "index",  "isalnum", "isalpha", "isdigit", "islower", "isspace", "isupper",
+         "join",  "lower", "lstrip", "replace", "rstrip",  "split",   "strip",   "upper"};
+      return receiver.is(BuiltinType::Str) && functions.contains(method) ? "fastidious::" + method : "";
+   }
+
+   /** What a str method that becomes a runtime function answers. */
+   Type runtimeStringResultFor(const std::string& method) {
+      if (method == "count" || method == "find" || method == "index") {
+         return BuiltinType::Int;
       }
-      if (method == "strip" || method == "lstrip" || method == "rstrip") {
-         return "fastidious::" + method;
+      if (method.starts_with("is")) {
+         return BuiltinType::Bool;
       }
-      return "";
+      return method == "split" ? Type::listOf(BuiltinType::Str) : Type(BuiltinType::Str);
    }
 
    /** The whole number an argument is written out as, counting a leading minus. */
@@ -305,7 +326,7 @@ namespace {
          return BuiltinType::None;
       }
       if (!runtimeStringFunctionFor(receiver, method).empty()) {
-         return BuiltinType::Str;   //strip and its halves answer a new str
+         return runtimeStringResultFor(method);
       }
       if (!runtimeListFunctionFor(receiver, method).empty()) {
          return elementTypeOf(receiver);   //pop answers the element it took off
@@ -385,6 +406,18 @@ namespace {
       std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
          receiver.cloneAsIr(), std::make_unique<ir::NameExpr>("value", held), held);
       return std::make_unique<ir::CallExpr>(std::move(reached), std::make_unique<ir::ArgumentListNode>());
+   }
+
+   /**
+    * The str a runtime str function is called on. Each takes a std::string_view, which a
+    * literal and a constant str already are or convert to, so only a character - a char
+    * in c++ - has to be made a str first, and an optional unwrapped.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredViewedReceiver(const ExpressionNode& receiver) {
+      const bool viewable
+         = (dynamic_cast<const StringExpr*>(&receiver) != nullptr || receiver.getType().isAStringView())
+        && !isACharacter(receiver);
+      return viewable ? receiver.cloneAsIr() : loweredReceiver(receiver);
    }
 
    /**
@@ -638,13 +671,14 @@ namespace {
                ? std::string()
                : runtimeStringFunctionFor(heldByTheReceiver(method.getLeftExpression()->getType()), name->getName());
          if (!runtime.empty()) {
+            //the str the method is called on is the function's first argument, and what the
+            //method was given follows it in the order it was given
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
-            argumentList->append(loweredReceiver(*method.getLeftExpression()));
-            if (singleArgumentOf(arguments) != nullptr) {
-               argumentList->append(singleArgumentOf(arguments)->cloneAsIr());   //the characters to strip
-            }
-            return std::make_unique<ir::CallExpr>(runtimeFunction(runtime, BuiltinType::Str, "fastidious/str.hpp"),
-                                                  std::move(argumentList));
+            argumentList->append(loweredViewedReceiver(*method.getLeftExpression()));
+            appendPositionalArguments(*argumentList, arguments);
+            return std::make_unique<ir::CallExpr>(
+               runtimeFunction(runtime, runtimeStringResultFor(name->getName()), "fastidious/str.hpp"),
+               std::move(argumentList));
          }
          //the same question of the same method, so it is asked once: a name that is not a
          //runtime function may still be a member c++ spells differently
