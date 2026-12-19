@@ -29,8 +29,11 @@
 
 #pragma once
 
+#include <cmath>
 #include <concepts>
+#include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 namespace fastidious {
 
@@ -47,6 +50,99 @@ namespace fastidious {
          answer *= base;
       }
       return answer;
+   }
+
+   /** @brief Helpers that are not part of what generated code may call. */
+   namespace detail {
+      /**
+       * python's float divmod: the quotient floored and the remainder taking the sign of
+       * the divisor, worked out from fmod as python does, since std::floor(a / b) rounds
+       * the quotient before flooring it - 1 // 0.1 is 9.0, where that answers 10.
+       */
+      inline std::pair<double, double> floatDivmod(double dividend, double divisor) {
+         if (divisor == 0.0) {
+            throw std::domain_error("division by zero");
+         }
+         double remainder = std::fmod(dividend, divisor);
+         double quotient = (dividend - remainder) / divisor;
+         if (remainder != 0.0) {
+            if ((divisor < 0.0) != (remainder < 0.0)) {
+               remainder += divisor;
+               quotient -= 1.0;
+            }
+         } else {
+            remainder = std::copysign(0.0, divisor);
+         }
+         if (quotient == 0.0) {
+            return {std::copysign(0.0, dividend / divisor), remainder};
+         }
+         double floored = std::floor(quotient);
+         if (quotient - floored > 0.5) {
+            floored += 1.0;
+         }
+         return {floored, remainder};
+      }
+   }
+
+   /**
+    * @brief python's `a // b` of two whole numbers: the quotient rounded down, where c++'s
+    * `/` rounds toward zero. -7 // 2 is -4 to python and -3 to c++.
+    *
+    * A zero divisor throws where c++ has undefined behaviour and python raises
+    * ZeroDivisionError.
+    */
+   template <std::integral Dividend, std::integral Divisor>
+   constexpr auto floor_divide(Dividend dividend, Divisor divisor) {
+      //a bool is divided as the int python takes it for
+      using Answer = decltype(dividend / divisor);
+      const Answer a = dividend;
+      const Answer b = divisor;
+      if (b == 0) {
+         throw std::domain_error("division by zero");
+      }
+      Answer quotient = a / b;
+      if (a % b != 0 && (a < 0) != (b < 0)) {
+         --quotient;
+      }
+      return quotient;
+   }
+
+   /**
+    * @brief python's `a % b` of two whole numbers, which takes the sign of the divisor where
+    * c++'s takes the sign of the dividend. -7 % 3 is 2 to python and -1 to c++.
+    */
+   template <std::integral Dividend, std::integral Divisor> constexpr auto modulo(Dividend dividend, Divisor divisor) {
+      using Answer = decltype(dividend % divisor);
+      const Answer a = dividend;
+      const Answer b = divisor;
+      if (b == 0) {
+         throw std::domain_error("division by zero");
+      }
+      //the smallest number % -1 is 0, but its quotient does not fit, which traps on x86
+      if constexpr (std::is_signed_v<Answer>) {
+         if (b == -1) {
+            return Answer {0};
+         }
+      }
+      Answer remainder = a % b;
+      if (remainder != 0 && (remainder < 0) != (b < 0)) {
+         remainder += b;
+      }
+      return remainder;
+   }
+
+   /** @brief python's `a // b` where either is a float: a float, floored. */
+   template <typename Dividend, typename Divisor>
+      requires std::floating_point<Dividend> || std::floating_point<Divisor>
+   double floor_divide(Dividend dividend, Divisor divisor) {
+      return detail::floatDivmod(static_cast<double>(dividend), static_cast<double>(divisor)).first;
+   }
+
+   /** @brief python's `a % b` where either is a float, with the sign of the divisor. */
+   template <typename Dividend, typename Divisor>
+      requires std::floating_point<Dividend> || std::floating_point<Divisor>
+   double modulo(Dividend dividend, Divisor divisor) {
+      return detail::floatDivmod(static_cast<double>(dividend), static_cast<double>(divisor)).second;
    }
 
 }

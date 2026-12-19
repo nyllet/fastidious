@@ -1034,7 +1034,8 @@ void TypeInferenceVisitor::refuseWrongRepetitionCount(const BinaryExpr& be) {
 
 /** Refuses a division by a zero written out, which python raises ZeroDivisionError for. */
 void TypeInferenceVisitor::refuseDivisionByWrittenOutZero(const BinaryExpr& be) {
-   if (be.getOperation() != BinaryOperation::Slash) {
+   if (be.getOperation() != BinaryOperation::Slash && be.getOperation() != BinaryOperation::FloorDivide
+       && be.getOperation() != BinaryOperation::Modulo) {
       return;
    }
    const auto* const divisor = dynamic_cast<const NumberExpr*>(be.getRightExpression());
@@ -1064,6 +1065,38 @@ void TypeInferenceVisitor::refuseExponentOfUnknownSign(const BinaryExpr& be) {
                 "which only a run knows: write the exponent out, or raise a float");
 }
 
+namespace {
+
+   /** An ordering or an arithmetic operator as python spells it in a TypeError. */
+   std::string spelledOperator(BinaryOperation operation) {
+      switch (operation) {
+         case BinaryOperation::Less:
+            return "<";
+         case BinaryOperation::LessEqual:
+            return "<=";
+         case BinaryOperation::Greater:
+            return ">";
+         case BinaryOperation::GreaterEqual:
+            return ">=";
+         case BinaryOperation::Plus:
+            return "+";
+         case BinaryOperation::Minus:
+            return "-";
+         case BinaryOperation::Power:
+            return "** or pow()";
+         case BinaryOperation::Slash:
+            return "/";
+         case BinaryOperation::FloorDivide:
+            return "//";
+         case BinaryOperation::Modulo:
+            return "%";
+         default:
+            return "*";
+      }
+   }
+
+}
+
 /**
  * @brief Refuses arithmetic whose two operands mean nothing together.
  *
@@ -1079,6 +1112,10 @@ void TypeInferenceVisitor::refuseExponentOfUnknownSign(const BinaryExpr& be) {
 void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
    const Type left = be.getLeftExpression()->getType();
    const Type right = be.getRightExpression()->getType();
+   if (be.getOperation() == BinaryOperation::Modulo && heldByAnOptional(left).is(BuiltinType::Str)) {
+      report_error(be.getLocation(), "Formatting a regular string which could be an f-string");
+      return;
+   }
    const OperandFit fit = operandsFit(be.getOperation(), left, right);
    if (fit == OperandFit::Works) {
       return;
@@ -1090,11 +1127,7 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
            || right.is(BuiltinType::List))) {
       return;
    }
-   const std::string spelled = be.getOperation() == BinaryOperation::Plus  ? "+"
-                             : be.getOperation() == BinaryOperation::Minus ? "-"
-                             : be.getOperation() == BinaryOperation::Power ? "** or pow()"
-                             : be.getOperation() == BinaryOperation::Slash ? "/"
-                                                                           : "*";
+   const std::string spelled = spelledOperator(be.getOperation());
    if (fit == OperandFit::RefusedByPython) {
       //python's own sentence, which is the one an author has already seen it raise
       report_error(be.getLocation(), "unsupported operand type(s) for " + spelled + ": '" + describe(left) + "' and '"
@@ -1234,23 +1267,6 @@ namespace {
       }
       //a dict is asked about its keys, which are its first parameter
       return container.getParameters().empty() ? Type() : container.getParameters().front();
-   }
-
-}
-
-namespace {
-
-   std::string spelledOperator(BinaryOperation operation) {
-      switch (operation) {
-         case BinaryOperation::Less:
-            return "<";
-         case BinaryOperation::LessEqual:
-            return "<=";
-         case BinaryOperation::Greater:
-            return ">";
-         default:
-            return ">=";
-      }
    }
 
 }

@@ -413,6 +413,22 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_SLASH(driver.location);
 }
 
+"//" {
+    return yy::parser::make_DOUBLESLASH(driver.location);
+}
+
+"//=" {
+    return yy::parser::make_DOUBLESLASHEQUAL(driver.location);
+}
+
+"%" {
+    return yy::parser::make_PERCENT(driver.location);
+}
+
+"%=" {
+    return yy::parser::make_PERCENTEQUAL(driver.location);
+}
+
  /**
   * A quote that opens a string the line never closes. The STRING pattern above wants
   * the closing one on the same line, which is what python wants too - a carriage

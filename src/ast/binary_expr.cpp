@@ -322,12 +322,24 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredMixedContainerEquality() 
            : std::make_unique<ir::UnaryExpr>(UnaryOperation::Not, std::move(equal));
 }
 
-std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
-   if (myOperation == BinaryOperation::Power) {
-      return loweredPower();
+/** The arithmetic c++ spells differently from python, or nullptr for the rest. */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredArithmetic() const {
+   switch (myOperation) {
+      case BinaryOperation::Power:
+         return loweredPower();
+      case BinaryOperation::Slash:
+         return loweredDivision();
+      case BinaryOperation::FloorDivide:
+      case BinaryOperation::Modulo:
+         return loweredFlooredDivision();
+      default:
+         return nullptr;
    }
-   if (myOperation == BinaryOperation::Slash) {
-      return loweredDivision();
+}
+
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
+   if (std::unique_ptr<ir::ExpressionNode> arithmetic = loweredArithmetic(); arithmetic != nullptr) {
+      return arithmetic;
    }
    //'||' and '&&' answer a bool where python answers an operand, which is the same
    //thing where both operands are bools. Where only the truth of the answer is asked,
@@ -740,7 +752,9 @@ bool isAComparison(BinaryOperation operation) {
       case BinaryOperation::NotIn:
          return true;
       case BinaryOperation::And:
+      case BinaryOperation::FloorDivide:
       case BinaryOperation::Minus:
+      case BinaryOperation::Modulo:
       case BinaryOperation::Or:
       case BinaryOperation::Plus:
       case BinaryOperation::Power:
@@ -764,7 +778,8 @@ bool isBooleanOperation(BinaryOperation operation) {
 bool isArithmetic(BinaryOperation operation) {
    return operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
        || operation == BinaryOperation::Star || operation == BinaryOperation::Power
-       || operation == BinaryOperation::Slash;
+       || operation == BinaryOperation::Slash || operation == BinaryOperation::FloorDivide
+       || operation == BinaryOperation::Modulo;
 }
 
 namespace {
@@ -837,7 +852,9 @@ namespace {
             //using the result fails to compile rather than quietly meaning something
             //else. Only lowering builds one; nothing in python parses to it
             return BuiltinType::None;
+         case BinaryOperation::FloorDivide:
          case BinaryOperation::Minus:
+         case BinaryOperation::Modulo:
          case BinaryOperation::Plus:
          case BinaryOperation::Power:
          case BinaryOperation::Slash:
@@ -922,7 +939,8 @@ OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& 
    if (numericRank(leftHeld) >= 0 && numericRank(rightHeld) >= 0) {
       return OperandFit::Works;
    }
-   if (operation == BinaryOperation::Power || operation == BinaryOperation::Slash) {
+   if (operation == BinaryOperation::Power || operation == BinaryOperation::Slash
+       || operation == BinaryOperation::FloorDivide || operation == BinaryOperation::Modulo) {
       return OperandFit::RefusedByPython;   //python raises and divides only numbers
    }
    if (operation == BinaryOperation::Star) {
@@ -1013,6 +1031,28 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredDivision() const {
                                             std::move(converted));
    }
    return std::make_unique<ir::BinaryExpr>(std::move(left), BinaryOperation::Slash, rightExpression->cloneAsIr());
+}
+
+/**
+ * @brief '//' and '%' as python means them, which floor where c++ truncates.
+ *
+ * Two whole numbers written out are worked out here. Anything else goes through the
+ * runtime header, the sign of an operand being something only a run knows.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredFlooredDivision() const {
+   if (const ConstantNumber answered = wholeNumberValueOf(*this); answered.isConstant && !answered.overflowed) {
+      return std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {answered.value});
+   }
+   const auto operand = [](const ExpressionNode& side) {
+      return side.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(side) : side.cloneAsIr();
+   };
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(operand(*leftExpression));
+   arguments->append(operand(*rightExpression));
+   std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>(
+      myOperation == BinaryOperation::Modulo ? "fastidious::modulo" : "fastidious::floor_divide", getType());
+   callee->setRuntimeHeader("fastidious/arithmetic.hpp");
+   return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
 }
 
 /**

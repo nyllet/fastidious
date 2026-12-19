@@ -6,7 +6,6 @@ for now rather than a negative one. What each function is waiting for:
   looping_through_dictionary_items  dicts, and unpacking two names at once
   looping_through_a_list_with_index_and_value  enumerate()
   looping_through_multiple_lists_with_zip      zip()
-  looping_with_a_condition                     the % operator
   looping_with_a_custom_iterable               generators, ie yield
 
 A for loop over a list, a string or a range works, and lives in for.py; `break` and

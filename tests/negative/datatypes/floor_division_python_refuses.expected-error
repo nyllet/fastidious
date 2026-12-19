@@ -1,0 +1,4 @@
+tests/negative/datatypes/floor_division_python_refuses.py:17.11-20 [ERROR] division by zero
+tests/negative/datatypes/floor_division_python_refuses.py:17.23-31 [ERROR] division by zero
+tests/negative/datatypes/floor_division_python_refuses.py:18.11-21 [ERROR] unsupported operand type(s) for //: 'list' and 'int'
+tests/negative/datatypes/floor_division_python_refuses.py:19.11-25 [ERROR] Formatting a regular string which could be an f-string

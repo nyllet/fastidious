@@ -26,6 +26,7 @@
 enum class BinaryOperation {
    And,
    EqEqual,
+   FloorDivide,
    Greater,
    GreaterEqual,
    //ir only: nothing in python parses to this. Lowering builds it for f.write(x),
@@ -37,6 +38,7 @@ enum class BinaryOperation {
    Less,
    LessEqual,
    Minus,
+   Modulo,
    NotEqual,
    NotIn,
    Or,
@@ -187,4 +189,6 @@ private:
    std::unique_ptr<ir::ExpressionNode> loweredAsAValue() const;
    std::unique_ptr<ir::ExpressionNode> loweredPower() const;
    std::unique_ptr<ir::ExpressionNode> loweredDivision() const;
+   std::unique_ptr<ir::ExpressionNode> loweredFlooredDivision() const;
+   std::unique_ptr<ir::ExpressionNode> loweredArithmetic() const;
 };

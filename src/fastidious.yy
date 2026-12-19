@@ -181,7 +181,7 @@
 %token BREAK
 %token CLASS COLON COMMA CONTINUE EXCLAMATION
 %token DEL
-%token DEDENT DEF DOT DOUBLESTAR
+%token DEDENT DEF DOT DOUBLESLASH DOUBLESLASHEQUAL DOUBLESTAR
 %token ELIF ELSE EQEQUAL EQUAL
 %token FALSE FOR FROM FSTRING_START FSTRING_END
 %token GREATER GREATEREQUAL
@@ -190,7 +190,7 @@
 %token MINEQUAL MINUS
 %token NEWLINE NL NONE NONLOCAL NOT NOTEQUAL
 %token OR
-%token PASS PLUS PLUSEQUAL
+%token PASS PERCENT PERCENTEQUAL PLUS PLUSEQUAL
 %token RARROW RBRACE RSQB RETURN RPAR
 %token SLASH STAR
 %token TRUE
@@ -558,6 +558,12 @@ multiplicative_expression:
     }
     | multiplicative_expression SLASH unary_expression {
        $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Slash, std::move($3));
+    }
+    | multiplicative_expression DOUBLESLASH unary_expression {
+       $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::FloorDivide, std::move($3));
+    }
+    | multiplicative_expression PERCENT unary_expression {
+       $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Modulo, std::move($3));
     }
 ;
 
@@ -1296,6 +1302,12 @@ assign_statement:
    }
    | postfix_expression MINEQUAL expression {
       $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Minus, std::move($3));
+   }
+   | postfix_expression DOUBLESLASHEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::FloorDivide, std::move($3));
+   }
+   | postfix_expression PERCENTEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Modulo, std::move($3));
    }
 ;
 

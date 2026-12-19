@@ -384,7 +384,9 @@ namespace {
             return 6;
          case BinaryOperation::In:
          case BinaryOperation::NotIn:
-         case BinaryOperation::Power:   //written as a call
+         case BinaryOperation::FloorDivide:   //these three are written as a call
+         case BinaryOperation::Modulo:
+         case BinaryOperation::Power:
             return 7;
       }
       throw std::logic_error("unknown binary operation");

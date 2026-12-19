@@ -305,6 +305,18 @@ namespace {
             return !__builtin_sub_overflow(a, b, &answered);
          case BinaryOperation::Star:
             return !__builtin_mul_overflow(a, b, &answered);
+         case BinaryOperation::FloorDivide:
+         case BinaryOperation::Modulo: {
+            //python floors where c++ truncates. A zero divisor is refused, and the
+            //smallest long long divided by -1 is a number long long does not hold
+            if (b == 0 || (a == std::numeric_limits<long long>::min() && b == -1)) {
+               return false;
+            }
+            const bool roundedTowardZero = a % b != 0 && (a < 0) != (b < 0);
+            answered = operation == BinaryOperation::Modulo ? a % b + (roundedTowardZero ? b : 0)
+                                                            : a / b - (roundedTowardZero ? 1 : 0);
+            return true;
+         }
          case BinaryOperation::Power:
             answered = 1;
             for (long long step = 0; step < b; ++step) {

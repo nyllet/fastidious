@@ -25,7 +25,8 @@
  * @brief Python's own exceptions that fastidious understands, as the standard library spells them.
  *
  * Each is one of <stdexcept>'s, chosen so that what c++ throws by itself lands where
- * python's would: at() throws std::out_of_range, which is python's IndexError.
+ * python's would: at() throws std::out_of_range, which is python's IndexError, and the
+ * runtime header's floor division throws std::domain_error, its ZeroDivisionError.
  * Exception itself is two things: what a class derives from to carry a message, which
  * std::runtime_error is, and what an 'except Exception' catches, which is anything a
  * program throws - std::exception.
@@ -34,7 +35,7 @@ namespace python_exceptions {
 
    /** Whether this is one of python's exceptions that fastidious understands. */
    inline bool isUnderstood(std::string_view name) {
-      return name == "Exception" || name == "ValueError" || name == "IndexError";
+      return name == "Exception" || name == "ValueError" || name == "IndexError" || name == "ZeroDivisionError";
    }
 
    /** The class a raise of it, or a class derived from it, is in c++. */
@@ -44,6 +45,9 @@ namespace python_exceptions {
       }
       if (name == "IndexError") {
          return "std::out_of_range";
+      }
+      if (name == "ZeroDivisionError") {
+         return "std::domain_error";
       }
       return "std::runtime_error";
    }

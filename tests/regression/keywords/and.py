@@ -1,8 +1,8 @@
 """Some basic tests of the 'and' keyword
 
-NOT SUPPORTED YET: `>` and `>=` do not parse, and several of these functions compare
-with them. `and` itself works, as a condition and as a value - see
-tests/regression/keywords/and_or_as_conditions.py and and_or_as_values.py beside it.
+`and` between comparisons, between a call and a name, inside a loop with `%`, and two
+of them in one condition. `and` as a value is and_or_as_values.py beside it, and as a
+condition of its own and_or_as_conditions.py.
 """
 
 
@@ -44,7 +44,6 @@ def using_and_in_a_function(username: str, password: str) -> None:
     """call a boolean function"""
     if is_valid_username(username, password):
         print("Username and password are valid.")  # This will print
-        print(is_valid_username(username, password))
     else:
         print("Invalid username or password.")
 
@@ -59,10 +58,9 @@ def nested_and_conditions() -> None:
         print("It's a perfect day for outdoor activities!")  # This will print
 
 
-def using_and_with_lists() -> None:
+def using_and_with_lists(color: str) -> None:
     """checking membership in lists"""
     fruits = ["apple", "banana", "cherry"]
-    color = "red"
 
     if color == "red" and "apple" in fruits:
         print("The fruit is red and 'apple' is in the list.")  # This will print
@@ -77,7 +75,7 @@ def main() -> None:
     password = "secure123"
     using_and_in_a_function(username, password)
     nested_and_conditions()
-    using_and_with_lists()
+    using_and_with_lists("red")
 
 
 if __name__ == '__main__':

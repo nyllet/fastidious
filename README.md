@@ -363,7 +363,8 @@ lambda held in a local and captures by reference what it uses of the function
 around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
-as well as over strings, `range` and an open file, `**`, `/`, `+=` and `-=`, `in` and
+as well as over strings, `range` and an open file, `**`, `/`, `//` and `%` (rounding as
+python rounds), `+=`, `-=`, `//=` and `%=`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
 keyword arguments that name the parameter they already stand in front of,
@@ -371,7 +372,7 @@ keyword arguments that name the parameter they already stand in front of,
 your own, whose `__enter__` becomes the constructor and `__exit__` the
 destructor — exceptions, `raise` and `try`/`except`, which become `throw`
 and a `catch` by const reference, for a class derived from `Exception`,
-`ValueError` or `IndexError` and for those three themselves, and `finally`,
+`ValueError`, `IndexError` or `ZeroDivisionError` and for those four themselves, and `finally`,
 which runs from the destructor of a guard declared before the `try` —
 `assert`, as a `static_assert` where the condition reads only constants and
 as `assert()` from `<cassert>` otherwise,
@@ -400,7 +401,7 @@ a nested function that calls itself or is a generator,
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
 slicing, a chained comparison such as `0 <= x < 10`, ordering lists, tuples
-and objects, `*=` and `/=`, `//`, joining two lists or two tuples, repeating a
+and objects, `*=` and `/=`, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —
