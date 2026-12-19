@@ -387,7 +387,7 @@ takes a function, a nested function or a lambda, and a function returning one, a
 become a c++ projection - and `reverse=True`, both as stable as python's sort,
 `min()` and `max()` of a container or of values side by side, with a `key=` too,
 `abs()` as `std::abs`, `sum()`, `any()` and `all()` of a list or a set,
-`int()`, `float()` and `round()` of a number or a str, `str()` and `repr()` of one value,
+`int()`, `float()` and `round()` of a number or a str, `ord()` and `chr()`, `str()` and `repr()` of one value,
 `startswith`/`endswith` (of one prefix or a tuple of them), `strip` and its halves, `upper`,
 `lower`, `find`, `index`, `count`, `replace`, `split`, `join` and the `is*()` questions (for
 ASCII), the list methods `append`, `extend`, `insert`, `pop`, `remove`, `index`, `count`,

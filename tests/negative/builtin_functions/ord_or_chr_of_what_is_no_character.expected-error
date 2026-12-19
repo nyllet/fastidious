@@ -1,0 +1,11 @@
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:13.11-13 [ERROR] ord() takes exactly one argument (0 given)
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:13.18-20 [ERROR] ord() expected a character, but string of length 2 found
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:13.29-31 [ERROR] ord() expected a character, but string of length 0 found
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:13.38-40 [ERROR] ord() expected string of length 1, but int found
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:13.46-48 [ERROR] ord() takes exactly one argument (2 given)
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:14.11-13 [ERROR] chr() takes exactly one argument (0 given)
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:14.18-20 [ERROR] chr() takes exactly one argument (2 given)
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:14.29-31 [ERROR] 'float' object cannot be interpreted as an integer
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:14.39-41 [ERROR] 'str' object cannot be interpreted as an integer
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:14.49-51 [ERROR] chr() arg not in range(0x110000)
+tests/negative/builtin_functions/ord_or_chr_of_what_is_no_character.py:14.58-60 [ERROR] chr() arg not in range(0x110000)

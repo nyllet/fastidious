@@ -1007,12 +1007,17 @@ namespace {
    }
 
    /**
-    * int(), float() or round(), or nullptr for anything else. A number becomes the other
+    * int(), float(), round(), ord() or chr(), or nullptr for anything else. A number becomes the other
     * kind by c++'s cast, which truncates a float as python's int() does; a str is read
     * by the runtime header, which raises where python does.
     */
    std::unique_ptr<ir::ExpressionNode> loweredConversion(const NameExpr& callee, const ArgumentListNode* arguments) {
       const std::string& name = callee.getName();
+      if ((name == "ord" || name == "chr") && singleArgumentOf(arguments) != nullptr) {
+         //a character of a str is a char, which ord() takes as it stands
+         return calledWith("fastidious::" + name, "fastidious/str.hpp", singleArgumentOf(arguments)->cloneAsIr(),
+                           name == "ord" ? BuiltinType::Int : BuiltinType::Str);
+      }
       if ((name != "int" && name != "float" && name != "round") || argumentCountOf(arguments) == 0) {
          return nullptr;
       }
@@ -1035,7 +1040,7 @@ namespace {
                                                     : castTo(toInt ? "int" : "double", value.cloneAsIr(), answered);
    }
 
-   /** sum(), any(), all(), int(), float() or round(), or nullptr for anything else. */
+   /** sum(), any(), all(), int(), float(), round(), ord() or chr(), or nullptr for anything else. */
    std::unique_ptr<ir::ExpressionNode> loweredNumericBuiltin(const NameExpr& callee, const ArgumentListNode* arguments,
                                                              const Type& callType) {
       std::unique_ptr<ir::ExpressionNode> folded = loweredFold(callee, arguments, callType);
@@ -1293,7 +1298,7 @@ namespace ir {
 namespace {
 
    /** What a call to a builtin answers, or Unknown when the callee is not one. */
-   /** What abs(), sum(), any(), all(), int(), float() or round() answers; Unknown for anything else. */
+   /** What abs(), sum(), any(), all(), int(), float(), round(), ord() or chr() answers; Unknown for anything else. */
    Type numericBuiltinType(const NameExpr& callee, const ArgumentListNode* arguments) {
       const std::string& name = callee.getName();
       if (name == "abs" && singleArgumentOf(arguments) != nullptr) {
@@ -1305,7 +1310,10 @@ namespace {
       if (name == "any" || name == "all") {
          return BuiltinType::Bool;
       }
-      if (name == "int" || (name == "round" && argumentCountOf(arguments) != 2)) {
+      if (name == "chr") {
+         return BuiltinType::Str;
+      }
+      if (name == "int" || name == "ord" || (name == "round" && argumentCountOf(arguments) != 2)) {
          return BuiltinType::Int;
       }
       if (name == "float" || name == "round") {

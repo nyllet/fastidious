@@ -2958,6 +2958,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseAbsOfWhatIsNoNumber(*ce);
    refuseWhatCannotBeFolded(*ce);
    refuseWhatCannotBeConverted(*ce);
+   refuseWhatIsNoCharacter(*ce);
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
 }
@@ -3219,6 +3220,45 @@ void TypeInferenceVisitor::refuseWhatCannotBeConverted(const CallExpr& call) {
       refuseWhatCannotBeRounded(call);
    } else {
       refuseWhatCannotBeReadAsANumber(name, call);
+   }
+}
+
+/**
+ * @brief Refuses ord() of what is not one character, and chr() of what is not a code
+ * point, in python's words. A value only a run knows raises there instead.
+ */
+void TypeInferenceVisitor::refuseWhatIsNoCharacter(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || (callee->getName() != "ord" && callee->getName() != "chr")
+       || current_symbol_table->lookup(callee->getName()) != nullptr) {
+      return;
+   }
+   const std::string& name = callee->getName();
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.size() != 1) {
+      report_error(call.getLocation(),
+                   name + "() takes exactly one argument (" + std::to_string(arguments.size()) + " given)");
+      return;
+   }
+   const ExpressionNode& given = *expressionInside(*arguments.front());
+   const Type type = given.getType();
+   const auto* const written = dynamic_cast<const StringExpr*>(&given);
+   if (name == "ord" && !type.is(BuiltinType::Str) && !type.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(), "ord() expected string of length 1, but " + describe(type) + " found");
+   } else if (name == "ord" && written != nullptr) {
+      //a character is what python counts, and UTF-8 spends a byte on each but its continuations
+      const auto characters = std::ranges::count_if(
+         written->getString(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+      if (characters != 1) {
+         report_error(call.getLocation(),
+                      "ord() expected a character, but string of length " + std::to_string(characters) + " found");
+      }
+   } else if (name == "chr" && !type.is(BuiltinType::Int) && !type.is(BuiltinType::Bool)
+              && !type.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(), "'" + describe(type) + "' object cannot be interpreted as an integer");
+   } else if (name == "chr" && wholeNumberValueOf(given).isConstant
+              && (wholeNumberValueOf(given).value < 0 || wholeNumberValueOf(given).value > 0x10FFFF)) {
+      report_error(call.getLocation(), "chr() arg not in range(0x110000)");
    }
 }
 

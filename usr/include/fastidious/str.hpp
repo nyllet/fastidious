@@ -33,7 +33,9 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <stdexcept>
@@ -193,6 +195,61 @@ namespace fastidious {
          throw std::invalid_argument("could not convert string to float: '" + std::string(text) + "'");
       }
       return retval;
+   }
+
+   /**
+    * @brief python's chr(): the character of that code point, written out as UTF-8 the way
+    * python prints it. A code point unicode does not have raises ValueError.
+    */
+   inline std::string chr(int codePoint) {
+      if (codePoint < 0 || codePoint > 0x10FFFF) {
+         throw std::invalid_argument("chr() arg not in range(0x110000)");
+      }
+      const auto point = static_cast<unsigned>(codePoint);
+      const auto byte = [](unsigned bits) { return static_cast<char>(bits); };
+      if (point < 0x80) {
+         return {byte(point)};
+      }
+      if (point < 0x800) {
+         return {byte(0xC0 | (point >> 6)), byte(0x80 | (point & 0x3F))};
+      }
+      if (point < 0x10000) {
+         return {byte(0xE0 | (point >> 12)), byte(0x80 | ((point >> 6) & 0x3F)), byte(0x80 | (point & 0x3F))};
+      }
+      return {byte(0xF0 | (point >> 18)), byte(0x80 | ((point >> 12) & 0x3F)), byte(0x80 | ((point >> 6) & 0x3F)),
+              byte(0x80 | (point & 0x3F))};
+   }
+
+   /**
+    * @brief python's ord() of one character of a str: a char in c++, which is a byte, as a
+    * position in a str is.
+    */
+   inline int ord(char character) {
+      return static_cast<unsigned char>(character);
+   }
+
+   /**
+    * @brief python's ord() of a str: the code point of the one character it holds, read
+    * back from UTF-8 as chr() writes it. A str of any other length raises where python
+    * raises TypeError, which fastidious has no c++ class for.
+    */
+   inline int ord(std::string_view text) {
+      const auto characters
+         = std::ranges::count_if(text, [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+      const std::size_t width = text.empty()                                       ? 0
+                              : (static_cast<unsigned char>(text.front()) < 0x80)  ? 1
+                              : (static_cast<unsigned char>(text.front()) >= 0xF0) ? 4
+                              : (static_cast<unsigned char>(text.front()) >= 0xE0) ? 3
+                                                                                   : 2;
+      if (characters != 1 || width != text.size()) {
+         throw std::runtime_error("ord() expected a character, but string of length " + std::to_string(characters)
+                                  + " found");
+      }
+      const unsigned lead = static_cast<unsigned char>(text.front()) & (width == 1 ? 0x7Fu : 0x3Fu >> (width - 1));
+      const auto continued = [](unsigned point, char continuation) {
+         return (point << 6) | (static_cast<unsigned char>(continuation) & 0x3Fu);
+      };
+      return static_cast<int>(std::accumulate(std::next(text.begin()), text.end(), lead, continued));
    }
 
    /** @brief python's str.isdigit(). */

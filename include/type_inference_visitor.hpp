@@ -246,6 +246,7 @@ private:
    void refuseWhatCannotBeConverted(const CallExpr& call);
    void refuseWhatCannotBeRounded(const CallExpr& call);
    void refuseWhatCannotBeReadAsANumber(const std::string& name, const CallExpr& call);
+   void refuseWhatIsNoCharacter(const CallExpr& call);
    void refuseWhatCannotBeStripped(const std::string& method, const CallExpr& call);
    void refuseWrongStringArguments(const std::string& method, const CallExpr& call);
    void validateContainerMethod(const CallExpr& call);
