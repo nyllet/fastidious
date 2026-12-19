@@ -98,9 +98,6 @@ std::unique_ptr<ir::StatementNode> ExpressionStatement::cloneAsIr() const {
    if (printArguments.has_value()) {
       return std::make_unique<ir::PrintStatement>(std::move(printArguments).value());
    }
-   if (std::unique_ptr<ir::ExpressionNode> dropped = loweredDiscardedPop(myExpression.get()); dropped != nullptr) {
-      return std::make_unique<ir::ExpressionStatement>(std::move(dropped));
-   }
    return std::make_unique<ir::ExpressionStatement>(myExpression->cloneAsIr());
 }
 

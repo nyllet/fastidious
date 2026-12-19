@@ -86,17 +86,6 @@ enum class PoppedEnd {
 PoppedEnd poppedEnd(const ArgumentListNode* arguments);
 
 /**
- * @brief The c++ for a list's pop() written on a line of its own, nullptr for anything
- * else.
- *
- * Reading what pop() answered needs the runtime header, c++ having no member that
- * removes and answers at once - but a statement wants neither the answer nor the header,
- * and pop_back() is what a c++ author writes there. Only the statement knows which of
- * the two this is, so it asks rather than CallExpr::cloneAsIr() deciding alone.
- */
-std::unique_ptr<ir::ExpressionNode> loweredDiscardedPop(const ExpressionNode* expression);
-
-/**
  * @brief Whether this expression is a call to sys.exit, which never comes back.
  *
  * The walk that asks whether a path returns a value, the rule that refuses a

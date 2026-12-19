@@ -22,6 +22,7 @@ add_executable(pop_answers_the_element ${SOURCES})
 #include "fastidious/element.hpp"
 #include "fastidious/format.hpp"
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 /** @brief Reading what a list's pop() answered ... */
@@ -31,7 +32,7 @@ auto values = std::vector<int>{1, 2, 3, 4};
 auto got = fastidious::pop(values);
 std::cout << got << '\n';
 std::cout << fastidious::pop(values) << '\n';
-values.pop_back();
+fastidious::pop(values);
 std::cout << fastidious::to_string(values) << '\n';
 auto words = std::vector<std::string>{"alpha", "beta"};
 std::string last = fastidious::pop(words);
@@ -40,5 +41,12 @@ std::cout << fastidious::to_string(words) << '\n';
 std::cout << fastidious::pop(fastidious::sorted(std::vector<int>{3, 1, 2})) << '\n';
 auto spare = fastidious::pop(std::vector<int>{5, 6});
 std::cout << spare << '\n';
+fastidious::pop(words);
+try {
+fastidious::pop(words);
+} catch (const std::out_of_range& error) {
+std::cout << error.what() << '\n';
+}
+
 
 }

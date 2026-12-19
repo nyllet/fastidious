@@ -9,10 +9,8 @@ The generated c++ is *invalid use of 'void'*, which names a type the author neve
 
 Three of python's container methods answer None and fastidious types them that way -
 `append` on a list, `add` and `discard` on a set - which is what makes the question
-askable at all. **`pop` is deliberately not among them**: python answers the element where the
-`pop_back` it lowers to answers void, so the two disagree and that one has a rule of its
-own rather than a shared type - a position that reads the answer goes through the
-runtime header instead. tests/regression/data_types/pop_answers_the_element.py.
+askable at all. `pop` is not among them: python answers the element, and so does the runtime header
+it lowers to. tests/regression/data_types/pop_answers_the_element.py.
 
 **The answer being bound is the same question one step along** and is reported by the
 sibling rule instead, which is why this file only reaches *through* the call.

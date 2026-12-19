@@ -960,35 +960,6 @@ bool callsSysExit(const ExpressionNode* expression) {
    return symbol != nullptr && symbol->getImportedFrom() == "sys";
 }
 
-std::unique_ptr<ir::ExpressionNode> loweredDiscardedPop(const ExpressionNode* expression) {
-   const auto* const call = dynamic_cast<const CallExpr*>(expression);
-   const auto* const method = call == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(call->getExpression());
-   const auto* const name = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
-   //a position between the ends still asks whether an element is there, which only
-   //the runtime header answers
-   if (name == nullptr
-       || runtimeListFunctionFor(heldByTheReceiver(method->getLeftExpression()->getType()), name->getName()).empty()
-       || poppedEnd(call->getArguments()) == PoppedEnd::Between) {
-      return nullptr;
-   }
-   //the element is left where it is and the list simply gets shorter, which is the
-   //whole of what the python asks for once nothing reads the answer - so no runtime
-   //header travels with it, at either end
-   if (poppedEnd(call->getArguments()) == PoppedEnd::First) {
-      std::unique_ptr<ir::ArgumentListNode> front = std::make_unique<ir::ArgumentListNode>();
-      front->append(std::make_unique<ir::CallExpr>(
-         std::make_unique<ir::MemberAccessExpr>(loweredReceiver(*method->getLeftExpression()),
-                                                std::make_unique<ir::NameExpr>("begin", Type()), Type()),
-         std::make_unique<ir::ArgumentListNode>()));
-      std::unique_ptr<ir::ExpressionNode> erased = std::make_unique<ir::MemberAccessExpr>(
-         loweredReceiver(*method->getLeftExpression()), std::make_unique<ir::NameExpr>("erase", Type()), Type());
-      return std::make_unique<ir::CallExpr>(std::move(erased), std::move(front));
-   }
-   std::unique_ptr<ir::ExpressionNode> shortened = std::make_unique<ir::MemberAccessExpr>(
-      loweredReceiver(*method->getLeftExpression()), std::make_unique<ir::NameExpr>("pop_back", Type()), Type());
-   return std::make_unique<ir::CallExpr>(std::move(shortened), std::make_unique<ir::ArgumentListNode>());
-}
-
 /**
  * @brief Whether fastidious has a c++ meaning for this method of this type.
  *

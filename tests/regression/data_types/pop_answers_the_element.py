@@ -5,33 +5,18 @@ element back. c++ keeps the two apart - back() reads without removing and pop_ba
 removes without answering - so a position that reads the answer goes through the runtime
 header, which does both, and takes the list as its argument.
 
-A pop on a line of its own wants neither half of that. Nothing reads the answer, so there
-is nothing a plain member cannot say, and it is pop_back() - which also keeps the runtime
-header out of a project that never needed it.
+A pop on a line of its own is the same call with the answer left where it falls.
+`pop_back()` would say the rest of it, and is undefined behaviour on an empty list,
+where python raises IndexError - so the call that asks first is kept, and the empty
+list at the end is caught as python catches it.
 
 A list written out on the spot can be popped as well wherever the answer is read: it
 lives to the end of the statement and the element is moved out of it before then. With
 nothing reading the answer that same list is refused, in
 tests/negative/datatypes/pop_nothing_can_observe.py.
 
-**The discarding position does not raise on an empty list, and that is what the plain
-member costs.** A pop whose answer is read asks `fastidious::pop` or
-`fastidious::pop_front` first, and those throw what python raises for; `pop_back()` and
-`erase(begin())` are undefined behaviour instead. Measured both ways:
-
-    empty while compiling     the build FAILS - array subscript -1 is outside array
-                              bounds [-Werror=array-bounds]
-    empty only when it runs   the program printed -1 for len() and exited 0, where
-                              python raises IndexError and exits 1
-
-The second is the one that matters, and -1 is not a value to rely on: the behaviour is
-undefined, so that is what one compiler at one optimisation level did with a size
-decremented past zero. Closing it means a call in the discarding position as well, which
-is exactly what the plain member is preferred over - a trade rather than an oversight.
-
-**The two spellings are here because printing cannot tell them apart.** A pop whose
-answer is thrown away prints exactly what the other kind would, so what fastidious wrote
-is checked in beside this file, and that is the half testing the line that discards.
+**What fastidious wrote is checked in beside this file**, since printing cannot tell a
+pop whose answer is thrown away from one whose answer is read.
 """
 
 
@@ -50,6 +35,11 @@ def main() -> None:
     print(sorted([3, 1, 2]).pop())
     spare = [5, 6].pop()
     print(spare)
+    words.pop()
+    try:
+        words.pop()
+    except IndexError as error:
+        print(error)
 
 
 if __name__ == '__main__':

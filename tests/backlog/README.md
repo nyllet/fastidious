@@ -67,9 +67,6 @@ closing one costs more than it is worth so far.
 
 - **A computed index that turns out negative throws**, where a written-out one counts
   from the end. `tests/regression/data_types/index_from_the_end.py`
-- **A pop on a line of its own does not raise on an empty list**, the discarding position
-  being a plain member rather than a call that asks first.
-  `tests/regression/data_types/pop_answers_the_element.py`
 - **Arithmetic that overflows while the program runs** - the fixed-width integer
   difference itself. `tests/regression/data_types/integer_widths.py`
 - **An exception escaping `main` aborts** with exit 134 where python exits 1, there being

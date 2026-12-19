@@ -29,8 +29,8 @@ int main() {
 auto values = std::vector<int>{1, 2, 3, 4, 5, 6};
 std::cout << fastidious::pop_front(values) << '\n';
 std::cout << fastidious::pop(values) << '\n';
-values.erase(values.begin());
-values.pop_back();
+fastidious::pop_front(values);
+fastidious::pop(values);
 std::cout << fastidious::to_string(values) << '\n';
 std::cout << fastidious::pop_front(std::vector<int>{7, 8, 9}) << '\n';
 
