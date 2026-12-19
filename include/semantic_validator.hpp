@@ -92,6 +92,10 @@ public:
    void validateType(const Type&, const yy::location&, BuiltinType storedBy = BuiltinType::Unknown,
                      bool returned = false);
    void refuseMisplacedIterator(const yy::location&, bool returned);
+   void refuseMisplacedCallable(const yy::location&, bool asAParameter);
+   //the annotation of the parameter being validated, the one place a Callable may stand
+   const Type* parameterAnnotation {nullptr};
+   void welcomeCallableArguments(const CallExpr&, const Symbol* callee);
    bool refuseDunderWithNoCppMeaning(const NameExpr& name);
    void refuseCLibraryName(const FunctionDefNode& function);
    void refuseInstanceBoundOverAnother(const AssignStatementNode& assignment, const NameExpr* target);
@@ -215,8 +219,12 @@ public:
    std::map<const ExpressionNode*, std::string> welcomedLambdas;
    //a lambda refused already, in pylint's words for where it stands
    std::set<const ExpressionNode*> lambdasRefusedWhereTheyStand;
+   //a lambda handed to a Callable parameter, by the parameter's type
+   std::map<const ExpressionNode*, Type> lambdasGivenToACallable;
+   std::set<const ExpressionNode*> lambdasGivenToAMethod;
+   void welcomeForTheMethod(const ExpressionNode&);
    void refuseUnnecessaryLambda(const LambdaExpr&);
-   std::set<const ExpressionNode*> namesWelcomedAsKeys;
+   std::set<const ExpressionNode*> namesWelcomedAsValues;
    void validateLifetimeDunder(const FunctionDefNode&);
    void permitBaseInitialiser(const FunctionDefNode&);
    void noteClassNamed(const std::string& name);

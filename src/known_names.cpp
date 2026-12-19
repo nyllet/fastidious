@@ -41,7 +41,8 @@ namespace {
       std::string_view name;
       bool isAFunction {false};
    };
-   constexpr std::array<ModuleName, 6> supportedFromModules {{{"collections.abc", "Iterator", false},
+   constexpr std::array<ModuleName, 7> supportedFromModules {{{"collections.abc", "Callable", false},
+                                                              {"collections.abc", "Iterator", false},
                                                               {"os", "getenv", true},
                                                               {"os", "remove", true},
                                                               {"random", "choice", true},
@@ -74,4 +75,12 @@ std::string keywordNamingNoKnownParameter(const std::string& keyword) {
    return "'" + keyword
         + "=' is a keyword argument, and fastidious cannot tell which parameter it names here. c++ has no keyword "
           "arguments, so it can only be passed in the position the function declares it in";
+}
+
+std::string functionUsedAsAValue(const std::string& name) {
+   return "'" + name + "' is a function, which fastidious cannot use as a value. Call it: '" + name + "(...)'";
+}
+
+std::string lambdaWithNothingToTypeIt() {
+   return "a lambda can only be a key, or an argument where the parameter is a Callable, so far";
 }

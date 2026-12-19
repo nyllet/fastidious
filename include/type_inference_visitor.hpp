@@ -163,6 +163,14 @@ private:
    //the sorted(), list.sort(), min() or max() whose arguments are being walked, whose key
    //is called with its elements
    const CallExpr* keyedCallBeingWalked {nullptr};
+   //what each lambda handed to a Callable parameter is called with
+   std::map<const LambdaExpr*, std::vector<Type>> lambdaParameterTypes;
+   void noteLambdasGivenToACallable(const CallExpr&);
+   void refuseWrongCallableArguments(const CallExpr&);
+   void refuseFunctionsTheMethodDoesNotTake(const CallExpr&);
+   const Symbol* functionCalled(const CallExpr&) const;
+   bool refuseIncompatibleCallable(const ExpressionNode& given, const Type& wanted, std::size_t position,
+                                   const std::string& named);
    //the list literal a declaration is giving a name to, while its elements are walked.
    //A list of what ends is built one object at a time, which only a statement can do
    const ListExpr* literalBeingDeclared {nullptr};

@@ -1,0 +1,2 @@
+tests/negative/functions/function_given_to_a_method_without_a_callable.py:20.20-25 [ERROR] a lambda can only be a key, or an argument where the parameter is a Callable, so far
+tests/negative/functions/function_given_to_a_method_without_a_callable.py:21.20-24 [ERROR] 'twice' is a function, which fastidious cannot use as a value. Call it: 'twice(...)'

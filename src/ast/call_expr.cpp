@@ -1139,7 +1139,9 @@ Type CallExpr::getType() const {
          return answered;
       }
    }
-   return myExpression->getType();
+   //calling a Callable answers what it is declared to answer
+   const Type called = myExpression->getType();
+   return called.is(BuiltinType::Callable) ? called.getAnsweredType() : called;
 }
 
 namespace ir {

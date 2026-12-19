@@ -1148,6 +1148,22 @@ void CodeGeneratingVisitor::visit(const ir::FstringMiddleNode* fmn) {
    }
 }
 
+static std::string type_to_string(const Type& t);
+
+/**
+ * A Callable, which is a parameter, and only calls what it is given while the caller
+ * waits. What it is called with is passed as a function's parameters are.
+ */
+static std::string callableToString(const Type& callable) {
+   std::string arguments;
+   for (const Type& argument : callable.getArgumentTypes()) {
+      arguments
+         += (arguments.empty() ? "" : ", ")
+          + (parameterPassedByValue(argument) ? type_to_string(argument) : "const " + type_to_string(argument) + "&");
+   }
+   return "std::function_ref<" + type_to_string(callable.getAnsweredType()) + "(" + arguments + ")>";
+}
+
 /**
  * The c++ spelling of a type. A parameterised type is only spelled out when its
  * parameters are known: a bare 'list' says nothing about what it holds, and
@@ -1192,6 +1208,8 @@ static std::string type_to_string(const Type& t) {
          return parameters.size() == 1 ? "std::vector<" + parametersAsString() + ">" : "auto";
       case BuiltinType::Iterator:
          return parameters.size() == 1 ? "std::generator<" + parametersAsString() + ">" : "auto";
+      case BuiltinType::Callable:
+         return callableToString(t);
       case BuiltinType::Set:
          return parameters.size() == 1 ? "std::unordered_set<" + parametersAsString() + ">" : "auto";
       case BuiltinType::Tuple:

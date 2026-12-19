@@ -1,8 +1,8 @@
-"""Verify that a lambda anywhere but as a key is refused
+"""Verify that a lambda anywhere but as a key or a Callable argument is refused
 
-A key is the one place fastidious can say what the lambda's parameter is, from the
-elements being ordered. Anywhere else c++ would need the type a Callable annotation
-says, which fastidious does not understand yet.
+Those are the places that say what the lambda's parameters are: a key is called with the
+elements being ordered, and a Callable parameter declares what it calls with. A list
+says nothing of the kind.
 
 The expected diagnostic is checked in beside this file.
 """

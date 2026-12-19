@@ -632,7 +632,7 @@ void SemanticValidator::validateKeyKeyword(const KeywordArgument& keyword, const
          welcomedLambdas.emplace(value, function);
       } else if ((named != nullptr && (named->getName() == "len" || named->getName() == "str") && declared == nullptr)
                  || (declared != nullptr && declared->isFunction())) {
-         namesWelcomedAsKeys.insert(value);
+         namesWelcomedAsValues.insert(value);
       } else {
          report_error(value->getLocation(),
                       "the key of " + function + "() can only be a lambda, a function, len or str so far");
@@ -869,6 +869,7 @@ void SemanticValidator::validateCall(const CallExpr& call) {
    }
    refuseWrongArityForRemove(call, callee);
    const bool hasEncoding = validateKeywordArguments(call, calleeName);
+   welcomeCallableArguments(call, calleeName.empty() ? nullptr : current_symbol_table->lookup(calleeName));
    if (calleeName == "print") {
       refusePrintingNone(call);
       refuseUnnecessaryStr(call);
@@ -1810,6 +1811,9 @@ void SemanticValidator::validateType(const Type& type, const yy::location& loc, 
    if (type.is(BuiltinType::Iterator)) {
       refuseMisplacedIterator(loc, returned);
    }
+   if (type.is(BuiltinType::Callable)) {
+      refuseMisplacedCallable(loc, &type == parameterAnnotation);
+   }
    if (type.is(BuiltinType::Instance)) {
       noteClassNamed(type.getClassName());
       if (current_symbol_table->findClass(type.getClassName()) == nullptr) {
@@ -1841,6 +1845,81 @@ void SemanticValidator::refuseMisplacedIterator(const yy::location& loc, bool re
       report_error(loc, "Name 'Iterator' is not defined: import it with 'from collections.abc import Iterator'");
    } else if (!returned) {
       report_error(loc, "an Iterator is understood only as what a generator function returns yet");
+   }
+}
+
+/**
+ * @brief Refuses a Callable nothing imported, or one anywhere but a parameter's annotation.
+ *
+ * A parameter only calls what it is given while the caller waits, which is what a
+ * std::function_ref is for. Anywhere else what it refers to would have to outlive it.
+ */
+void SemanticValidator::refuseMisplacedCallable(const yy::location& loc, bool asAParameter) {
+   namesUsedAnywhere.insert("Callable");
+   const Symbol* const imported = current_symbol_table->lookup("Callable");
+   if (imported == nullptr || imported->getImportedFrom() != "collections.abc") {
+      report_error(loc, "Name 'Callable' is not defined: import it with 'from collections.abc import Callable'");
+   } else if (!asAParameter) {
+      report_error(loc, "a Callable is understood only as the type of a parameter yet");
+   }
+}
+
+/** A lambda or a function's name passed to a method, which TypeInferenceVisitor answers for. */
+void SemanticValidator::welcomeForTheMethod(const ExpressionNode& given) {
+   const auto* const named = dynamic_cast<const NameExpr*>(&given);
+   const Symbol* const function = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+   if (dynamic_cast<const LambdaExpr*>(&given) != nullptr) {
+      lambdasGivenToAMethod.insert(&given);
+   } else if (function != nullptr && function->isFunction() && named->getSubscript() == nullptr) {
+      namesWelcomedAsValues.insert(&given);
+   }
+}
+
+/**
+ * @brief Lets a function's name, or a lambda, stand where a parameter is a Callable.
+ *
+ * The parameter's type is what says what the lambda's parameters are.
+ */
+void SemanticValidator::welcomeCallableArguments(const CallExpr& call, const Symbol* callee) {
+   if (call.getArguments() == nullptr) {
+      return;
+   }
+   //a method's class is not known until TypeInferenceVisitor types the receiver, which
+   //refuses what its parameter does not take
+   if (dynamic_cast<const MemberAccessExpr*>(call.getExpression()) != nullptr) {
+      for (const auto& argument : call.getArguments()->getArguments()) {
+         if (const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get())) {
+            welcomeForTheMethod(*positional->getArgument());
+         }
+      }
+      return;
+   }
+   if (callee == nullptr) {
+      return;
+   }
+   const std::vector<Type>& types = callee->getParameterTypes();
+   const std::vector<std::string>& names = callee->getParameterNames();
+   std::size_t position = 0;
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const ExpressionNode* given = nullptr;
+      std::size_t parameter = position++;
+      if (const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get())) {
+         given = positional->getArgument();
+      } else if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get())) {
+         given = keyword->getExpression();
+         parameter = static_cast<std::size_t>(std::ranges::find(names, keyword->getKeyword()) - names.begin());
+      }
+      if (given == nullptr || parameter >= types.size() || parameter >= names.size()
+          || !types[parameter].is(BuiltinType::Callable)) {
+         continue;
+      }
+      const auto* const named = dynamic_cast<const NameExpr*>(given);
+      const Symbol* const function = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+      if (dynamic_cast<const LambdaExpr*>(given) != nullptr) {
+         lambdasGivenToACallable.emplace(given, types[parameter]);
+      } else if (function != nullptr && function->isFunction() && named->getSubscript() == nullptr) {
+         namesWelcomedAsValues.insert(given);
+      }
    }
 }
 
@@ -2569,7 +2648,9 @@ void SemanticValidator::refuseUnannotatedParameters(const FunctionDefNode& fdn) 
          report_error(i->getLocation(),
                       std::string("Missing type hint for parameter '") + i->getName() + "' of '" + fdn.getName() + "'");
       }
+      parameterAnnotation = &i->getType();
       validateType(i->getType(), i->getLocation());
+      parameterAnnotation = nullptr;
    }
 }
 
@@ -2979,7 +3060,7 @@ void SemanticValidator::refuseUnnecessaryLambda(const LambdaExpr& lambda) {
    if (named == nullptr || named->getSubscript() != nullptr || std::ranges::contains(parameters, named->getName())) {
       return;
    }
-   report_error(lambda.getLocation(), "Lambda may not be necessary: pass '" + named->getName() + "' as the key");
+   report_error(lambda.getLocation(), "Lambda may not be necessary: pass '" + named->getName() + "' itself");
 }
 
 /**
@@ -2990,11 +3071,17 @@ void SemanticValidator::refuseUnnecessaryLambda(const LambdaExpr& lambda) {
  */
 void SemanticValidator::visit(const LambdaExpr* le) {
    const auto welcomed = welcomedLambdas.find(le);
-   if (welcomed == welcomedLambdas.end()) {
+   const auto given = lambdasGivenToACallable.find(le);
+   if (given != lambdasGivenToACallable.end()) {
+      //a wrong number of parameters is TypeInferenceVisitor's, which knows the whole signature
+      if (le->getParameterNames().size() == given->second.getArgumentTypes().size()) {
+         refuseUnnecessaryLambda(*le);
+      }
+   } else if (lambdasGivenToAMethod.contains(le)) {
+      refuseUnnecessaryLambda(*le);
+   } else if (welcomed == welcomedLambdas.end()) {
       if (!lambdasRefusedWhereTheyStand.contains(le)) {
-         report_error(le->getLocation(),
-                      "a lambda can only be the key of sorted(), list.sort(), min() or max() "
-                      "until fastidious understands Callable");
+         report_error(le->getLocation(), lambdaWithNothingToTypeIt());
       }
    } else if (le->getParameterNames().size() != 1) {
       report_error(le->getLocation(), "the key of " + welcomed->second
@@ -3281,10 +3368,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
       //module it came from rather than the marker a declared one gets
       const bool imported = sym != nullptr && isSupportedModuleFunction(sym->getImportedFrom(), ne->getName());
       if (sym != nullptr && (sym->isFunction() || imported) && ne != calleeBeingWalked
-          && !namesWelcomedAsKeys.contains(ne)) {
-         report_error(ne->getLocation(), "'" + ne->getName()
-                                            + "' is a function, which fastidious cannot use as a value. Call it: '"
-                                            + ne->getName() + "(...)'");
+          && !namesWelcomedAsValues.contains(ne)) {
+         report_error(ne->getLocation(), functionUsedAsAValue(ne->getName()));
       }
       noteClassNamed(ne->getName());
       //a class's name is a type in the generated c++, and a type may stand in front of
@@ -3311,7 +3396,7 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //anywhere but in front of its arguments, 'len' reaches the generated c++ as a name
    //c++ never declared. A program that declares one of its own keeps it, which is what
    //the lookup asks
-   if (supported && ne != calleeBeingWalked && !namesWelcomedAsKeys.contains(ne)
+   if (supported && ne != calleeBeingWalked && !namesWelcomedAsValues.contains(ne)
        && current_symbol_table->lookup(ne->getName()) == nullptr) {
       report_error(ne->getLocation(), "'" + ne->getName()
                                          + "' is a python builtin, which fastidious cannot use as a value. Call it: '"

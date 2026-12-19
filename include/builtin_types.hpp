@@ -27,6 +27,7 @@
 
 enum class BuiltinType {
    Bool,
+   Callable,
    Dict,
    File,
    Float,
@@ -82,6 +83,24 @@ public:
     */
    static Type iteratorOf(Type element) {
       return Type(BuiltinType::Iterator, {std::move(element)});
+   }
+
+   /** python's Callable[[A, B], R]: what it is called with, and what it answers last. */
+   static Type callableOf(std::vector<Type> arguments, Type answered) {
+      arguments.push_back(std::move(answered));
+      return Type(BuiltinType::Callable, std::move(arguments));
+   }
+
+   /** What a Callable is called with, or nothing when this is not one. */
+   std::vector<Type> getArgumentTypes() const {
+      return myKind == BuiltinType::Callable && !myParameters.empty()
+              ? std::vector<Type>(myParameters.begin(), myParameters.end() - 1)
+              : std::vector<Type>();
+   }
+
+   /** What a Callable answers, or Unknown when this is not one. */
+   Type getAnsweredType() const {
+      return myKind == BuiltinType::Callable && !myParameters.empty() ? myParameters.back() : Type();
    }
 
    static Type setOf(Type element) {
@@ -204,6 +223,9 @@ public:
          case BuiltinType::Iterator:
             retval.insert("<generator>");
             break;
+         case BuiltinType::Callable:
+            retval.insert("<functional>");
+            break;
          case BuiltinType::List:
             retval.insert("<vector>");
             break;
@@ -319,8 +341,9 @@ inline bool floatWrittenThroughTheRuntime(const Type& type) {
  * may give it a new value, which only a copy can be given.
  */
 inline bool parameterPassedByValue(const Type& type) {
+   //a std::function_ref is a pointer and a half, and made to be passed by value
    return type.is(BuiltinType::Bool) || type.is(BuiltinType::Int) || type.is(BuiltinType::Float)
-       || type.is(BuiltinType::None) || type.is(BuiltinType::Unknown);
+       || type.is(BuiltinType::None) || type.is(BuiltinType::Unknown) || type.is(BuiltinType::Callable);
 }
 
 /** @brief What an optional holds, or the type itself where it is not one. */
@@ -402,6 +425,13 @@ inline std::string describe(const Type& type) {
    switch (type.getKind()) {
       case BuiltinType::Bool:
          return "bool";
+      case BuiltinType::Callable: {
+         std::string arguments;
+         for (const Type& argument : type.getArgumentTypes()) {
+            arguments += (arguments.empty() ? "" : ", ") + describe(argument);
+         }
+         return "Callable[[" + arguments + "], " + describe(type.getAnsweredType()) + "]";
+      }
       case BuiltinType::Dict:
          return "dict";
       case BuiltinType::File:

@@ -2464,6 +2464,10 @@ void TypeInferenceVisitor::refuseWrongArgumentTypes(const CallExpr& call, const 
                                                          + "', and this number needs more room than that holds");
          continue;
       }
+      if (wanted[parameter].is(BuiltinType::Callable)) {
+         refuseIncompatibleCallable(*expressionInside(*given[position]), wanted[parameter], position + 1, named);
+         continue;
+      }
       if (fitsDeclaredType(wanted[parameter], carriedByTheArgument)) {
          //a tuple fits by kind and may still not fit by what it holds: its width and
          //the type at each position are part of the type, and a list's are not. Without
@@ -2799,10 +2803,33 @@ void TypeInferenceVisitor::refuseCallingAValue(const CallExpr& call) {
    }
    const Symbol* const symbol = current_symbol_table->lookup(callee->getName());
    if (symbol == nullptr || symbol->isFunction() || !symbol->getImportedFrom().empty()
-       || current_symbol_table->findClass(callee->getName()) != nullptr || symbol->getType().is(BuiltinType::Unknown)) {
+       || current_symbol_table->findClass(callee->getName()) != nullptr || symbol->getType().is(BuiltinType::Unknown)
+       || symbol->getType().is(BuiltinType::Callable)) {
       return;
    }
    report_error(call.getLocation(), "'" + describe(symbol->getType()) + "' object is not callable");
+}
+
+/** Refuses a call of a Callable that does not fit its signature, in mypy's words. */
+void TypeInferenceVisitor::refuseWrongCallableArguments(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   const Type called = callee == nullptr ? Type() : callee->getType();
+   if (!called.is(BuiltinType::Callable) || call.getArguments() == nullptr) {
+      return;
+   }
+   const std::vector<Type> wanted = called.getArgumentTypes();
+   const auto& given = call.getArguments()->getArguments();
+   if (given.size() != wanted.size()) {
+      report_error(call.getLocation(), given.size() > wanted.size() ? "Too many arguments" : "Too few arguments");
+      return;
+   }
+   for (std::size_t i = 0; i < given.size(); ++i) {
+      const Type passed = expressionInside(*given[i])->getType();
+      if (!passed.is(BuiltinType::Unknown) && !fitsDeclaredType(wanted[i], passed)) {
+         report_error(given[i]->getLocation(), "Argument " + std::to_string(i + 1) + " has incompatible type \""
+                                                  + describe(passed) + "\"; expected \"" + describe(wanted[i]) + "\"");
+      }
+   }
 }
 
 void TypeInferenceVisitor::visit(const CallExpr* ce) {
@@ -2820,6 +2847,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
       const bool streamed = byName != nullptr && byName->getName() == "print";
       const bool enclosingOrder = orderIsUnspecified;
       enterUnsequencedRegion(!streamed && ce->getArguments()->getArguments().size() > 1);
+      noteLambdasGivenToACallable(*ce);
       const CallExpr* const enclosingKeyed
          = std::exchange(keyedCallBeingWalked, takesAKey(*ce, *current_symbol_table) ? ce : nullptr);
       ce->getArguments()->accept(this);
@@ -2828,6 +2856,8 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    }
    refuseWrongArity(*ce);
    refuseCallingAValue(*ce);
+   refuseWrongCallableArguments(*ce);
+   refuseFunctionsTheMethodDoesNotTake(*ce);
    refuseManagerBuiltOutsideAWith(*ce);
    //printing reads the value too. python writes None for an absent one and the runtime
    //header can spell that, but a c++ program that prints the word "None" is pretending
@@ -3791,6 +3821,116 @@ void TypeInferenceVisitor::visit(const JoinedStringExpr* jse) {
       orderIsUnspecified = enclosingOrder;
    }
 }
+/** The function a call is of: a plain one, or a method of a class the receiver is an instance of. */
+const Symbol* TypeInferenceVisitor::functionCalled(const CallExpr& call) const {
+   if (const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression())) {
+      const Symbol* const declared = current_symbol_table->lookup(callee->getName());
+      return declared != nullptr && declared->isFunction() ? declared : nullptr;
+   }
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const name = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   const Type receiver = method == nullptr ? Type() : heldByAnOptional(method->getLeftExpression()->getType());
+   if (name == nullptr || !receiver.is(BuiltinType::Instance)) {
+      return nullptr;
+   }
+   const SymbolTable* const body = current_symbol_table->findClass(receiver.getClassName());
+   const Symbol* const declared = body == nullptr ? nullptr : body->lookupMember(name->getName());
+   return declared != nullptr && declared->isFunction() ? declared : nullptr;
+}
+
+/**
+ * @brief Refuses a lambda or a function's name passed to a method whose parameter is no Callable.
+ *
+ * SemanticValidator let them through, not knowing the receiver's class yet; these are
+ * its words.
+ */
+void TypeInferenceVisitor::refuseFunctionsTheMethodDoesNotTake(const CallExpr& call) {
+   if (dynamic_cast<const MemberAccessExpr*>(call.getExpression()) == nullptr || call.getArguments() == nullptr) {
+      return;
+   }
+   const Symbol* const declared = functionCalled(call);
+   const bool isStatic = declared != nullptr && declared->isStaticMethod();
+   std::size_t parameter = isStatic ? 0 : 1;
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
+      const std::size_t position = parameter++;
+      if (positional == nullptr) {
+         continue;
+      }
+      const ExpressionNode* const given = positional->getArgument();
+      const bool takesOne = declared != nullptr && position < declared->getParameterTypes().size()
+                         && declared->getParameterTypes()[position].is(BuiltinType::Callable);
+      const auto* const named = dynamic_cast<const NameExpr*>(given);
+      const Symbol* const function = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+      if (takesOne) {
+         continue;
+      }
+      if (dynamic_cast<const LambdaExpr*>(given) != nullptr) {
+         report_error(given->getLocation(), lambdaWithNothingToTypeIt());
+      } else if (function != nullptr && function->isFunction() && named->getSubscript() == nullptr) {
+         report_error(given->getLocation(), functionUsedAsAValue(named->getName()));
+      }
+   }
+}
+
+/** Gives each lambda handed to a Callable parameter the types that parameter is called with. */
+void TypeInferenceVisitor::noteLambdasGivenToACallable(const CallExpr& call) {
+   const Symbol* const declared = functionCalled(call);
+   if (declared == nullptr || call.getArguments() == nullptr) {
+      return;
+   }
+   const std::vector<Type>& types = declared->getParameterTypes();
+   const std::vector<std::string>& names = declared->getParameterNames();
+   const bool isMethod = dynamic_cast<const MemberAccessExpr*>(call.getExpression()) != nullptr;
+   std::size_t position = isMethod && !declared->isStaticMethod() ? 1 : 0;
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      std::size_t parameter = position++;
+      if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get())) {
+         parameter = static_cast<std::size_t>(std::ranges::find(names, keyword->getKeyword()) - names.begin());
+      }
+      const auto* const lambda = dynamic_cast<const LambdaExpr*>(expressionInside(*argument));
+      if (lambda != nullptr && parameter < types.size() && types[parameter].is(BuiltinType::Callable)) {
+         lambdaParameterTypes[lambda] = types[parameter].getArgumentTypes();
+      }
+   }
+}
+
+/**
+ * @brief Refuses a function, or a lambda, that does not have the Callable's signature.
+ *
+ * mypy's words. A lambda takes its parameters' types from the Callable, so only what
+ * its body answers can disagree.
+ */
+bool TypeInferenceVisitor::refuseIncompatibleCallable(const ExpressionNode& given, const Type& wanted,
+                                                      std::size_t position, const std::string& named) {
+   Type passed;
+   if (const auto* const lambda = dynamic_cast<const LambdaExpr*>(&given)) {
+      const std::vector<Type> wantedArguments = wanted.getArgumentTypes();
+      std::vector<Type> taken;
+      for (std::size_t i = 0; i < lambda->getParameterNames().size(); ++i) {
+         taken.push_back(i < wantedArguments.size() ? wantedArguments[i] : Type());
+      }
+      passed = Type::callableOf(taken, lambda->getBody()->getType());
+      if (taken.size() != wantedArguments.size() && passed.getAnsweredType().is(BuiltinType::Unknown)) {
+         passed = Type::callableOf(taken, wanted.getAnsweredType());
+      }
+   } else if (const auto* const name = dynamic_cast<const NameExpr*>(&given)) {
+      const Symbol* const symbol = current_symbol_table->lookup(name->getName());
+      if (symbol != nullptr && symbol->isFunction()) {
+         passed = Type::callableOf(symbol->getParameterTypes(), symbol->getType());
+      } else if (symbol != nullptr) {
+         passed = symbol->getType();
+      }
+   }
+   if (passed.is(BuiltinType::Unknown) || passed.getAnsweredType().is(BuiltinType::Unknown) || passed == wanted) {
+      return false;
+   }
+   report_error(given.getLocation(), "Argument " + std::to_string(position) + " to \"" + named
+                                        + "\" has incompatible type \"" + describe(passed) + "\"; expected \""
+                                        + describe(wanted) + "\"");
+   return true;
+}
+
 /**
  * @brief A lambda, whose parameters are typed by the call it is handed to.
  *
@@ -3799,7 +3939,14 @@ void TypeInferenceVisitor::visit(const JoinedStringExpr* jse) {
  */
 void TypeInferenceVisitor::visit(const LambdaExpr* le) {
    SymbolTable* const scope = le->getSymbolTable();
-   if (keyedCallBeingWalked != nullptr) {
+   if (const auto given = lambdaParameterTypes.find(le); given != lambdaParameterTypes.end()) {
+      const std::vector<std::string>& names = le->getParameterNames();
+      for (std::size_t i = 0; i < names.size() && i < given->second.size(); ++i) {
+         if (Symbol* const symbol = scope->lookupInThisScope(names[i]); symbol != nullptr) {
+            symbol->setType(given->second[i]);
+         }
+      }
+   } else if (keyedCallBeingWalked != nullptr) {
       const Type element = elementTheKeyIsGiven(*keyedCallBeingWalked);
       for (const std::string& parameter : le->getParameterNames()) {
          if (Symbol* const symbol = scope->lookupInThisScope(parameter); symbol != nullptr) {

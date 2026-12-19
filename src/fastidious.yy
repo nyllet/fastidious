@@ -34,6 +34,7 @@
 
 %code requires
 {
+    #include <functional> // whether this standard library has std::function_ref
     #include <memory> // for unique_ptr
     #include <string>
     #include <variant>
@@ -201,7 +202,7 @@
 %type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
 %type <std::unique_ptr<AssignStatementNode>> assign_statement
 %type <Type> type_hint optional_type_hint
-%type <std::vector<Type>> type_hint_list
+%type <std::vector<Type>> type_hint_list optional_type_hint_list
 %type <std::unique_ptr<ClassDef>> class_def
 %type <std::unique_ptr<DictEntry>> dict_entry
 %type <std::unique_ptr<DictEntryList>> dict_entry_list optional_dict_entry_list
@@ -1112,6 +1113,14 @@ further_bases:
    | further_bases COMMA NAME
 ;
 
+optional_type_hint_list:
+  %empty {
+     }
+  | type_hint_list {
+        $$ = $1;
+     }
+;
+
 type_hint_list:
   type_hint {
      $$ = std::vector<Type>{std::move($1)};
@@ -1157,6 +1166,23 @@ type_hint:
            $$ = Type::instanceOf(arg);
         }
    }
+    | NAME LSQB LSQB optional_type_hint_list RSQB COMMA type_hint RSQB {
+        const std::string name($1);
+        if (name != "Callable") {
+           error(@1, std::string("unsupported type hint: ") + name + " with a list of types");
+           $$ = Type();
+        } else {
+#ifdef __cpp_lib_function_ref
+           $$ = Type::callableOf($4, $7);
+#else
+           //a Callable parameter is written as a std::function_ref, as generators are std::generator
+           error(@1, "a Callable becomes a c++26 std::function_ref, which this c++ standard library does not "
+                     "have yet. It will work here once libc++ has it; until then Callable works where the "
+                     "standard library is libstdc++, as on linux");
+           $$ = Type();
+#endif
+        }
+     }
     | NAME LSQB type_hint_list RSQB {
         const std::string container($1);
         std::vector<Type> parameters(std::move($3));

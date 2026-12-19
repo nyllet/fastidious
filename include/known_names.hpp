@@ -34,6 +34,12 @@ bool isSupportedBuiltin(std::string_view name);
 /** Said of a keyword argument to a function whose parameter names were never recorded. */
 std::string keywordNamingNoKnownParameter(const std::string& keyword);
 
+/** Said of a function's name standing where nothing takes a function. */
+std::string functionUsedAsAValue(const std::string& name);
+
+/** Said of a lambda standing where nothing says what its parameters are. */
+std::string lambdaWithNothingToTypeIt();
+
 /**
  * Whether fastidious has a c++ meaning for this name out of this stdlib module.
  *

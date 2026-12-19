@@ -1,0 +1,6 @@
+tests/negative/linux-only/callable_arguments_mypy_refuses.py:15.11-18 [ERROR] Too many arguments
+tests/negative/linux-only/callable_arguments_mypy_refuses.py:16.11-18 [ERROR] Too few arguments
+tests/negative/linux-only/callable_arguments_mypy_refuses.py:17.20-22 [ERROR] Argument 1 has incompatible type "str"; expected "int"
+tests/negative/linux-only/callable_arguments_mypy_refuses.py:28.17-20 [ERROR] Argument 1 to "apply" has incompatible type "Callable[[int], str]"; expected "Callable[[int], int]"
+tests/negative/linux-only/callable_arguments_mypy_refuses.py:29.17-22 [ERROR] Argument 1 to "apply" has incompatible type "Callable[[int], str]"; expected "Callable[[int], int]"
+tests/negative/linux-only/callable_arguments_mypy_refuses.py:30.17-22 [ERROR] Argument 1 to "apply" has incompatible type "Callable[[], int]"; expected "Callable[[int], int]"

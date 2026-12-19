@@ -1,1 +1,1 @@
-tests/negative/functions/lambda_outside_a_key.py:13.13-18 [ERROR] a lambda can only be the key of sorted(), list.sort(), min() or max() until fastidious understands Callable
+tests/negative/functions/lambda_outside_a_key.py:13.13-18 [ERROR] a lambda can only be a key, or an argument where the parameter is a Callable, so far
