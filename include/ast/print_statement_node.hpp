@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <memory>
 #include <vector>
 #include "ast/expression_node.hpp"
 #include "ast/statement_node.hpp"
@@ -27,18 +28,24 @@ namespace ir {
    /**
     * A call to python's print(). It only exists in the ir: the parser sees an
     * ordinary call, and lowering turns it into this so that code generation
-    * does not have to recognise it.
+    * does not have to recognise it. A separator or an end of nullptr is python's
+    * default, a space and a newline.
     */
    class PrintStatement : public StatementNode {
    public:
-      explicit PrintStatement(std::vector<std::unique_ptr<ExpressionNode>> expressions);
+      PrintStatement(std::vector<std::unique_ptr<ExpressionNode>> expressions,
+                     std::unique_ptr<ExpressionNode> separator, std::unique_ptr<ExpressionNode> end);
       void accept(CodeGeneratingVisitor*) const override;
       const std::vector<std::unique_ptr<ExpressionNode>>& getExpressions() const;
+      const ExpressionNode* getSeparator() const;
+      const ExpressionNode* getEnd() const;
       std::set<std::string> getSourceIncludes() const override;
       bool isUsingCommandLineArguments() const override;
 
    private:
       std::vector<std::unique_ptr<ExpressionNode>> myExpressions;
+      std::unique_ptr<ExpressionNode> mySeparator;
+      std::unique_ptr<ExpressionNode> myEnd;
    };
 
 }

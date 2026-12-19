@@ -22,14 +22,15 @@
 #include "ast/expression_node.hpp"
 #include "ast/expression_statement.hpp"
 #include "ast/joined_string_expr.hpp"
+#include "ast/keyword_argument.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/positional_argument.hpp"
 #include "ast/print_statement_node.hpp"
+#include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
 #include "semantic_validator.hpp"
 #include "type_inference_visitor.hpp"
-#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -60,43 +61,50 @@ void ExpressionStatement::accept(TypeInferenceVisitor* tiv) const {
 
 namespace {
 
-   /**
-    * The arguments of a call to print(), or nullopt when this is not a print.
-    */
-   std::optional<std::vector<std::unique_ptr<ir::ExpressionNode>>> loweredPrintArguments(
-      const ExpressionNode* expression) {
+   /** print()'s end or sep, or nullptr where python's default stands. */
+   std::unique_ptr<ir::ExpressionNode> loweredPrintKeyword(const KeywordArgument& keyword) {
+      const ExpressionNode& value = *keyword.getExpression();
+      return value.getType().is(BuiltinType::None) ? nullptr : value.cloneAsIr();
+   }
+
+   /** A call to print() as a statement, or nullptr when this is not one. */
+   std::unique_ptr<ir::PrintStatement> loweredPrint(const ExpressionNode* expression) {
       const auto* const call = dynamic_cast<const CallExpr*>(expression);
       if (call == nullptr) {
-         return std::nullopt;
+         return nullptr;
       }
       const auto* const callee = dynamic_cast<const NameExpr*>(call->getExpression());
       if (callee == nullptr || callee->getName() != "print") {
-         return std::nullopt;
+         return nullptr;
       }
-      std::vector<std::unique_ptr<ir::ExpressionNode>> retval;
+      std::vector<std::unique_ptr<ir::ExpressionNode>> printed;
+      std::unique_ptr<ir::ExpressionNode> separator;
+      std::unique_ptr<ir::ExpressionNode> end;
       if (call->getArguments() != nullptr) {
          for (const auto& argument : call->getArguments()->getArguments()) {
+            if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get())) {
+               (keyword->getKeyword() == "sep" ? separator : end) = loweredPrintKeyword(*keyword);
+               continue;
+            }
             //the positional wrapper carries nothing once the call is gone
             const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
-            const ExpressionNode& printed = positional == nullptr ? *argument : *positional->getArgument();
-            std::unique_ptr<ir::ExpressionNode> message = loweredAsMessage(printed, false);
-            if (const auto* const joined = dynamic_cast<const JoinedStringExpr*>(&printed);
+            const ExpressionNode& one = positional == nullptr ? *argument : *positional->getArgument();
+            std::unique_ptr<ir::ExpressionNode> message = loweredAsMessage(one, false);
+            if (const auto* const joined = dynamic_cast<const JoinedStringExpr*>(&one);
                 message == nullptr && joined != nullptr) {
                message = joined->cloneAsIrStreamed();
             }
-            retval.push_back(message != nullptr ? std::move(message) : printed.cloneAsIr());
+            printed.push_back(message != nullptr ? std::move(message) : one.cloneAsIr());
          }
       }
-      return retval;
+      return std::make_unique<ir::PrintStatement>(std::move(printed), std::move(separator), std::move(end));
    }
 
 }
 
 std::unique_ptr<ir::StatementNode> ExpressionStatement::cloneAsIr() const {
-   std::optional<std::vector<std::unique_ptr<ir::ExpressionNode>>> printArguments
-      = loweredPrintArguments(myExpression.get());
-   if (printArguments.has_value()) {
-      return std::make_unique<ir::PrintStatement>(std::move(printArguments).value());
+   if (std::unique_ptr<ir::PrintStatement> print = loweredPrint(myExpression.get())) {
+      return print;
    }
    return std::make_unique<ir::ExpressionStatement>(myExpression->cloneAsIr());
 }

@@ -216,6 +216,8 @@ public:
    bool validateKeywordArguments(const CallExpr&, const std::string& calleeName);
    void validateEncoding(const KeywordArgument&);
    void validateKeyKeyword(const KeywordArgument&, const std::string& function);
+   void validatePrintKeyword(const KeywordArgument&);
+   void refusePrintingNothing(const CallExpr&);
    //what a key= lets stand where nothing else may: a lambda, by the function it is the
    //key of, and a function used as a value
    std::map<const ExpressionNode*, std::string> welcomedLambdas;

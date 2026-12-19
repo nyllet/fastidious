@@ -32,8 +32,9 @@
 
 namespace ir {
 
-   PrintStatement::PrintStatement(std::vector<std::unique_ptr<ExpressionNode>> expressions)
-      : myExpressions(std::move(expressions)) {
+   PrintStatement::PrintStatement(std::vector<std::unique_ptr<ExpressionNode>> expressions,
+                                  std::unique_ptr<ExpressionNode> separator, std::unique_ptr<ExpressionNode> end)
+      : myExpressions(std::move(expressions)), mySeparator(std::move(separator)), myEnd(std::move(end)) {
    }
 
    void PrintStatement::accept(CodeGeneratingVisitor* cv) const {
@@ -42,6 +43,14 @@ namespace ir {
 
    const std::vector<std::unique_ptr<ExpressionNode>>& PrintStatement::getExpressions() const {
       return myExpressions;
+   }
+
+   const ExpressionNode* PrintStatement::getSeparator() const {
+      return mySeparator.get();
+   }
+
+   const ExpressionNode* PrintStatement::getEnd() const {
+      return myEnd.get();
    }
 
    /**
@@ -84,6 +93,12 @@ namespace ir {
             retval.insert("<format>"); //a float the author named keeps c++'s spelling
          }
       }
+      for (const ExpressionNode* const around : {mySeparator.get(), myEnd.get()}) {
+         if (around != nullptr) {
+            const std::set<std::string> tmp = streamedIncludesOf(around);
+            retval.insert(tmp.begin(), tmp.end());
+         }
+      }
       return retval;
    }
 
@@ -93,8 +108,10 @@ namespace ir {
    //not wrong until someone writes len(sys.argv) inside it, which is how such an
    //omission stays invisible - assume any new statement node needs this override.
    bool PrintStatement::isUsingCommandLineArguments() const {
-      return std::ranges::any_of(myExpressions, [](const auto& expression) {
+      const auto uses = [](const ExpressionNode* expression) {
          return expression != nullptr && expression->isUsingCommandLineArguments();
-      });
+      };
+      return std::ranges::any_of(myExpressions, [&uses](const auto& expression) { return uses(expression.get()); })
+          || uses(mySeparator.get()) || uses(myEnd.get());
    }
 }

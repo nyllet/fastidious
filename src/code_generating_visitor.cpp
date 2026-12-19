@@ -1924,17 +1924,34 @@ void CodeGeneratingVisitor::streamExpression(const ir::ExpressionNode* expressio
    }
 }
 
+namespace {
+   /** Whether this is the empty str literal, which streams nothing. */
+   bool isNothingWrittenOut(const ir::ExpressionNode* expression) {
+      const auto* const text = dynamic_cast<const ir::StringExpr*>(expression);
+      return text != nullptr && text->getString().empty();
+   }
+}
+
+/** print()'s separator or end, or what python writes where none was given. */
+void CodeGeneratingVisitor::streamAroundPrinted(const ir::ExpressionNode* given, const char* byDefault) {
+   if (given == nullptr) {
+      *currentStream.top() << " << " << byDefault;
+   } else if (!isNothingWrittenOut(given)) {
+      streamExpression(given, false);
+   }
+}
+
 void CodeGeneratingVisitor::visit(const ir::PrintStatement* ps) {
    *currentStream.top() << "std::cout";
    bool isFirst = true;
    for (const auto& expression : ps->getExpressions()) {
       if (!isFirst) {
-         *currentStream.top() << " << \" \""; //python puts a space between the arguments
+         streamAroundPrinted(ps->getSeparator(), "\" \"");
       }
       isFirst = false;
       streamExpression(expression.get(), false);
    }
-   *currentStream.top() << " << '\\n'";
+   streamAroundPrinted(ps->getEnd(), "'\\n'");
 }
 
 void CodeGeneratingVisitor::visit(const ir::ReturnStatement* rs) {

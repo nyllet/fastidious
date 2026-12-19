@@ -370,6 +370,7 @@ every arithmetic and bitwise operator but `**`, `in` and
 `and` and `or`, as a condition and as the operand they answer,
 `a if condition else b`, which becomes `?:` where both branches answer one type,
 keyword arguments that name the parameter they already stand in front of,
+`print()`'s `end=` and `sep=`,
 `with` — over a file for reading or writing, and over a context manager of
 your own, whose `__enter__` becomes the constructor and `__exit__` the
 destructor — exceptions, `raise` and `try`/`except`, which become `throw`

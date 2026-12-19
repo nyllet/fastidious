@@ -1,0 +1,3 @@
+tests/negative/builtin_functions/print_keyword_it_cannot_take.py:15.22-26 [ERROR] print()'s 'flush=' is not supported yet
+tests/negative/builtin_functions/print_keyword_it_cannot_take.py:16.23-28 [ERROR] print() got an unexpected keyword argument 'colour'
+tests/negative/builtin_functions/print_keyword_it_cannot_take.py:17.5-9 [ERROR] this print() writes nothing at all, and can go

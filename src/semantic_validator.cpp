@@ -651,6 +651,38 @@ void SemanticValidator::validateKeyKeyword(const KeywordArgument& keyword, const
    }
 }
 
+/**
+ * @brief The keyword arguments print() takes: end and sep, which are streamed as they are.
+ *
+ * file and flush are python's too, and have no translation yet.
+ */
+void SemanticValidator::validatePrintKeyword(const KeywordArgument& keyword) {
+   const std::string& named = keyword.getKeyword();
+   if (named == "file" || named == "flush") {
+      report_error(keyword.getLocation(), "print()'s '" + named + "=' is not supported yet");
+   } else if (named != "end" && named != "sep") {
+      report_error(keyword.getLocation(), "print() got an unexpected keyword argument '" + named + "'");
+   }
+}
+
+/** Refuses a print() of nothing that ends with nothing, which c++ would write as a bare 'std::cout'. */
+void SemanticValidator::refusePrintingNothing(const CallExpr& call) {
+   bool printsAnything = false;
+   bool endsInNothing = false;
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get());
+      if (keyword == nullptr) {
+         printsAnything = true;
+      } else if (keyword->getKeyword() == "end") {
+         const auto* const text = dynamic_cast<const StringExpr*>(keyword->getExpression());
+         endsInNothing = text != nullptr && text->getString().empty();
+      }
+   }
+   if (!printsAnything && endsInNothing) {
+      report_error(call.getLocation(), "this print() writes nothing at all, and can go");
+   }
+}
+
 namespace {
 
    /**
@@ -691,6 +723,11 @@ bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std
       }
       if (!keyed.empty()) {
          validateKeyKeyword(*keyword, keyed);
+         ++position;
+         continue;
+      }
+      if (calleeName == "print" && calleeSymbol == nullptr) {
+         validatePrintKeyword(*keyword);
          ++position;
          continue;
       }
@@ -873,6 +910,7 @@ void SemanticValidator::validateCall(const CallExpr& call) {
    if (calleeName == "print") {
       refusePrintingNone(call);
       refuseUnnecessaryStr(call);
+      refusePrintingNothing(call);
    }
    //python's print answers None, so a program may bind or return what it gave back -
    //and c++ has nothing to bind: lowering writes a stream of '<<' for a print that is

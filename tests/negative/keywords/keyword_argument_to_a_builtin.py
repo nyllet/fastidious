@@ -7,7 +7,7 @@ method reached through an expression, so there is nothing to compare the keyword
 against and no way to tell whether dropping it would change which parameter the value
 reaches.
 
-Refusing it is therefore about what fastidious can know, not about `sep` in particular,
+Refusing it is therefore about what fastidious can know, not about `ndigits` in particular,
 and the message says so rather than naming a list of callees that would go stale.
 
 **This is fastidious's own call**: python runs it, mypy is clean and pylint scores it
@@ -19,8 +19,8 @@ The expected diagnostic is checked in beside this file.
 
 
 def main() -> None:
-    """Print two things with no separator between them"""
-    print(len('abc'), sep='')
+    """Round to one decimal"""
+    print(round(2.567, ndigits=1))
 
 
 if __name__ == '__main__':

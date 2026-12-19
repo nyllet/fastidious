@@ -1928,6 +1928,19 @@ void TypeInferenceVisitor::refuseMethodAsAValue(const MemberAccessExpr& access) 
  * being one fastidious should not accept; and asked in this pass because an
  * unannotated name has no type until this one gives it one.
  */
+/**
+ * print()'s end and sep take a str, or None for the default. An optional one would be
+ * either, which only a run can tell.
+ */
+void TypeInferenceVisitor::refuseWrongPrintKeyword(const KeywordArgument& keyword) {
+   const Type given = keyword.getExpression()->getType();
+   if (given.is(BuiltinType::Str) || given.is(BuiltinType::None) || given.is(BuiltinType::Unknown)) {
+      return;
+   }
+   report_error(keyword.getExpression()->getLocation(),
+                keyword.getKeyword() + " must be None or a string, not " + describe(given));
+}
+
 void TypeInferenceVisitor::refuseUnprovenOptional(const ExpressionNode& used) {
    if (!used.getType().is(BuiltinType::Optional)) {
       return;
@@ -2902,6 +2915,10 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    const auto* const printed = dynamic_cast<const NameExpr*>(ce->getExpression());
    if (printed != nullptr && printed->getName() == "print" && ce->getArguments() != nullptr) {
       for (const auto& argument : ce->getArguments()->getArguments()) {
+         if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get()); keyword != nullptr) {
+            refuseWrongPrintKeyword(*keyword);
+            continue;
+         }
          refuseUnprintableOptional(*argument);
          refuseUnprintableObject(*argument);
       }

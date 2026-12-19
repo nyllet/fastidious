@@ -1,0 +1,2 @@
+tests/negative/builtin_functions/print_end_that_is_no_str.py:13.22 [ERROR] end must be None or a string, not int
+tests/negative/builtin_functions/print_end_that_is_no_str.py:14.31 [ERROR] sep must be None or a string, not int

@@ -184,6 +184,7 @@ private:
    std::string renderedMainBody(const ir::StatementList& body, const SymbolTable* scope);
    void writeSourceIncludes(const std::set<std::string>& includes);
    void streamExpression(const ir::ExpressionNode*, bool concatenated);
+   void streamAroundPrinted(const ir::ExpressionNode* given, const char* byDefault);
    SymbolTable* current_symbol_table;
    //the guards of the finally blocks whose scope is being written
    std::vector<std::string> finallyGuards;
