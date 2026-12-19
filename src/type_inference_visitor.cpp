@@ -2956,6 +2956,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseListSortArguments(*ce);
    refuseLengthOfNoLength(*ce);
    refuseAbsOfWhatIsNoNumber(*ce);
+   refuseWhatCannotBeFolded(*ce);
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
 }
@@ -3118,6 +3119,78 @@ void TypeInferenceVisitor::refuseAbsOfWhatIsNoNumber(const CallExpr& call) {
       report_error(value->getLocation(), "taking the absolute value of a bool has no effect");
    } else if (!held.is(BuiltinType::Unknown) && !held.is(BuiltinType::Int) && !held.is(BuiltinType::Float)) {
       report_error(value->getLocation(), "bad operand type for abs(): '" + describe(held) + "'");
+   }
+}
+
+namespace {
+
+   bool isANumber(const Type& type) {
+      return type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
+   }
+
+   /** What python says of walking a number, or nothing for anything else. */
+   std::string notIterable(const Type& given) {
+      return isANumber(given) ? "'" + describe(given) + "' object is not iterable" : "";
+   }
+
+   /** Whether any() and all() know the truth of an element of this type. */
+   bool hasAKnownTruth(const Type& element) {
+      return element.is(BuiltinType::Bool) || element.is(BuiltinType::Int) || element.is(BuiltinType::Float)
+          || element.is(BuiltinType::Str) || element.is(BuiltinType::List) || element.is(BuiltinType::Set)
+          || element.is(BuiltinType::Dict) || element.is(BuiltinType::Unknown);
+   }
+
+}
+
+/**
+ * @brief Refuses sum(), any() or all() of what they cannot walk or add, in python's words.
+ *
+ * Each walks a list or a set so far. sum() adds numbers, and any() and all() ask the
+ * truth of anything whose truth c++ can be told.
+ */
+void TypeInferenceVisitor::refuseWhatCannotBeFolded(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || current_symbol_table->lookup(callee->getName()) != nullptr) {
+      return;
+   }
+   const std::string& name = callee->getName();
+   if (name != "sum" && name != "any" && name != "all") {
+      return;
+   }
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   const std::string given = " (" + std::to_string(arguments.size()) + " given)";
+   if (name != "sum" && arguments.size() != 1) {
+      report_error(call.getLocation(), name + "() takes exactly one argument" + given);
+      return;
+   }
+   if (arguments.empty() || arguments.size() > 2) {
+      report_error(call.getLocation(), arguments.empty() ? "sum() takes at least 1 positional argument" + given
+                                                         : "sum() takes at most 2 arguments" + given);
+      return;
+   }
+   const Type values = heldByAnOptional(expressionInside(*arguments.front())->getType());
+   const Type element = elementTypeOf(values);
+   if (values.is(BuiltinType::Unknown)) {
+      return;
+   }
+   if (!notIterable(values).empty()) {
+      report_error(call.getLocation(), notIterable(values));
+   } else if (!values.is(BuiltinType::List) && !values.is(BuiltinType::Set)) {
+      report_error(call.getLocation(),
+                   name + "() is understood for a list or a set so far, and this is " + describeWithArticle(values));
+   } else if (name == "sum" && !isANumber(element) && !element.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(), "unsupported operand type(s) for +: 'int' and '" + describe(element) + "'");
+   } else if (name != "sum" && !hasAKnownTruth(element)) {
+      report_error(call.getLocation(), name + "() of a " + describe(values) + " of " + describe(element)
+                                          + " is not implemented yet: c++ has no truth of one to ask");
+   } else if (arguments.size() == 2) {
+      const Type start = expressionInside(*arguments.back())->getType();
+      if (start.is(BuiltinType::Str)) {
+         report_error(call.getLocation(), "sum() can't sum strings [use ''.join(seq) instead]");
+      } else if (!isANumber(start) && !start.is(BuiltinType::Unknown)) {
+         report_error(call.getLocation(), "sum() is understood with a number to start from so far, and this is "
+                                             + describeWithArticle(start));
+      }
    }
 }
 

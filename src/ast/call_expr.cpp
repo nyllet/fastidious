@@ -771,13 +771,6 @@ namespace {
    }
 
    /**
-    * What len(), sorted(), set() or a loop goes over: an optional's value, which is the
-    * container python means, and a str literal as the std::string the python means.
-    *
-    * A std::optional is a range of its own, of no element or one, so walking one
-    * compiles - and walks the optional rather than what it holds.
-    */
-   /**
     * sorted()'s key and reverse, as the projection and comparison the runtime header takes.
     *
     * len is std::ranges::size, which is a projection already. A comparison comes after
@@ -798,6 +791,13 @@ namespace {
       }
    }
 
+   /**
+    * What len(), sorted(), set() or a loop goes over: an optional's value, which is the
+    * container python means, and a str literal as the std::string the python means.
+    *
+    * A std::optional is a range of its own, of no element or one, so walking one
+    * compiles - and walks the optional rather than what it holds.
+    */
    std::unique_ptr<ir::ExpressionNode> loweredWalked(const ExpressionNode& argument) {
       return argument.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(argument) : loweredAsAString(argument);
    }
@@ -943,7 +943,45 @@ namespace {
       return loweredCount(argument);
    }
 
-   /** The c++ shape a call to len, sorted or set lowers to, or nullptr for anything else. */
+   /**
+    * sum(), any() or all() as the runtime header's, or nullptr for anything else. The
+    * values are walked, and sum()'s start follows them.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredFold(const NameExpr& callee, const ArgumentListNode* arguments,
+                                                   const Type& callType) {
+      const std::string& name = callee.getName();
+      if ((name != "sum" && name != "any" && name != "all") || argumentCountOf(arguments) == 0) {
+         return nullptr;
+      }
+      const auto* const values = dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+      if (values == nullptr) {
+         return nullptr;
+      }
+      std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+      argumentList->append(loweredWalked(*values->getArgument()));
+      if (name == "sum" && argumentCountOf(arguments) == 2) {
+         argumentList->append(arguments->getArguments().back()->cloneAsIr());
+      }
+      return std::make_unique<ir::CallExpr>(
+         runtimeFunction("fastidious::" + name, callType,
+                         name == "sum" ? "fastidious/arithmetic.hpp" : "fastidious/element.hpp"),
+         std::move(argumentList));
+   }
+
+   /** What sum() answers: a float where the elements or the start are, an int otherwise. */
+   Type sumType(const ArgumentListNode* arguments) {
+      if (argumentCountOf(arguments) == 0) {
+         return BuiltinType::Unknown;
+      }
+      bool aFloat = false;
+      for (const auto& i : arguments->getArguments()) {
+         const Type given = heldByAnOptional(i->getType());
+         aFloat = aFloat || given.is(BuiltinType::Float) || elementTypeOf(given).is(BuiltinType::Float);
+      }
+      return aFloat ? BuiltinType::Float : BuiltinType::Int;
+   }
+
+   /** The c++ shape a call to a builtin lowers to, or nullptr for one it does not know. */
    std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const ArgumentListNode* arguments,
                                                           const Type& callType) {
       if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
@@ -1012,7 +1050,7 @@ namespace {
          }
          return loweredSetOf(*argument, callType);
       }
-      return nullptr;
+      return loweredFold(callee, arguments, callType);
    }
 
 }
@@ -1197,6 +1235,12 @@ namespace {
       }
       if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
          return singleArgumentOf(arguments)->getType();
+      }
+      if (callee.getName() == "sum") {
+         return sumType(arguments);
+      }
+      if (callee.getName() == "any" || callee.getName() == "all") {
+         return BuiltinType::Bool;
       }
       if (callee.getName() == "len") {
          //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all

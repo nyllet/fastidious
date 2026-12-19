@@ -242,6 +242,7 @@ private:
    void refuseChangedOptionalParameters(const FunctionDefNode& function);
    void refuseUnwalkableArgument(const CallExpr& call);
    void refuseAbsOfWhatIsNoNumber(const CallExpr& call);
+   void refuseWhatCannotBeFolded(const CallExpr& call);
    void refuseWhatCannotBeStripped(const std::string& method, const CallExpr& call);
    void refuseWrongStringArguments(const std::string& method, const CallExpr& call);
    void validateContainerMethod(const CallExpr& call);

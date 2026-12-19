@@ -136,6 +136,27 @@ namespace fastidious {
       container.erase(detail::elementAt(container, index, "list assignment index out of range"));
    }
 
+   namespace detail {
+      /** @brief python's truth of one element: a container or a str when it is not empty. */
+      template <typename Element> bool isTrue(const Element& element) {
+         if constexpr (requires { element.empty(); }) {
+            return !element.empty();
+         } else {
+            return static_cast<bool>(element);
+         }
+      }
+   }
+
+   /** @brief python's any(): whether one of the elements is true. */
+   template <std::ranges::input_range Values> bool any(const Values& values) {
+      return std::ranges::any_of(values, [](const auto& value) { return detail::isTrue(value); });
+   }
+
+   /** @brief python's all(): whether none of the elements is false, which an empty one is not. */
+   template <std::ranges::input_range Values> bool all(const Values& values) {
+      return std::ranges::all_of(values, [](const auto& value) { return detail::isTrue(value); });
+   }
+
    /**
     * @brief python's `c.insert(i, value)`: the value put before position i, which counts
     * from the end when it is negative. A position past either end is clamped to it, as

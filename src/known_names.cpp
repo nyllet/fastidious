@@ -27,10 +27,11 @@ namespace {
 
    //what CallExpr::loweredBuiltinCall and its neighbours know how to write in c++.
    //'print', 'range' and 'open' are lowered by the statement that owns them instead
-   constexpr std::array supported {std::string_view {"abs"},    std::string_view {"len"},  std::string_view {"max"},
-                                   std::string_view {"min"},    std::string_view {"open"}, std::string_view {"print"},
-                                   std::string_view {"range"},  std::string_view {"repr"}, std::string_view {"set"},
-                                   std::string_view {"sorted"}, std::string_view {"str"}};
+   constexpr std::array supported {std::string_view {"abs"},  std::string_view {"all"},   std::string_view {"any"},
+                                   std::string_view {"len"},  std::string_view {"max"},   std::string_view {"min"},
+                                   std::string_view {"open"}, std::string_view {"print"}, std::string_view {"range"},
+                                   std::string_view {"repr"}, std::string_view {"set"},   std::string_view {"sorted"},
+                                   std::string_view {"str"},  std::string_view {"sum"}};
 
    //a stdlib name has to be recognised as a pair: 'remove' is os.remove and nothing
    //else, and a program declaring a 'remove' of its own is a different thing again

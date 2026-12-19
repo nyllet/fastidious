@@ -1,0 +1,11 @@
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:16.11-13 [ERROR] sum() takes at least 1 positional argument (0 given)
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:16.18-20 [ERROR] sum() takes at most 2 arguments (3 given)
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:16.38-40 [ERROR] 'int' object is not iterable
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:16.46-48 [ERROR] unsupported operand type(s) for +: 'int' and 'str'
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:16.58-60 [ERROR] sum() is understood for a list or a set so far, and this is a 'tuple'
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:17.11-13 [ERROR] sum() can't sum strings [use ''.join(seq) instead]
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:17.30-32 [ERROR] sum() is understood with a number to start from so far, and this is a 'list'
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:18.11-13 [ERROR] any() takes exactly one argument (0 given)
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:18.18-20 [ERROR] all() takes exactly one argument (2 given)
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:18.41-43 [ERROR] 'int' object is not iterable
+tests/negative/builtin_functions/sum_any_or_all_of_what_they_cannot_take.py:18.49-51 [ERROR] all() is understood for a list or a set so far, and this is a 'tuple'

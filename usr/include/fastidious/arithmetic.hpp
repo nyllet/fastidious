@@ -32,6 +32,8 @@
 #include <cmath>
 #include <concepts>
 #include <limits>
+#include <numeric>
+#include <ranges>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -183,6 +185,30 @@ namespace fastidious {
       requires std::floating_point<Dividend> || std::floating_point<Divisor>
    double modulo(Dividend dividend, Divisor divisor) {
       return detail::floatDivmod(static_cast<double>(dividend), static_cast<double>(divisor)).second;
+   }
+
+   /**
+    * @brief python's sum(): the elements added to the start, a bool counting as the int
+    * python takes it for.
+    *
+    * Floats are added with Neumaier's compensation, as python's sum() adds them, so that
+    * the error of each addition is carried to the end rather than lost on the way.
+    */
+   template <std::ranges::input_range Values, typename Start = int> auto sum(const Values& values, Start start = 0) {
+      using Answer = decltype(start + std::ranges::range_value_t<Values> {});
+      Answer total = start;
+      if constexpr (std::floating_point<Answer>) {
+         Answer compensation = 0;
+         for (const auto& value : values) {
+            const auto added = static_cast<Answer>(value);
+            const Answer next = total + added;
+            compensation += std::abs(total) >= std::abs(added) ? (total - next) + added : (added - next) + total;
+            total = next;
+         }
+         return compensation != 0 && std::isfinite(compensation) ? total + compensation : total;
+      } else {
+         return std::accumulate(std::ranges::begin(values), std::ranges::end(values), total);
+      }
    }
 
 }
