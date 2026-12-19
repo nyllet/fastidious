@@ -242,6 +242,7 @@ private:
    void refuseChangedOptionalParameters(const FunctionDefNode& function);
    void refuseUnwalkableArgument(const CallExpr& call);
    void refuseAbsOfWhatIsNoNumber(const CallExpr& call);
+   void refuseUnwrittenPrefixes(const NameExpr& method, const ExpressionNode& receiver, const ExpressionNode& prefixes);
    void refuseUnorderableArguments(const CallExpr& call);
    void refuseListSortArguments(const CallExpr& call);
    void refuseWalkingClassInstances(const NameExpr& callee, const std::string& className, const yy::location& loc);

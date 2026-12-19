@@ -32,6 +32,7 @@
 #include "ast/set_expr.hpp"
 #include "ast/positional_argument.hpp"
 #include "ast/string_expr.hpp"
+#include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
@@ -176,9 +177,9 @@ namespace {
     * The std::string member that does what the python str method does, on the same
     * terms as vectorMemberFor above.
     *
-    * Only the one-prefix form is this member. python also takes a tuple of prefixes,
-    * and a start and an end to look between; c++ has neither, so those are refused in
-    * TypeInferenceVisitor rather than mapped to something that means less.
+    * A tuple of prefixes becomes one call of the member per prefix. python also takes a
+    * start and an end to look between, which c++ has no member for, so that is refused
+    * in TypeInferenceVisitor rather than mapped to something that means less.
     */
    std::string stringMemberFor(const std::string& stringMethod) {
       if (stringMethod == "startswith") {
@@ -384,6 +385,46 @@ namespace {
       std::unique_ptr<ir::ExpressionNode> reached = std::make_unique<ir::MemberAccessExpr>(
          receiver.cloneAsIr(), std::make_unique<ir::NameExpr>("value", held), held);
       return std::make_unique<ir::CallExpr>(std::move(reached), std::make_unique<ir::ArgumentListNode>());
+   }
+
+   /**
+    * startswith() given a tuple of prefixes, as an || chain of one test per prefix.
+    * TypeInferenceVisitor has made sure the receiver is worked out without a call, so
+    * reading it once per prefix does nothing a single reading would not.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredTestOfEachPrefix(const ExpressionNode& receiver,
+                                                               const std::string& member, const TupleExpr& prefixes) {
+      std::unique_ptr<ir::ExpressionNode> chain;
+      for (const auto& i : *prefixes.getElements()) {
+         std::unique_ptr<ir::ArgumentListNode> prefix = std::make_unique<ir::ArgumentListNode>();
+         prefix->append(i->cloneAsIr());
+         std::unique_ptr<ir::ExpressionNode> test = std::make_unique<ir::CallExpr>(
+            std::make_unique<ir::MemberAccessExpr>(
+               loweredReceiver(receiver), std::make_unique<ir::NameExpr>(member, BuiltinType::Bool), BuiltinType::Bool),
+            std::move(prefix));
+         chain = chain == nullptr
+                  ? std::move(test)
+                  : std::make_unique<ir::BinaryExpr>(std::move(chain), BinaryOperation::Or, std::move(test));
+      }
+      return chain;
+   }
+
+   /** A python method as the c++ member that does the same, spelled differently. */
+   std::unique_ptr<ir::ExpressionNode> loweredRenamedMember(const MemberAccessExpr& method, const std::string& python,
+                                                            const std::string& member,
+                                                            const ArgumentListNode* arguments) {
+      const auto* const prefixes = dynamic_cast<const TupleExpr*>(singleArgumentOf(arguments));
+      if (prefixes != nullptr) {
+         return loweredTestOfEachPrefix(*method.getLeftExpression(), member, *prefixes);
+      }
+      //codegen asks the *ir* node for its type, and a member of a str resolves to
+      //Unknown there, so what the member answers has to be carried across - the
+      //same reason d.keys() does it in loweredMethodCall
+      const Type answered = memberResultTypeFor(heldByTheReceiver(method.getLeftExpression()->getType()), python);
+      std::unique_ptr<ir::ExpressionNode> renamed = std::make_unique<ir::MemberAccessExpr>(
+         loweredReceiver(*method.getLeftExpression()), std::make_unique<ir::NameExpr>(member, answered), answered);
+      return std::make_unique<ir::CallExpr>(
+         std::move(renamed), arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
    }
 
    /**
@@ -598,17 +639,7 @@ namespace {
                ? std::string()
                : containerMemberFor(heldByTheReceiver(method.getLeftExpression()->getType()), name->getName());
          if (!member.empty()) {
-            //codegen asks the *ir* node for its type, and a member of a str resolves to
-            //Unknown there, so what the member answers has to be carried across - the
-            //same reason d.keys() does it above
-            const Type answered
-               = memberResultTypeFor(heldByTheReceiver(method.getLeftExpression()->getType()), name->getName());
-            std::unique_ptr<ir::ExpressionNode> renamed
-               = std::make_unique<ir::MemberAccessExpr>(loweredReceiver(*method.getLeftExpression()),
-                                                        std::make_unique<ir::NameExpr>(member, answered), answered);
-            return std::make_unique<ir::CallExpr>(std::move(renamed), arguments == nullptr
-                                                                         ? std::make_unique<ir::ArgumentListNode>()
-                                                                         : arguments->cloneAsIr());
+            return loweredRenamedMember(method, name->getName(), member, arguments);
          }
       }
       return nullptr;

@@ -1,0 +1,3 @@
+tests/negative/datatypes/startswith_a_tuple_it_cannot_take_apart.py:24.27-34 [ERROR] startswith() is given a tuple held in a name, which it cannot take apart yet: write the prefixes out where it is called
+tests/negative/datatypes/startswith_a_tuple_it_cannot_take_apart.py:25.11-16 [ERROR] startswith() given several prefixes looks at the str once for each, so give it a name first
+tests/negative/datatypes/startswith_a_tuple_it_cannot_take_apart.py:26.33 [ERROR] endswith() needs a str to look for, and this one is an 'int'

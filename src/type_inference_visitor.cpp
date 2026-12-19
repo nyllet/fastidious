@@ -3288,13 +3288,39 @@ void TypeInferenceVisitor::validateStringMethod(const CallExpr& call) {
    const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments.front().get());
    const Type prefix = positional == nullptr ? Type() : positional->getArgument()->getType();
    if (prefix.is(BuiltinType::Tuple)) {
-      report_error(call.getLocation(),
-         name->getName() + "() takes one prefix here, not a tuple of them. That is not "
-         "implemented yet - it would be an || chain of the separate tests. Write it "
-         "that way for now");
+      refuseUnwrittenPrefixes(*name, *method->getLeftExpression(), *positional->getArgument());
    } else if (!prefix.is(BuiltinType::Str) && !prefix.is(BuiltinType::Unknown)) {
       report_error(call.getLocation(),
                    name->getName() + "() needs a str to look for, and this one is " + describeWithArticle(prefix));
+   }
+}
+
+/**
+ * startswith() given a tuple becomes one test per prefix, so the prefixes have to be
+ * written out where the call is, and the str has to be one that reading again costs
+ * nothing and changes nothing.
+ */
+void TypeInferenceVisitor::refuseUnwrittenPrefixes(const NameExpr& method, const ExpressionNode& receiver,
+                                                   const ExpressionNode& prefixes) {
+   const auto* const written = dynamic_cast<const TupleExpr*>(&prefixes);
+   if (written == nullptr) {
+      report_error(prefixes.getLocation(),
+                   method.getName() + "() is given a tuple held in a name, which it cannot take apart yet: write "
+                   "the prefixes out where it is called");
+      return;
+   }
+   if (dynamic_cast<const NameExpr*>(&receiver) == nullptr && dynamic_cast<const StringExpr*>(&receiver) == nullptr
+       && dynamic_cast<const MemberAccessExpr*>(&receiver) == nullptr) {
+      report_error(receiver.getLocation(),
+                   method.getName() + "() given several prefixes looks at the str once for each, so give it a "
+                   "name first");
+      return;
+   }
+   for (const auto& i : *written->getElements()) {
+      if (!i->getType().is(BuiltinType::Str) && !i->getType().is(BuiltinType::Unknown)) {
+         report_error(i->getLocation(), method.getName() + "() needs a str to look for, and this one is "
+                                           + describeWithArticle(i->getType()));
+      }
    }
 }
 

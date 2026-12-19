@@ -9,8 +9,8 @@ is the same rule, reported before the program runs rather than while it runs:
 The check is in TypeInferenceVisitor rather than in SemanticValidator, since the
 argument's type is not known until that pass has run.
 
-A *tuple* of str is legal python and is refused separately, as not implemented yet
-rather than as wrong - see tests/backlog/data_types/startswith_a_tuple_of_prefixes.py.
+A tuple of prefixes is checked the same way, one prefix at a time - see
+tests/negative/datatypes/startswith_a_tuple_it_cannot_take_apart.py.
 """
 
 
