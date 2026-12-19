@@ -53,7 +53,7 @@ void yyset_in(FILE* _in_str);
 namespace {
    std::string getFilenameWithoutSuffix(const std::filesystem::path& filePath) {
       // Get the filename with suffix (e.g., "minimal.py")
-      std::string filename = filePath.filename().string();
+      std::string filename = filePath.filename().native();
 
       // Find the position of the last dot
       const size_t dotPos = filename.find_last_of('.');
@@ -325,19 +325,19 @@ namespace {
          //the open below is what reports it
          std::ifstream stream(current, std::ios::binary);
          const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-         if (isUnreadable(current.string(), bytes)) {
+         if (isUnreadable(current.native(), bytes)) {
             return 1;
          }
-         auto input = open_file(current.string(), "re");
+         auto input = open_file(current.native(), "re");
          if (input == nullptr) {
             std::cerr << "Failed to open file: " << current << '\n';
             return 1;
          }
          yyset_in(input.get());
-         into.symbolTables.push_back(std::make_unique<SymbolTable>(current.string()));
+         into.symbolTables.push_back(std::make_unique<SymbolTable>(current.native()));
          SymbolTable* const symbols = into.symbolTables.back().get();
          symbols->setModuleName(module_name == main_file_name ? "__main__" : module_name);
-         into.drivers.push_back(std::make_unique<Driver>(debug_level, symbols, current.string()));
+         into.drivers.push_back(std::make_unique<Driver>(debug_level, symbols, current.native()));
          Driver* const driver = into.drivers.back().get();
 
          const int result = driver->parse();
@@ -403,7 +403,7 @@ namespace {
       //what imports what rather than what was found first
       for (const ParsedModule& module : dependencyOrder(project.modules, byName)) {
          resolveImportedSymbols(module, byName);
-         if (!modulePassesTheChecks(*module.fast, module.symbols, module.path.string())) {
+         if (!modulePassesTheChecks(*module.fast, module.symbols, module.path.native())) {
             return 1;
          }
          LoweringPass lowering(module.name, module.isRoot);

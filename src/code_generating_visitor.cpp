@@ -1813,7 +1813,7 @@ void CodeGeneratingVisitor::visit(const ir::OutputFile* of) {
       return;
    }
    std::string command("clang-format -i --style=Chromium ");
-   command.append(file_path.string());
+   command.append(file_path.native());
    const int result = safe_system(command.c_str());
 
    if (result == 0) {
