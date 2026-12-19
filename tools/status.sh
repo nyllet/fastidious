@@ -79,6 +79,42 @@ category_report_backlog
 category_report_backlog_negative
 problems=$((problems + category_problems))
 
+# every c++ compiler on PATH, once each however many names it goes by
+probe_compilers() {
+    local name path
+    local -A seen=()
+    for name in g++ clang++ c++ $(compgen -c | grep -E '^(g|clang)\+\+-[0-9]+$' | sort -uV); do
+        path=$(command -v "$name") || continue
+        path=$(readlink -f "$path")
+        if [ -z "${seen[$path]+set}" ]; then
+            seen[$path]=1
+            printf '%s\n' "$name"
+        fi
+    done
+}
+
+# the async backlog waits for a standard library with std::execution, so building
+# its probe is the news, with any compiler and with libc++ as well as the default
+std_execution_probe=tests/backlog/async/std_execution_probe.cpp
+printf '\n%s\n' "$std_execution_probe"
+tried=0
+for compiler in $(probe_compilers); do
+    variants=("")
+    if printf '#include <version>\n' | "$compiler" -stdlib=libc++ -std=c++26 -fsyntax-only -x c++ - 2>/dev/null; then
+        variants+=(-stdlib=libc++)
+    fi
+    for variant in "${variants[@]}"; do
+        tried=$((tried + 1))
+        # shellcheck disable=SC2086 # an empty variant is no argument at all
+        if "$compiler" $variant -std=c++26 -fsyntax-only "$std_execution_probe" 2>/dev/null; then
+            printf '  BUILDS  %s  (std::execution has arrived: tests/backlog/async can resume)\n' \
+                "$compiler${variant:+ $variant}"
+            problems=$((problems + 1))
+        fi
+    done
+done
+printf '  tried with %d compiler and library pair(s)\n' "$tried"
+
 printf '\ntests/negative\n'
 rejected=0
 accepted=0

@@ -162,6 +162,9 @@ which is how one of them silently stopped checking its subject once already.
   wrongly accepted. It runs no linters and no valgrind, so it is quick enough to use while working,
   and exits non-zero if anything is in the wrong category. Start here to see where things stand.
   Its backlog checks live in `tools/categories.sh`, which `pre-commit.sh` sources as well.
+  It also compiles `tests/backlog/async/std_execution_probe.cpp`, what async would lower to,
+  with every g++ and clang++ on PATH, and with libc++ where a clang has it, and fails once one
+  of them builds it: that is the standard library async is waiting for.
 - `tools/pre-commit.sh` is the full regression suite, and is meant to be usable as a git
   `pre-commit` hook. It **finds its own build directory** rather than assuming one: any directory
   under the working tree holding a `fastidious`, newest first, but preferring a Debug build over a
