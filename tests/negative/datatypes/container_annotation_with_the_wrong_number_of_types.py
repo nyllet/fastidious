@@ -10,9 +10,9 @@ The expected diagnostic is checked in beside this file.
 from collections.abc import Iterator
 
 
-def numbers() -> Iterator[int, str]:
-    """Hand out one number"""
-    yield 1
+def first(numbers: Iterator[int, str]) -> int:
+    """Take the first number"""
+    return next(numbers)
 
 
 def main() -> None:
@@ -21,8 +21,6 @@ def main() -> None:
     items: list[int, str] = []
     seen: set[int, int] = set()
     print(table, items, seen)
-    for number in numbers():
-        print(number)
 
 
 if __name__ == '__main__':

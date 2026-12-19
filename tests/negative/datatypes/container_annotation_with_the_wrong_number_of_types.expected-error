@@ -1,4 +1,4 @@
-tests/negative/datatypes/container_annotation_with_the_wrong_number_of_types.py:13.18-25 [ERROR] "Iterator" expects 1 type argument, but 2 given
+tests/negative/datatypes/container_annotation_with_the_wrong_number_of_types.py:13.20-27 [ERROR] "Iterator" expects 1 type argument, but 2 given
 tests/negative/datatypes/container_annotation_with_the_wrong_number_of_types.py:20.12-15 [ERROR] "dict" expects 2 type arguments, but 1 given
 tests/negative/datatypes/container_annotation_with_the_wrong_number_of_types.py:21.12-15 [ERROR] "list" expects 1 type argument, but 2 given
 tests/negative/datatypes/container_annotation_with_the_wrong_number_of_types.py:22.11-13 [ERROR] "set" expects 1 type argument, but 2 given
