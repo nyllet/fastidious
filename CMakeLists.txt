@@ -238,6 +238,7 @@ add_library(
     src/ast/call_expr.cpp
     src/ast/class_def.cpp
     src/ast/comment_node.cpp
+    src/ast/conditional_expr.cpp
     src/ast/continue_statement.cpp
     src/ast/dict_entry.cpp
     src/ast/del_statement.cpp

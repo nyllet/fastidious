@@ -138,6 +138,13 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode&
                                                                            : expression.cloneAsIr();
 }
 
+std::unique_ptr<ir::ExpressionNode> loweredAsTheAnswer(const ExpressionNode& operand, const Type& answer) {
+   if (operand.getType().is(BuiltinType::Optional) && !answer.is(BuiltinType::Optional)) {
+      return cloneAsIrValueOf(operand);
+   }
+   return answer.is(BuiltinType::Str) ? loweredAsAnOwnedString(operand) : operand.cloneAsIr();
+}
+
 /**
  * @brief The value a declaration is given, lowered for the type it declares.
  *

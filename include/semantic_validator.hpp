@@ -35,6 +35,7 @@ class BoolExpr;
 class CallExpr;
 class ClassDef;
 class CommentNode;
+class ConditionalExpr;
 class DelStatement;
 class DictExpr;
 class ExpressionList;
@@ -107,6 +108,7 @@ public:
    void visit(const CallExpr*) override;
    void visit(const ClassDef*) override;
    void visit(const CommentNode*) override;
+   void visit(const ConditionalExpr*) override;
    void visit(const DelStatement*) override;
    void visit(const DictExpr*) override;
    void visit(const ExpressionList*) override;

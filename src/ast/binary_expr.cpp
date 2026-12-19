@@ -17,6 +17,7 @@
  */
 
 #include "ast/binary_expr.hpp"
+#include "ast/conditional_expr.hpp"
 #include "ast/argument_list_node.hpp"
 #include "ast/bool_expr.hpp"
 #include "ast/call_expr.hpp"
@@ -69,48 +70,6 @@ BinaryExpr::BinaryExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> 
 namespace ir {
    void BinaryExpr::accept(CodeGeneratingVisitor* cv) const {
       cv->visit(this);
-   }
-}
-
-namespace ir {
-   ConditionalExpr::ConditionalExpr(std::unique_ptr<ExpressionNode> condition, std::unique_ptr<ExpressionNode> whenTrue,
-                                    std::unique_ptr<ExpressionNode> whenFalse, Type answer)
-      : myCondition(std::move(condition)), myWhenTrue(std::move(whenTrue)), myWhenFalse(std::move(whenFalse)),
-        myType(std::move(answer)) {
-   }
-
-   void ConditionalExpr::accept(CodeGeneratingVisitor* cv) const {
-      cv->visit(this);
-   }
-
-   const ExpressionNode* ConditionalExpr::getCondition() const {
-      return myCondition.get();
-   }
-
-   const ExpressionNode* ConditionalExpr::getWhenTrue() const {
-      return myWhenTrue.get();
-   }
-
-   const ExpressionNode* ConditionalExpr::getWhenFalse() const {
-      return myWhenFalse.get();
-   }
-
-   std::set<std::string> ConditionalExpr::getSourceIncludes() const {
-      std::set<std::string> all = myCondition->getSourceIncludes();
-      for (const ExpressionNode* branch : {myWhenTrue.get(), myWhenFalse.get()}) {
-         const std::set<std::string> more = branch->getSourceIncludes();
-         all.insert(more.begin(), more.end());
-      }
-      return all;
-   }
-
-   Type ConditionalExpr::getType() const {
-      return myType;
-   }
-
-   bool ConditionalExpr::isUsingCommandLineArguments() const {
-      return myCondition->isUsingCommandLineArguments() || myWhenTrue->isUsingCommandLineArguments()
-          || myWhenFalse->isUsingCommandLineArguments();
    }
 }
 
@@ -441,14 +400,6 @@ namespace {
       }
       found.push_back(&operand);
    }
-
-   /** One operand as the value the whole expression answers. */
-   std::unique_ptr<ir::ExpressionNode> operandAsTheAnswer(const ExpressionNode& operand, const Type& answer) {
-      if (operand.getType().is(BuiltinType::Optional) && !answer.is(BuiltinType::Optional)) {
-         return cloneAsIrValueOf(operand);
-      }
-      return answer.is(BuiltinType::Str) ? loweredAsAnOwnedString(operand) : operand.cloneAsIr();
-   }
 }
 
 /**
@@ -465,9 +416,9 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredAsAValue() const {
    std::vector<const ExpressionNode*> operands;
    collectOperands(*this, myOperation, operands);
    const Type answer = getType();
-   std::unique_ptr<ir::ExpressionNode> lowered = operandAsTheAnswer(*operands.back(), answer);
+   std::unique_ptr<ir::ExpressionNode> lowered = loweredAsTheAnswer(*operands.back(), answer);
    for (auto operand = std::next(operands.rbegin()); operand != operands.rend(); ++operand) {
-      std::unique_ptr<ir::ExpressionNode> itself = operandAsTheAnswer(**operand, answer);
+      std::unique_ptr<ir::ExpressionNode> itself = loweredAsTheAnswer(**operand, answer);
       const bool isOr = myOperation == BinaryOperation::Or;
       lowered = std::make_unique<ir::ConditionalExpr>(cloneAsIrCondition(**operand),
                                                       isOr ? std::move(itself) : std::move(lowered),

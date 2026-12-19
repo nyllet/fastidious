@@ -113,32 +113,6 @@ std::optional<Type> typeOfBooleanOperation(BinaryOperation operation, const Type
 
 namespace ir {
 
-   /**
-    * @brief `condition ? whenTrue : whenFalse`.
-    *
-    * ir only: nothing in python parses to it. An 'and' or an 'or' whose answer is used
-    * as a value lowers to it, python answering one of the operands where '||' answers
-    * a bool.
-    */
-   class ConditionalExpr : public ExpressionNode {
-   public:
-      ConditionalExpr(std::unique_ptr<ExpressionNode> condition, std::unique_ptr<ExpressionNode> whenTrue,
-                      std::unique_ptr<ExpressionNode> whenFalse, Type answer);
-      void accept(CodeGeneratingVisitor*) const override;
-      const ExpressionNode* getCondition() const;
-      const ExpressionNode* getWhenTrue() const;
-      const ExpressionNode* getWhenFalse() const;
-      std::set<std::string> getSourceIncludes() const override;
-      Type getType() const override;
-      bool isUsingCommandLineArguments() const override;
-
-   private:
-      std::unique_ptr<ExpressionNode> myCondition;
-      std::unique_ptr<ExpressionNode> myWhenTrue;
-      std::unique_ptr<ExpressionNode> myWhenFalse;
-      Type myType;
-   };
-
    class BinaryExpr : public ExpressionNode {
    public:
       BinaryExpr(std::unique_ptr<ExpressionNode>, BinaryOperation, std::unique_ptr<ExpressionNode>);

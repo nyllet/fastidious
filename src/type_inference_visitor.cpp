@@ -25,6 +25,7 @@
 #include "ast/bool_expr.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/class_def.hpp"
+#include "ast/conditional_expr.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/expression_statement.hpp"
 #include "dict_entry.hpp"
@@ -3869,6 +3870,48 @@ void TypeInferenceVisitor::visit(const ClassDef* cd) {
    settleAcrossTheHierarchy();
    refuseTextFormThatWrites(*cd);
    current_symbol_table = cd->getSymbolTable()->getParent();
+}
+
+/** Walks one branch of a conditional expression with what the condition proves there. */
+void TypeInferenceVisitor::visitBranch(const ExpressionNode& branch, const ExpressionNode& condition,
+                                       bool whereTheConditionHolds) {
+   const std::set<std::string> enclosingProven = optionalsProvenPresent;
+   const std::set<std::string> proven = optionalsProven(condition, whereTheConditionHolds);
+   optionalsProvenPresent.insert(proven.begin(), proven.end());
+   branch.accept(this);
+   optionalsProvenPresent = enclosingProven;
+}
+
+/** Refuses a branch answering what an optional holds where the condition has not proven it present. */
+void TypeInferenceVisitor::refuseUnprovenBranch(const ExpressionNode& branch, const ExpressionNode& condition,
+                                                bool whereTheConditionHolds) {
+   const std::set<std::string> enclosingProven = optionalsProvenPresent;
+   const std::set<std::string> proven = optionalsProven(condition, whereTheConditionHolds);
+   optionalsProvenPresent.insert(proven.begin(), proven.end());
+   refuseUnprovenOptional(branch);
+   optionalsProvenPresent = enclosingProven;
+}
+
+void TypeInferenceVisitor::visit(const ConditionalExpr* ce) {
+   const ExpressionNode& condition = *ce->getCondition();
+   noteTestedForTruth(condition);
+   condition.accept(this);
+   validateCondition(condition, "the condition of a conditional expression");
+   visitBranch(*ce->getWhenTrue(), condition, true);
+   visitBranch(*ce->getWhenFalse(), condition, false);
+   const Type whenTrue = ce->getWhenTrue()->getType();
+   const Type whenFalse = ce->getWhenFalse()->getType();
+   const std::optional<Type> answer = typeOfConditional(whenTrue, whenFalse);
+   if (!answer.has_value()) {
+      report_error(ce->getLocation(), "this conditional expression answers either " + describeWithArticle(whenTrue)
+                                         + " or " + describeWithArticle(whenFalse)
+                                         + ", and c++ has to give it one type");
+      return;
+   }
+   if (!answer->is(BuiltinType::Optional)) {
+      refuseUnprovenBranch(*ce->getWhenTrue(), condition, true);
+      refuseUnprovenBranch(*ce->getWhenFalse(), condition, false);
+   }
 }
 
 void TypeInferenceVisitor::visit(

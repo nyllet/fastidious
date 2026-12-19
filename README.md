@@ -204,9 +204,9 @@ few places:
 - **A keyword needs a space on each side.** `(count)is one` and `"alpha"not in words`
   run two words together, so fastidious refuses them and says which keyword it is. It
   asks this of every keyword that can stand beside an expression — `is`, `is not`, `in`,
-  `not in`, `and`, `or` and `as`. Punctuation is a separate question and is left alone, so
-  `count==one` is accepted. flake8 reports most of these as `E225`/`E275`; mypy and
-  pylint say nothing at all, so this one is fastidious's own call.
+  `not in`, `and`, `or`, `if`, `else` and `as`. Punctuation is a separate question and is
+  left alone, so `count==one` is accepted. flake8 reports most of these as `E225`/`E275`;
+  mypy and pylint say nothing at all, so this one is fastidious's own call.
 - **Exceptions will never work the same way.**
 - **No `if __name__ == "__main__"` boilerplate is required.** A function named `main`
   is enough. It may take no parameters and must return `None`.
@@ -368,6 +368,7 @@ python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented ass
 every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
+`a if condition else b`, which becomes `?:` where both branches answer one type,
 keyword arguments that name the parameter they already stand in front of,
 `with` — over a file for reading or writing, and over a context manager of
 your own, whose `__enter__` becomes the constructor and `__exit__` the

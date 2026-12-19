@@ -50,6 +50,7 @@
     #include "ast/class_def.hpp"
     #include "ast/continue_statement.hpp"
     #include "ast/comment_node.hpp"
+    #include "ast/conditional_expr.hpp"
     #include "ast/del_statement.hpp"
     #include "ast/dict_expr.hpp"
     #include "ast/expression_list.hpp"
@@ -419,6 +420,11 @@ import_statement:
 expression:
      or_expression {
         $$ = std::move($1);
+     }
+   | or_expression IF or_expression ELSE expression {
+        requireSpaceAround(*this, @1, @2, "if", @3);
+        requireSpaceAround(*this, @3, @4, "else", @5);
+        $$ = std::make_unique<ConditionalExpr>(@$, std::move($1), std::move($3), std::move($5));
      }
    | LAMBDA lambda_parameters COLON <std::vector<std::string>>{
         //the parameters go into a table of the lambda's own before the body is read, so

@@ -25,6 +25,7 @@ class BoolExpr;
 class CallExpr;
 class ClassDef;
 class CommentNode;
+class ConditionalExpr;
 class DelStatement;
 class DictExpr;
 class ExpressionList;
@@ -74,6 +75,7 @@ protected:
    virtual void visit(const CallExpr*) = 0;
    virtual void visit(const ClassDef*) = 0;
    virtual void visit(const CommentNode*) = 0;
+   virtual void visit(const ConditionalExpr*) = 0;
    virtual void visit(const DelStatement*) = 0;
    virtual void visit(const DictExpr*) = 0;
    virtual void visit(const ExpressionList*) = 0;

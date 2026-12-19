@@ -95,6 +95,13 @@ bool isACharacter(const ExpressionNode& expression);
  */
 std::unique_ptr<ir::ExpressionNode> loweredAsMessage(const ExpressionNode& expression, bool owned);
 
+/**
+ * @brief One of the expressions an 'and', an 'or' or a conditional answers, as the value
+ * the whole answers: an optional proven present as what it holds, and a str owning its
+ * characters, c++ giving the whole one type.
+ */
+std::unique_ptr<ir::ExpressionNode> loweredAsTheAnswer(const ExpressionNode& operand, const Type& answer);
+
 /** The value of a declaration, owning its characters unless the declaration is a view. */
 std::unique_ptr<ir::ExpressionNode> loweredForDeclaration(const ExpressionNode& value, const Type& declared);
 std::unique_ptr<ir::ExpressionNode> cloneAsIrEmptinessTest(const ExpressionNode& expression);

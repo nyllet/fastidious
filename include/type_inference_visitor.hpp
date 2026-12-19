@@ -34,6 +34,7 @@ class BoolExpr;
 class CallExpr;
 class ClassDef;
 class CommentNode;
+class ConditionalExpr;
 class DelStatement;
 class DictExpr;
 class ExpressionList;
@@ -91,6 +92,7 @@ public:
    void visit(const CallExpr*) override;
    void visit(const ClassDef*) override;
    void visit(const CommentNode*) override;
+   void visit(const ConditionalExpr*) override;
    void visit(const DelStatement*) override;
    void visit(const DictExpr*) override;
    void visit(const ExpressionList*) override;
@@ -281,6 +283,9 @@ private:
    void refuseUnwritableRepr(const FstringMiddleNode& placeholder);
    void noteTestedForTruth(const ExpressionNode& tested);
    void visitBooleanOperation(const BinaryExpr& be);
+   void visitBranch(const ExpressionNode& branch, const ExpressionNode& condition, bool whereTheConditionHolds);
+   void refuseUnprovenBranch(const ExpressionNode& branch, const ExpressionNode& condition,
+                             bool whereTheConditionHolds);
    void refuseOperandReadTwice(const BinaryExpr& be);
    void refuseUnprovenOperands(const BinaryExpr& be);
    void refuseWrongRepetitionCount(const BinaryExpr& be);

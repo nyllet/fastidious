@@ -1,0 +1,1 @@
+tests/negative/keywords/conditional_expression_of_an_unproven_optional.py:12.12-15 [ERROR] 'name' may be None, so it cannot be used as a 'str': check it first, as in 'if name is not None:'

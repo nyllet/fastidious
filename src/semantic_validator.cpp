@@ -26,6 +26,7 @@
 #include "ast/call_expr.hpp"
 #include "ast/class_def.hpp"
 #include "ast/comment_node.hpp"
+#include "ast/conditional_expr.hpp"
 #include "ast/del_statement.hpp"
 #include "dict_entry.hpp"
 #include "ast/dict_expr.hpp"
@@ -1331,6 +1332,12 @@ void SemanticValidator::visit(const ClassDef* cd) {
    current_symbol_table = cd->getSymbolTable()->getParent();
 }
 
+void SemanticValidator::visit(const ConditionalExpr* ce) {
+   ce->getCondition()->accept(this);
+   ce->getWhenTrue()->accept(this);
+   ce->getWhenFalse()->accept(this);
+}
+
 void SemanticValidator::visit([[maybe_unused]] const CommentNode* node) {
    //whether an empty comment is a stray '#' or the paragraph break of a comment block is
    //answered in the lexer, which is where the line above this one is known
@@ -2357,7 +2364,8 @@ namespace {
    /**
     * @brief Whether working this expression out always calls the function itself.
     *
-    * The right of an 'and' or an 'or' may never be reached, so it is not looked at.
+    * The right of an 'and' or an 'or' may never be reached, so it is not looked at, and
+    * neither is either branch of a conditional.
     */
    bool callsItselfIn(const ExpressionNode* expression, SelfCall& self) {
       if (const auto* const call = dynamic_cast<const CallExpr*>(expression); call != nullptr) {
@@ -2369,6 +2377,9 @@ namespace {
       }
       if (const auto* const unary = dynamic_cast<const UnaryExpr*>(expression); unary != nullptr) {
          return callsItselfIn(unary->getExpression(), self);
+      }
+      if (const auto* const conditional = dynamic_cast<const ConditionalExpr*>(expression); conditional != nullptr) {
+         return callsItselfIn(conditional->getCondition(), self);
       }
       if (const auto* const member = dynamic_cast<const MemberAccessExpr*>(expression); member != nullptr) {
          return callsItselfIn(member->getLeftExpression(), self);

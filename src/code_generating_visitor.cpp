@@ -23,6 +23,7 @@
 #include "ast/call_expr.hpp"
 #include "ast/class_def.hpp"
 #include "ast/comment_node.hpp"
+#include "ast/conditional_expr.hpp"
 #include "ast/del_statement.hpp"
 #include "ast/dict_expr.hpp"
 #include "dict_entry.hpp"
