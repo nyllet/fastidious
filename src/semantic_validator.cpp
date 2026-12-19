@@ -39,6 +39,7 @@
 #include "ast/import_statement.hpp"
 #include "ast/joined_string_expr.hpp"
 #include "ast/keyword_argument.hpp"
+#include "ast/lambda_expr.hpp"
 #include "ast/list_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/none_expr.hpp"
@@ -604,6 +605,36 @@ void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
 }
 
 /**
+ * @brief The keyword arguments sorted() takes, as far as c++ can say them.
+ *
+ * The key is what c++ calls a projection, which a lambda, a function or len can be,
+ * a function being one as it is. reverse picks
+ * the comparison, which c++ does while compiling, so it has to be written out.
+ */
+void SemanticValidator::validateSortedKeyword(const KeywordArgument& keyword) {
+   const ExpressionNode* const value = keyword.getExpression();
+   if (keyword.getKeyword() == "key") {
+      const auto* const named = dynamic_cast<const NameExpr*>(value);
+      const Symbol* const function = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+      if (dynamic_cast<const LambdaExpr*>(value) != nullptr) {
+         welcomedLambdas.insert(value);
+      } else if ((named != nullptr && named->getName() == "len" && function == nullptr)
+                 || (function != nullptr && function->isFunction())) {
+         namesWelcomedAsKeys.insert(value);
+      } else {
+         report_error(value->getLocation(), "the key of sorted() can only be a lambda, a function or len so far");
+      }
+   } else if (keyword.getKeyword() == "reverse") {
+      if (dynamic_cast<const BoolExpr*>(value) == nullptr) {
+         report_error(value->getLocation(),
+                      "'reverse=' has to be written True or False, since c++ picks the comparison while compiling");
+      }
+   } else {
+      report_error(keyword.getLocation(), "sort() got an unexpected keyword argument '" + keyword.getKeyword() + "'");
+   }
+}
+
+/**
  * @brief The rules about keyword arguments, which depend on what is being called.
  *
  * Answers whether open() was given its encoding, which is asked of the same walk.
@@ -618,6 +649,11 @@ bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std
    for (const auto& argument : call.getArguments()->getArguments()) {
       const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get());
       if (keyword == nullptr) {
+         ++position;
+         continue;
+      }
+      if (calleeName == "sorted" && calleeSymbol == nullptr) {
+         validateSortedKeyword(*keyword);
          ++position;
          continue;
       }
@@ -2632,7 +2668,8 @@ void SemanticValidator::enterNestedFunction(const FunctionDefNode& fdn) {
    nestedFunctions.push_back(
       NestedFunction {.scope = fdn.getCurrentSymbolTable(),
                       .symbol = fdn.getCurrentSymbolTable()->getParent()->lookupInThisScope(fdn.getName()),
-                      .definition = &fdn,
+                      .name = fdn.getName(),
+                      .where = fdn.getLocation(),
                       .nonlocals = {}});
    if (fdn.getReturnType().is(BuiltinType::Iterator)) {
       report_error(fdn.getLocation(), "'" + fdn.getName() + "' is a generator, which a nested function cannot "
@@ -2689,12 +2726,11 @@ void SemanticValidator::captureNameOfTheEnclosingFunction(const std::string& nam
 void SemanticValidator::refuseOrCapture(Symbol& found, const yy::location& where, bool assigning,
                                         std::span<const NestedFunction> capturing) {
    const std::string& name = found.getName();
-   const FunctionDefNode& innermost = *capturing.back().definition;
    if (std::ranges::any_of(capturing, [&found](const auto& nested) { return nested.symbol == &found; })) {
       report_error(where, "'" + name + "' calls itself, which a nested function cannot do yet. "
                                        "Declare it outside the function");
    } else if (assigning && !capturing.back().nonlocals.contains(name)) {
-      report_error(where, "'" + name + "' belongs to the function '" + innermost.getName()
+      report_error(where, "'" + name + "' belongs to the function '" + capturing.back().name
                              + "' is nested in, and assigning it there makes a new local in python. Give that one "
                                "another name, or write 'nonlocal "
                              + name + "' to assign the outer one");
@@ -2879,6 +2915,31 @@ void SemanticValidator::visit(const JoinedStringExpr* jse) {
    if (ml != nullptr) {
       ml->accept(this);
    }
+}
+
+/**
+ * @brief A lambda, which fastidious takes only as the key of sorted() so far.
+ *
+ * The key is called with one element, so it takes one parameter. What it uses of the
+ * function around it is captured, as a nested function's is.
+ */
+void SemanticValidator::visit(const LambdaExpr* le) {
+   if (!welcomedLambdas.contains(le)) {
+      report_error(le->getLocation(), "a lambda can only be the key of sorted() so far");
+   } else if (le->getParameterNames().size() != 1) {
+      report_error(le->getLocation(),
+                   "the key of sorted() is called with one element, so the lambda takes one parameter");
+   }
+   SymbolTable* const scope = le->getSymbolTable();
+   nestedFunctions.push_back(NestedFunction {.scope = scope,
+                                             .symbol = scope->lookupInThisScope(LambdaExpr::ownSymbol),
+                                             .name = LambdaExpr::ownSymbol,
+                                             .where = le->getLocation(),
+                                             .nonlocals = {}});
+   SymbolTable* const around = std::exchange(current_symbol_table, scope);
+   le->getBody()->accept(this);
+   current_symbol_table = around;
+   leaveNestedFunction();
 }
 
 void SemanticValidator::visit(const KeywordArgument* ka) {
@@ -3147,7 +3208,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
       //a name bound by 'from os import getenv' is a function too, and carries the
       //module it came from rather than the marker a declared one gets
       const bool imported = sym != nullptr && isSupportedModuleFunction(sym->getImportedFrom(), ne->getName());
-      if (sym != nullptr && (sym->isFunction() || imported) && ne != calleeBeingWalked) {
+      if (sym != nullptr && (sym->isFunction() || imported) && ne != calleeBeingWalked
+          && !namesWelcomedAsKeys.contains(ne)) {
          report_error(ne->getLocation(), "'" + ne->getName()
                                             + "' is a function, which fastidious cannot use as a value. Call it: '"
                                             + ne->getName() + "(...)'");
@@ -3177,7 +3239,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //anywhere but in front of its arguments, 'len' reaches the generated c++ as a name
    //c++ never declared. A program that declares one of its own keeps it, which is what
    //the lookup asks
-   if (supported && ne != calleeBeingWalked && current_symbol_table->lookup(ne->getName()) == nullptr) {
+   if (supported && ne != calleeBeingWalked && !namesWelcomedAsKeys.contains(ne)
+       && current_symbol_table->lookup(ne->getName()) == nullptr) {
       report_error(ne->getLocation(), "'" + ne->getName()
                                          + "' is a python builtin, which fastidious cannot use as a value. Call it: '"
                                          + ne->getName() + "(...)'");
@@ -3271,7 +3334,7 @@ std::string SemanticValidator::nonlocalProblem(const std::string& name, const yy
          return "name '" + name + "' is assigned to before nonlocal declaration";
       }
       if (!nestedFunctions.empty() && aFunctionBinds(nestedFunctions.back().scope->getParent(), name)) {
-         return below + nestedFunctions.back().definition->getName()
+         return below + nestedFunctions.back().name
               + "', and c++ can only capture a name declared above it. Declare it first";
       }
       return "no binding for nonlocal '" + name + "' found";
@@ -3282,9 +3345,9 @@ std::string SemanticValidator::nonlocalProblem(const std::string& name, const yy
    if (namesUsed.contains(name)) {
       return "name '" + name + "' is used prior to nonlocal declaration";
    }
-   const FunctionDefNode& outermost = *nestedFunctions[nestedFunctions.size() - found.left].definition;
-   if (!isAbove(found.symbol->getFirstLocation().begin, outermost.getLocation().begin)) {
-      return below + outermost.getName() + "', and c++ can only capture a name declared above it. Declare it first";
+   const NestedFunction& outermost = nestedFunctions[nestedFunctions.size() - found.left];
+   if (!isAbove(found.symbol->getFirstLocation().begin, outermost.where.begin)) {
+      return below + outermost.name + "', and c++ can only capture a name declared above it. Declare it first";
    }
    return "";
 }

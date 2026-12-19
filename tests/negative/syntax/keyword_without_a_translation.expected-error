@@ -1,1 +1,0 @@
-tests/negative/syntax/keyword_without_a_translation.py:12.14-19 [ERROR] 'lambda' is a python keyword fastidious does not support yet

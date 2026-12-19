@@ -33,6 +33,7 @@
 #include "ast/for_statement_node.hpp"
 #include "ast/function_def_node.hpp"
 #include "ast/joined_string_expr.hpp"
+#include "ast/lambda_expr.hpp"
 #include "ast/list_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
@@ -1233,20 +1234,10 @@ void CodeGeneratingVisitor::visit(const ir::FunctionDefNode* fdn) {
  * captures by reference, since python reads such a name when the call is made.
  */
 void CodeGeneratingVisitor::writeLambda(const ir::FunctionDefNode& fdn) {
-   *currentStream.top() << "const auto " << fdn.getName() << " = [";
+   *currentStream.top() << "const auto " << fdn.getName() << " = ";
    const SymbolTable* const enclosing = fdn.getStatements()->getSymbolTable()->getParent();
-   const Symbol* const symbol = enclosing == nullptr ? nullptr : enclosing->lookupInThisScope(fdn.getName());
-   if (symbol != nullptr) {
-      const char* separator = "";
-      for (const std::string& captured : symbol->getCaptures()) {
-         if (staticConstants.contains(enclosing->lookup(captured))) {
-            continue;
-         }
-         *currentStream.top() << separator << (captured == "self" ? "this" : "&" + captured);
-         separator = ", ";
-      }
-   }
-   *currentStream.top() << "](";
+   writeCaptures(enclosing == nullptr ? nullptr : enclosing->lookupInThisScope(fdn.getName()), enclosing);
+   *currentStream.top() << "(";
    if (fdn.getParameters() != nullptr) {
       fdn.getParameters()->accept(this);
    }
@@ -1260,6 +1251,48 @@ void CodeGeneratingVisitor::writeLambda(const ir::FunctionDefNode& fdn) {
    currentReturnType = enclosingReturnType;
    isInsideMain = enclosingInsideMain;
    *currentStream.top() << "\n}";
+}
+
+/** A lambda's capture list, brackets included: what the symbol says it uses of the scope around it. */
+void CodeGeneratingVisitor::writeCaptures(const Symbol* owner, const SymbolTable* around) {
+   *currentStream.top() << "[";
+   if (owner != nullptr && around != nullptr) {
+      const char* separator = "";
+      for (const std::string& captured : owner->getCaptures()) {
+         if (staticConstants.contains(around->lookup(captured))) {
+            continue;
+         }
+         *currentStream.top() << separator << (captured == "self" ? "this" : "&" + captured);
+         separator = ", ";
+      }
+   }
+   *currentStream.top() << "]";
+}
+
+/**
+ * @brief A python lambda, as the c++ one it already is.
+ *
+ * A parameter the body never reads is left unnamed, which is how c++ says so.
+ */
+void CodeGeneratingVisitor::visit(const ir::LambdaExpr* le) {
+   const SymbolTable* const scope = le->getSymbolTable();
+   writeCaptures(scope->lookupInThisScope(ir::LambdaExpr::ownSymbol), scope->getParent());
+   *currentStream.top() << "(";
+   const char* separator = "";
+   for (std::size_t i = 0; i < le->getParameterNames().size(); ++i) {
+      const Type& type = le->getParameterTypes()[i];
+      *currentStream.top() << separator
+                           << (parameterPassedByValue(type) ? type_to_string(type)
+                                                            : "const " + type_to_string(type) + "&");
+      const Symbol* const parameter = scope->lookupInThisScope(le->getParameterNames()[i]);
+      if (parameter != nullptr && parameter->wasRead()) {
+         *currentStream.top() << " " << le->getParameterNames()[i];
+      }
+      separator = ", ";
+   }
+   *currentStream.top() << ") { return ";
+   le->getBody()->accept(this);
+   *currentStream.top() << "; }";
 }
 
 /**

@@ -57,6 +57,7 @@ class StatementList;
 class StatementNode;
 class StringExpr;
 class TupleExpr;
+class LambdaExpr;
 class UnaryExpr;
 class RaiseStatement;
 class TryStatement;
@@ -103,6 +104,7 @@ protected:
    virtual void visit(const StatementList*) = 0;
    virtual void visit(const StringExpr*) = 0;
    virtual void visit(const TupleExpr*) = 0;
+   virtual void visit(const LambdaExpr*) = 0;
    virtual void visit(const UnaryExpr*) = 0;
    virtual void visit(const RaiseStatement*) = 0;
    virtual void visit(const TryStatement*) = 0;

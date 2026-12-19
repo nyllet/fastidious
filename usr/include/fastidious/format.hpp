@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <concepts>
 #include <format>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <ostream>
@@ -371,6 +372,31 @@ namespace fastidious {
       std::ranges::transform(value, std::back_inserter(retval),
                              [](const char letter) { return std::string(1, letter); });
       std::ranges::sort(retval);
+      return retval;
+   }
+
+   /**
+    * @brief sorted() with a key, a reversed order, or both.
+    *
+    * python's key is what c++ calls a projection, and python's sort is stable - reversed
+    * too, equal elements keeping the order they came in - which stable_sort is as well.
+    */
+   template <typename Container, typename Key, typename Comparison = std::ranges::less>
+   std::vector<std::ranges::range_value_t<Container>> sorted(const Container& values, Key key,
+                                                              Comparison comparison = {}) {
+      std::vector<std::ranges::range_value_t<Container>> retval(values.begin(), values.end());
+      std::ranges::stable_sort(retval, comparison, key);
+      return retval;
+   }
+
+   /** The same of a str, whose elements are strings of one character, as above. */
+   template <typename Key, typename Comparison = std::ranges::less>
+   std::vector<std::string> sorted(const std::string& value, Key key, Comparison comparison = {}) {
+      std::vector<std::string> retval;
+      retval.reserve(value.size());
+      std::ranges::transform(value, std::back_inserter(retval),
+                             [](const char letter) { return std::string(1, letter); });
+      std::ranges::stable_sort(retval, comparison, key);
       return retval;
    }
 

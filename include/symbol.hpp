@@ -75,6 +75,8 @@ public:
     * has to say it may go unused.
     */
    bool isReadOnlyByAsserts() const;
+   /** Whether anything reads the name at all. */
+   bool wasRead() const;
    void noteRead(bool byARuntimeAssert);
    /** Whether the name is declared constexpr, so that a static_assert may read it. */
    bool isCompileTimeConstant() const;

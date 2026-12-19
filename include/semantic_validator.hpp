@@ -66,6 +66,7 @@ class StatementList;
 class StatementNode;
 class StringExpr;
 class TupleExpr;
+class LambdaExpr;
 class UnaryExpr;
 class ExceptClause;
 class RaiseStatement;
@@ -148,7 +149,8 @@ public:
    struct NestedFunction {
       const SymbolTable* scope {nullptr};
       Symbol* symbol {nullptr};
-      const FunctionDefNode* definition {nullptr};
+      std::string name;
+      yy::location where;
       std::set<std::string> nonlocals;
    };
    //where a name used inside the nested functions was found, and how many of them, innermost
@@ -207,6 +209,11 @@ public:
    void validateCall(const CallExpr&);
    bool validateKeywordArguments(const CallExpr&, const std::string& calleeName);
    void validateEncoding(const KeywordArgument&);
+   void validateSortedKeyword(const KeywordArgument&);
+   //what sorted()'s keyword arguments let stand where nothing else may: a lambda, and a
+   //function used as a value
+   std::set<const ExpressionNode*> welcomedLambdas;
+   std::set<const ExpressionNode*> namesWelcomedAsKeys;
    void validateLifetimeDunder(const FunctionDefNode&);
    void permitBaseInitialiser(const FunctionDefNode&);
    void noteClassNamed(const std::string& name);
@@ -241,6 +248,7 @@ public:
    void visit(const StatementList*) override;
    void visit(const StringExpr*) override;
    void visit(const TupleExpr*) override;
+   void visit(const LambdaExpr*) override;
    void visit(const UnaryExpr*) override;
    void visit(const RaiseStatement*) override;
    void visit(const TryStatement*) override;

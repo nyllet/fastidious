@@ -255,6 +255,7 @@ add_library(
     src/ast/import_statement.cpp
     src/ast/joined_string_expr.cpp
     src/ast/keyword_argument.cpp
+    src/ast/lambda_expr.cpp
     src/ast/list_expr.cpp
     src/ast/member_access_expr.cpp
     src/ast/name_expr.cpp

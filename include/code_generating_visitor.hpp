@@ -84,6 +84,7 @@ namespace ir {
    class StatementNode;
    class StringExpr;
    class TupleExpr;
+   class LambdaExpr;
    class UnaryExpr;
    class RaiseStatement;
    class TryStatement;
@@ -146,6 +147,7 @@ public:
    void visit(const ir::StatementList*) override;
    void visit(const ir::StringExpr*) override;
    void visit(const ir::TupleExpr*) override;
+   void visit(const ir::LambdaExpr*) override;
    void visit(const ir::UnaryExpr*) override;
    void visit(const ir::RaiseStatement*) override;
    void visit(const ir::TryStatement*) override;
@@ -176,6 +178,7 @@ private:
    void writeDeclarationOf(const ir::AssignStatementNode&, const ir::NameExpr& target);
    void writeFunctionDefinition(const ir::FunctionDefNode*);
    void writeLambda(const ir::FunctionDefNode&);
+   void writeCaptures(const Symbol* owner, const SymbolTable* around);
    void writeFunctionSignature(const ir::FunctionDefNode*);
    [[nodiscard]] std::pair<std::string, std::string> streamOperatorNames(const ir::FunctionDefNode&) const;
    std::string renderedMainBody(const ir::StatementList& body, const SymbolTable* scope);

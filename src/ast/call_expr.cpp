@@ -18,10 +18,13 @@
 
 #include "ast/call_expr.hpp"
 #include "ast/binary_expr.hpp"
+#include "ast/bool_expr.hpp"
 #include "ast/expression_list.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/fstring_middle_node.hpp"
 #include "ast/joined_string_expr.hpp"
+#include "ast/keyword_argument.hpp"
+#include "ast/lambda_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/number_expr.hpp"
@@ -36,6 +39,7 @@
 #include "symbol.hpp"
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <memory>
@@ -95,6 +99,33 @@ namespace {
       }
       const auto* const positional = dynamic_cast<const PositionalArgument*>(list.front().get());
       return positional == nullptr ? nullptr : positional->getArgument();
+   }
+
+   /** The one positional argument of a call whose others are all keyword arguments, as sorted() takes. */
+   const ExpressionNode* walkedArgumentOf(const ArgumentListNode* arguments) {
+      if (arguments == nullptr || arguments->getArguments().empty()) {
+         return nullptr;
+      }
+      const auto& all = arguments->getArguments();
+      const bool restAreKeywords = std::ranges::all_of(all | std::views::drop(1), [](const auto& argument) {
+         return dynamic_cast<const KeywordArgument*>(argument.get()) != nullptr;
+      });
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(all.front().get());
+      return positional != nullptr && restAreKeywords ? positional->getArgument() : nullptr;
+   }
+
+   /** The value of the keyword argument of that name, or nullptr where none was passed. */
+   const ExpressionNode* keywordArgumentOf(const ArgumentListNode* arguments, const std::string& keyword) {
+      if (arguments == nullptr) {
+         return nullptr;
+      }
+      for (const auto& argument : arguments->getArguments()) {
+         const auto* const named = dynamic_cast<const KeywordArgument*>(argument.get());
+         if (named != nullptr && named->getKeyword() == keyword) {
+            return named->getExpression();
+         }
+      }
+      return nullptr;
    }
 
    bool isCommandLineArguments(const ExpressionNode* expression) {
@@ -299,7 +330,7 @@ namespace {
 
    /** What one element of the container this call was handed is, where that is known. */
    Type elementTypeOfTheArgument(const ArgumentListNode* arguments) {
-      const ExpressionNode* argument = singleArgumentOf(arguments);
+      const ExpressionNode* argument = walkedArgumentOf(arguments);
       return elementTypeOf(argument == nullptr ? Type() : heldByAnOptional(argument->getType()));
    }
 
@@ -529,6 +560,30 @@ namespace {
     * A std::optional is a range of its own, of no element or one, so walking one
     * compiles - and walks the optional rather than what it holds.
     */
+   /**
+    * sorted()'s key and reverse, as the projection and comparison the runtime header takes.
+    *
+    * len is std::ranges::size, which is a projection already. A comparison comes after
+    * the key, so reversing without one passes std::identity, the projection that changes
+    * nothing.
+    */
+   void appendSortingOrder(ir::ArgumentListNode& lowered, const ArgumentListNode* arguments) {
+      const ExpressionNode* const key = keywordArgumentOf(arguments, "key");
+      const auto* const reverse = dynamic_cast<const BoolExpr*>(keywordArgumentOf(arguments, "reverse"));
+      const bool reversed = reverse != nullptr && reverse->getValue();
+      const auto* const named = dynamic_cast<const NameExpr*>(key);
+      if (named != nullptr && named->getName() == "len" && named->getSymbol() == nullptr) {
+         lowered.append(runtimeFunction("std::ranges::size", BuiltinType::Int, "<ranges>"));
+      } else if (key != nullptr) {
+         lowered.append(key->cloneAsIr());
+      } else if (reversed) {
+         lowered.append(runtimeFunction("std::identity{}", BuiltinType::Unknown, "<functional>"));
+      }
+      if (reversed) {
+         lowered.append(runtimeFunction("std::ranges::greater{}", BuiltinType::Unknown, "<functional>"));
+      }
+   }
+
    std::unique_ptr<ir::ExpressionNode> loweredWalked(const ExpressionNode& argument) {
       return argument.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(argument) : loweredAsAString(argument);
    }
@@ -674,13 +729,14 @@ namespace {
          }
       }
       if (callee.getName() == "sorted") {
-         const ExpressionNode* argument = singleArgumentOf(arguments);
+         const ExpressionNode* argument = walkedArgumentOf(arguments);
          if (argument != nullptr) {
             //c++ cannot sort a set in place and has no expression that returns a sorted
             //copy, so this goes through the runtime header - as python's sorted() does
             //too, always returning a new list rather than ordering what it was given
             std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
             argumentList->append(loweredWalked(*argument));
+            appendSortingOrder(*argumentList, arguments);
             return std::make_unique<ir::CallExpr>(
                runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
          }

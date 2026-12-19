@@ -378,6 +378,8 @@ as `assert()` from `<cassert>` otherwise,
 a generator declared `-> Iterator[T]`, which becomes a coroutine returning
 `std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - on
 linux only for now, since libc++ on FreeBSD and macOS has no `std::generator` yet -
+`sorted()` with a `key=` - a lambda, a function or `len`, which become a c++
+projection - and `reverse=True`, both as stable as python's sort,
 `str()` and `repr()` of one value, `startswith`/`endswith`/`strip`, an empty container being false
 (an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`

@@ -65,6 +65,7 @@ class StatementList;
 class StatementNode;
 class StringExpr;
 class TupleExpr;
+class LambdaExpr;
 class UnaryExpr;
 class RaiseStatement;
 class TryStatement;
@@ -120,6 +121,7 @@ public:
    void visit(const StatementList*) override;
    void visit(const StringExpr*) override;
    void visit(const TupleExpr*) override;
+   void visit(const LambdaExpr*) override;
    void visit(const UnaryExpr*) override;
    void visit(const RaiseStatement*) override;
    void visit(const TryStatement*) override;
@@ -158,6 +160,8 @@ private:
    void refuseMethodAsAValue(const MemberAccessExpr& access);
    //the member access a call is about, while it is walked
    const MemberAccessExpr* methodBeingCalled {nullptr};
+   //the sorted() whose arguments are being walked, whose key is called with its elements
+   const CallExpr* sortedBeingCalled {nullptr};
    //the list literal a declaration is giving a name to, while its elements are walked.
    //A list of what ends is built one object at a time, which only a statement can do
    const ListExpr* literalBeingDeclared {nullptr};

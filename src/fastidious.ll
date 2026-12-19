@@ -511,6 +511,11 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_OR(driver.location);
 }
 
+"lambda" {
+   static_assert(python::builtins::is_keyword("lambda"), std::string("'lambda' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
+    return yy::parser::make_LAMBDA(driver.location);
+}
+
 "nonlocal" {
    static_assert(python::builtins::is_keyword("nonlocal"), std::string("'nonlocal' is no longer a keyword in python ") + std::string(python::builtins::python_version) + " and therefore not in fastidious either");
     return yy::parser::make_NONLOCAL(driver.location);

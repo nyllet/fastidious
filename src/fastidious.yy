@@ -70,6 +70,7 @@
     #include "ast/number_expr.hpp"
     #include "ast/parameter_list.hpp"
     #include "ast/parameter_node.hpp"
+    #include "ast/lambda_expr.hpp"
     #include "ast/nonlocal_statement.hpp"
     #include "ast/pass_statement.hpp"
     #include "ast/positional_argument.hpp"
@@ -184,7 +185,7 @@
 %token FALSE FOR FROM FSTRING_START FSTRING_END
 %token GREATER GREATEREQUAL
 %token IF IMPORT IN IS
-%token LBRACE LESS LESSEQUAL LSQB LPAR
+%token LAMBDA LBRACE LESS LESSEQUAL LSQB LPAR
 %token MINEQUAL MINUS
 %token NEWLINE NL NONE NONLOCAL NOT NOTEQUAL
 %token OR
@@ -214,7 +215,7 @@
 %type <ClassBody> class_body
 %type <std::unique_ptr<FunctionDefNode>> function_def
 %type <std::unique_ptr<ImportStatement>> import_statement
-%type <std::vector<std::string>> nonlocal_names
+%type <std::vector<std::string>> names lambda_parameters
 %type <std::unique_ptr<JoinedStringExpr>> joined_string
 %type <std::unique_ptr<ListExpr>> list_literal
 %type <std::unique_ptr<ParameterNode>> parameter
@@ -373,7 +374,7 @@ program_statement:
        $$ = std::make_unique<ExpressionStatement>(@1, std::move($1));
        $$->add_comment(std::move($2));
     }
-    | NONLOCAL nonlocal_names end_of_line {
+    | NONLOCAL names end_of_line {
        error(@1, "nonlocal declaration not allowed at module level");
        $$ = nullptr;
     }
@@ -416,6 +417,36 @@ import_statement:
 
 expression:
      or_expression {
+        $$ = std::move($1);
+     }
+   | LAMBDA lambda_parameters COLON <std::vector<std::string>>{
+        //the parameters go into a table of the lambda's own before the body is read, so
+        //the names in the body find them
+        std::vector<std::string> parameters($2);
+        SymbolTable* const around = driver.getCurrentSymbolTable();
+        auto own = std::make_unique<SymbolTable>("", around);
+        SymbolTable* const scope = own.get();
+        around->addChild(std::move(own));
+        driver.setCurrentSymbolTable(scope);
+        scope->insert(@1, LambdaExpr::ownSymbol);
+        for (const std::string& parameter : parameters) {
+           if (Symbol* const declared = scope->insert(@2, parameter); declared != nullptr) {
+              declared->markAsParameter();
+           }
+        }
+        $$ = std::move(parameters);
+     } expression {
+        SymbolTable* const scope = driver.getCurrentSymbolTable();
+        driver.setCurrentSymbolTable(scope->getParent());
+        $$ = std::make_unique<LambdaExpr>(@1, std::move($4), std::move($5), scope);
+     }
+;
+
+lambda_parameters:
+     %empty {
+        $$ = std::vector<std::string>();
+     }
+   | names {
         $$ = std::move($1);
      }
 ;
@@ -788,7 +819,7 @@ statement:
         $$ = std::make_unique<DelStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
-     | NONLOCAL nonlocal_names end_of_line {
+     | NONLOCAL names end_of_line {
         $$ = std::make_unique<NonlocalStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
@@ -1066,11 +1097,11 @@ optional_base_class:
     }
 ;
 
-nonlocal_names:
+names:
     NAME {
        $$ = std::vector<std::string>{std::move($1)};
     }
-   | nonlocal_names COMMA NAME {
+   | names COMMA NAME {
        $$ = std::move($1);
        $$.push_back(std::move($3));
     }

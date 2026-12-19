@@ -63,6 +63,10 @@ void Symbol::noteRead() {
    ++myReads;
 }
 
+bool Symbol::wasRead() const {
+   return myReads > 0;
+}
+
 void Symbol::markTextConsumed() {
    ++myTextConsumptions;
 }
