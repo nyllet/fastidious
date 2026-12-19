@@ -1,0 +1,1 @@
+tests/negative/needs-generator/generator_changing_a_parameter.py:12.13-16 [ERROR] 'numbers' changes 'seen', and a generator is handed a copy of it: c++ may not keep a reference past the call, so the change would never reach the caller

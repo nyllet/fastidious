@@ -1,1 +1,0 @@
-tests/negative/linux-only/callable_parameter_returned.py:14.12-19 [ERROR] 'function' refers to what the caller passed, which may end with the call, so it cannot be returned

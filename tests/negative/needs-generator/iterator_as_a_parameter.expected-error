@@ -1,0 +1,1 @@
+tests/negative/needs-generator/iterator_as_a_parameter.py:15.11-16 [ERROR] an Iterator is understood only as what a generator function returns yet

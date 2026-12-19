@@ -23,6 +23,26 @@
 
 category_problems=0
 
+# A needs-<feature> directory holds tests of something fastidious accepts only where
+# the standard library it was built with has __cpp_lib_<feature>, and refuses
+# elsewhere. Sets category_prune to the find arguments that leave out each directory
+# whose feature the compiler of the given build directory lacks.
+category_prune_missing_features() { # $1 = the build directory fastidious is built in
+    local cache=$1/CMakeCache.txt compiler flags feature
+    compiler=$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$cache")
+    flags=$(sed -n 's/^CMAKE_CXX_FLAGS:[A-Z]*=//p' "$cache")
+    category_prune=()
+    for feature in generator function_ref; do
+        # shellcheck disable=SC2086 # the flags are as many words as the build has
+        if ! printf '#include <version>\n#ifndef __cpp_lib_%s\n#error\n#endif\n' "$feature" |
+            "$compiler" $flags -std=c++26 -fsyntax-only -x c++ - 2>/dev/null; then
+            category_prune+=(-path "*/needs-${feature//_/-}" -prune -o)
+            printf 'Leaving out tests/*/needs-%s: %s has no __cpp_lib_%s\n' \
+                "${feature//_/-}" "$compiler" "$feature"
+        fi
+    done
+}
+
 # Run fastidious quietly. A file that makes it abort is a failure like any other,
 # but bash announces a child killed by a signal on its own stderr, so the run goes
 # through a subshell whose stderr is discarded to keep the report readable.

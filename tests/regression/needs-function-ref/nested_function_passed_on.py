@@ -2,7 +2,7 @@
 
 A nested function passed on is called while the function around it still runs, so the
 lambda it becomes can keep capturing by reference. The parameter is a Callable, which is
-a std::function_ref: linux only, until libc++ has one.
+a std::function_ref.
 """
 
 from collections.abc import Callable

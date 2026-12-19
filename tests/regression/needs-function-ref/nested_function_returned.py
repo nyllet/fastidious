@@ -2,8 +2,8 @@
 
 The lambda a nested function becomes captures by reference while the function around it
 runs. One that is returned outlives it, so it captures by copy instead, into a
-std::copyable_function: linux only, until libc++ has one. A copy agrees with python's
-late reading of a name only while nothing changes the name, which is all this one does.
+std::copyable_function. A copy agrees with python's late reading of a name only while
+nothing changes the name, which is all this one does.
 """
 
 from collections.abc import Callable

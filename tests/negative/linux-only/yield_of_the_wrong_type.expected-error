@@ -1,1 +1,0 @@
-tests/negative/linux-only/yield_of_the_wrong_type.py:12.5-9 [ERROR] Incompatible types in 'yield' (actual type 'str', expected type 'int')

@@ -1,0 +1,1 @@
+tests/negative/needs-generator/generator_returning_a_value.py:14.5-10 [ERROR] No return value expected: a generator ends with a bare 'return', and the value python would hand to StopIteration has no c++ counterpart

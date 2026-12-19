@@ -909,8 +909,7 @@ statement:
         //could not build the program. The library fastidious is built with stands in for
         //the one the program will be
         error(@1, "a generator becomes a c++ coroutine returning std::generator, which this c++ standard "
-                  "library does not have yet. It will work here once libc++ has it; until then generators "
-                  "work where the standard library is libstdc++, as on linux");
+                  "library does not have yet. Generators work where it has one, as libstdc++ does from g++ 14");
         $$ = nullptr;
 #endif
      }
@@ -1236,8 +1235,7 @@ type_hint:
 #else
            //a Callable parameter is written as a std::function_ref, as generators are std::generator
            error(@1, "a Callable becomes a c++26 std::function_ref, which this c++ standard library does not "
-                     "have yet. It will work here once libc++ has it; until then Callable works where the "
-                     "standard library is libstdc++, as on linux");
+                     "have yet. Callable works where it has one, as libstdc++ does from g++ 16");
            $$ = Type();
 #endif
         }

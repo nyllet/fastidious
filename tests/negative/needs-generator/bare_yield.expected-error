@@ -1,0 +1,1 @@
+tests/negative/needs-generator/bare_yield.py:12.5-9 [ERROR] a bare 'yield' hands None to whoever walks the generator, which an 'Iterator[...]' of anything else cannot hold. Yield a value

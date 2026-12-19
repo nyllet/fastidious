@@ -1,0 +1,6 @@
+tests/negative/needs-function-ref/returned_function_capturing_what_changes.py:53.12-17 [ERROR] Incompatible return value type (got "Callable[[int], str]", expected "Callable[[int], int]")
+tests/negative/needs-function-ref/returned_function_capturing_what_changes.py:59.11-19 [ERROR] 'int' object is not callable
+tests/negative/needs-function-ref/returned_function_capturing_what_changes.py:25.16-21 [ERROR] this function uses 'self' and is returned, so it would keep a copy of the object rather than the object itself
+tests/negative/needs-function-ref/returned_function_capturing_what_changes.py:32.12-17 [ERROR] this function is returned, so it keeps a copy of 'total', and the name goes on changing where python would read it when the function is called. Give what it uses a name of its own that nothing changes
+tests/negative/needs-function-ref/returned_function_capturing_what_changes.py:43.12-16 [ERROR] this function is returned, so it keeps a copy of 'items', and the name goes on changing where python would read it when the function is called. Give what it uses a name of its own that nothing changes
+tests/negative/needs-function-ref/returned_function_capturing_what_changes.py:48.12-17 [ERROR] this function is returned, and uses 'function', which refers to what the caller passed and may end with the call

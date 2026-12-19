@@ -1,0 +1,1 @@
+tests/negative/needs-generator/yield_in_an_except_block.py:15.9-13 [ERROR] 'yield' in an except block: c++ cannot suspend a coroutine while it is handling an exception. Yield after the try statement instead

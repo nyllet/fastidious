@@ -380,11 +380,12 @@ which runs from the destructor of a guard declared before the `try` —
 `assert`, as a `static_assert` where the condition reads only constants and
 as `assert()` from `<cassert>` otherwise,
 a generator declared `-> Iterator[T]`, which becomes a coroutine returning
-`std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - on
-linux only for now, since libc++ on FreeBSD and macOS has no `std::generator` yet -
+`std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - where the
+standard library has `std::generator`, which libc++ on FreeBSD and macOS does not yet -
 a parameter declared `Callable[[A], R]`, which becomes a c++26 `std::function_ref` and
 takes a function, a nested function or a lambda, and a function returning one, as a
-`std::copyable_function` that copies what it captures - linux only too, for the same reason -
+`std::copyable_function` that copies what it captures - where the standard library has
+those, as libstdc++ does from g++ 16 and libc++ does not yet -
 `sorted()` and `list.sort()` with a `key=` - a lambda, a function, `len` or `str`, which
 become a c++ projection - and `reverse=True`, both as stable as python's sort,
 `min()` and `max()` of a container or of values side by side, with a `key=` too,

@@ -1,1 +1,0 @@
-tests/negative/linux-only/nested_generator.py:15.5-7 [ERROR] 'each' is a generator, which a nested function cannot be yet. Declare it outside the function

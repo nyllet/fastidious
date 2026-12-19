@@ -3,7 +3,7 @@
 A returned Callable is a std::copyable_function, which owns what it holds, and what a
 returned function uses of the function around it is copied in, since it outlives that
 function. One is called where it comes back, kept in a name, or passed on to a Callable
-parameter. linux only, until libc++ has std::copyable_function.
+parameter.
 """
 
 from collections.abc import Callable

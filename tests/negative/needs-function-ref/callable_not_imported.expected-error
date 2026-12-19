@@ -1,0 +1,1 @@
+tests/negative/needs-function-ref/callable_not_imported.py:10.11-18 [ERROR] Name 'Callable' is not defined: import it with 'from collections.abc import Callable'

@@ -139,9 +139,12 @@ This produces a runnable executable (named after the input file) built from the 
   only about the exit code. `fastidious` colours a diagnostic only when stderr is a terminal
   (`include/diagnostic_colour.hpp`), so the file holds plain text.
 
-**A `linux-only` directory** under `tests/regression` or `tests/negative` holds tests that need
-something only libstdc++ has yet - `std::generator`, which libc++ has not implemented. Both scripts
-below skip it on any other system, where fastidious refuses a `yield` instead.
+**A `needs-<feature>` directory** under `tests/regression` or `tests/negative` holds tests of
+something fastidious accepts only where the standard library it is built with has
+`__cpp_lib_<feature>`, and refuses elsewhere: `needs-generator` for `std::generator` and
+`needs-function-ref` for `std::function_ref`. Both scripts below ask the compiler of the build
+they use, through `category_prune_missing_features` in `tools/categories.sh`, and leave out each
+directory whose feature it lacks.
 
 **A test that runs cannot see the *shape* of the generated C++** — a
 `# fastidious_type: unsigned long` declaration and an `int` one print the same text — so a test

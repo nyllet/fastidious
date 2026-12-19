@@ -1,1 +1,0 @@
-tests/negative/linux-only/yield_in_a_finally_block.py:16.9-13 [ERROR] 'yield' in a finally block: fastidious runs one from a destructor, which cannot hand a value to the caller

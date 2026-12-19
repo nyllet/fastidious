@@ -1,1 +1,0 @@
-tests/negative/linux-only/yield_from.py:13.11-14 [ERROR] 'yield from' is not understood yet. Walk it with a for loop and yield each value

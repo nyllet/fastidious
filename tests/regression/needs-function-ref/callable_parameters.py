@@ -5,7 +5,6 @@ caller waits and is made to be passed by value; what it is called with is passed
 a function's parameters are, a str by const reference. A lambda takes its parameters'
 types from the annotation, a module level function is passed by its name, and one
 Callable parameter can be handed on to another. A method takes one as a function does.
-linux only, until libc++ has std::function_ref.
 """
 
 from collections.abc import Callable
