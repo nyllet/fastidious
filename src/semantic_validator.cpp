@@ -76,6 +76,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -319,9 +320,8 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
    noteTargetInFinally(asn->getLeftExpression());
    noteLocalDeclared(*asn, target);
-   //'x += 1' reads x as well, which is where it is reported
-   if (target != nullptr && !asn->isAugmented()) {
-      refuseNameOfTheEnclosingFunction(target->getName(), target->getLocation());
+   if (target != nullptr) {
+      captureNameOfTheEnclosingFunction(target->getName(), target->getLocation(), true);
    }
    if (target != nullptr && current_symbol_table != nullptr && current_symbol_table->getParent() == nullptr) {
       const std::string& declared = target->getName();
@@ -2523,15 +2523,8 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
       //its body is a lambda's, which main's arguments do not reach
       isInsideMain = false;
    }
-   const SymbolTable* const enclosingNestedScope = nestedScope;
-   const std::string enclosingNestedName = nestedName;
    if (fdn->isNested()) {
-      nestedScope = fdn->getCurrentSymbolTable();
-      nestedName = fdn->getName();
-      if (fdn->getReturnType().is(BuiltinType::Iterator)) {
-         report_error(fdn->getLocation(), "'" + fdn->getName() + "' is a generator, which a nested function cannot "
-                                                                  "be yet. Declare it outside the function");
-      }
+      enterNestedFunction(*fdn);
    }
    SymbolTable* const enclosingTable = current_symbol_table;
    current_symbol_table = fdn->getCurrentSymbolTable();
@@ -2628,43 +2621,79 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    loopDepth = enclosingLoopDepth;
    insideTheEnterMethod = enclosingEnter;
    isInsideMain = fdn->isNested() && enclosingInsideMain;
-   nestedScope = enclosingNestedScope;
-   nestedName = enclosingNestedName;
    current_symbol_table = enclosingTable;
+   if (fdn->isNested()) {
+      leaveNestedFunction();
+   }
+}
+
+void SemanticValidator::enterNestedFunction(const FunctionDefNode& fdn) {
+   nestedFunctions.push_back(
+      NestedFunction {.scope = fdn.getCurrentSymbolTable(),
+                      .symbol = fdn.getCurrentSymbolTable()->getParent()->lookupInThisScope(fdn.getName()),
+                      .definition = &fdn});
+   if (fdn.getReturnType().is(BuiltinType::Iterator)) {
+      report_error(fdn.getLocation(), "'" + fdn.getName() + "' is a generator, which a nested function cannot "
+                                                            "be yet. Declare it outside the function");
+   }
+}
+
+void SemanticValidator::leaveNestedFunction() {
+   //the lambda reads what it captures where it is declared
+   for (const std::string& captured : nestedFunctions.back().symbol->getCaptures()) {
+      noteLocalRead(current_symbol_table->lookup(captured));
+   }
+   nestedFunctions.pop_back();
 }
 
 /**
- * @brief Refuses a nested function using a name of the function it is nested in.
+ * @brief Has a nested function capture a name of the function it is nested in.
  *
- * It is written as a lambda that captures nothing yet, so the enclosing function's
- * locals - its parameters, its variables and the functions nested beside this one -
- * are out of its reach. Assigning one is refused too: python would make it a new
- * local of the nested function, where c++ would see the outer one.
+ * The lambda it becomes captures by reference, as python reads such a name when the call
+ * is made rather than when the def runs, and every lambda between the use and the name
+ * captures it too. A lambda cannot name itself. Assigning the name is refused: python
+ * makes it a new local of the nested function, where c++ would see the outer one.
  */
-void SemanticValidator::refuseNameOfTheEnclosingFunction(const std::string& name, const yy::location& where) {
-   if (nestedScope == nullptr) {
-      return;
-   }
-   bool leftTheNestedFunction = false;
-   for (const SymbolTable* scope = current_symbol_table; scope != nullptr; scope = scope->getParent()) {
+void SemanticValidator::captureNameOfTheEnclosingFunction(const std::string& name, const yy::location& where,
+                                                          bool assigning) {
+   std::size_t left = 0;
+   for (const SymbolTable* scope = current_symbol_table; scope != nullptr && !nestedFunctions.empty();
+        scope = scope->getParent()) {
       if (scope->isClassScope()) {
          continue; //skipped on the way out, as lookup() does
       }
-      if (scope->lookupInThisScope(name) != nullptr) {
-         if (!leftTheNestedFunction || scope->getParent() == nullptr) {
-            return;
-         }
-         namesReachedFromInside.insert(name);
-         if (name == nestedName) {
-            report_error(where, "'" + name + "' calls itself, which a nested function cannot do yet. "
-                                             "Declare it outside the function");
-         } else {
-            report_error(where, "'" + name + "' belongs to the function '" + nestedName
-                                   + "' is nested in, and a nested function cannot use its names yet");
+      Symbol* const found = scope->lookupInThisScope(name);
+      if (found != nullptr) {
+         if (left != 0 && scope->getParent() != nullptr) {
+            namesReachedFromInside.insert(name);
+            refuseOrCapture(*found, where, assigning,
+                            std::span(nestedFunctions).subspan(nestedFunctions.size() - left));
          }
          return;
       }
-      leftTheNestedFunction = leftTheNestedFunction || scope == nestedScope;
+      if (left < nestedFunctions.size() && scope == nestedFunctions[nestedFunctions.size() - 1 - left].scope) {
+         ++left;
+      }
+   }
+}
+
+/** The capture itself, for the nested functions the use is inside of and the name is outside of. */
+void SemanticValidator::refuseOrCapture(Symbol& found, const yy::location& where, bool assigning,
+                                        std::span<const NestedFunction> capturing) {
+   const std::string& name = found.getName();
+   const FunctionDefNode& innermost = *capturing.back().definition;
+   if (std::ranges::any_of(capturing, [&found](const auto& nested) { return nested.symbol == &found; })) {
+      report_error(where, "'" + name + "' calls itself, which a nested function cannot do yet. "
+                                       "Declare it outside the function");
+   } else if (assigning) {
+      report_error(where, "'" + name + "' belongs to the function '" + innermost.getName()
+                             + "' is nested in, and assigning it there makes a new local in python. Give that one "
+                               "another name: 'nonlocal' is not supported yet");
+   } else {
+      found.markAsCaptured();
+      for (const NestedFunction& nested : capturing) {
+         nested.symbol->addCapture(name);
+      }
    }
 }
 
@@ -3052,7 +3081,7 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //text: whether anything was left to read it
    noteReadOf(current_symbol_table->lookup(ne->getName()));
    noteLocalRead(current_symbol_table->lookup(ne->getName()));
-   refuseNameOfTheEnclosingFunction(ne->getName(), ne->getLocation());
+   captureNameOfTheEnclosingFunction(ne->getName(), ne->getLocation(), false);
    refuseNestedFunctionUsedBeforeItsDef(*ne);
    //no naming convention is enforced from here, and a use is the wrong place for one
    //anyway: a name used ten times would be reported ten times. A class name is already

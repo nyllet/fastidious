@@ -5,8 +5,6 @@ binds: a local, holding a lambda. It is declared in the block the def stands in,
 any other local is, and a return in it leaves the lambda - even inside main, whose
 own return would end the program.
 
-The lambda captures nothing yet, so a nested function uses its parameters, module
-constants and other module functions, and not the locals of the function around it.
 A docstring is asked of it only where pylint asks for one, which is nowhere.
 """
 

@@ -29,6 +29,7 @@
 #include <vector>
 #include "ast/function_def_node.hpp"
 #include "cpp_node_visitor.hpp"
+#include "symbol.hpp"
 #include "symbol_table.hpp"
 
 //an opaque declaration is enough: the operator only names which spelling to write,
@@ -207,6 +208,8 @@ private:
    //whether the body turned out to read that vector. The count is handed to main as
    //argc, so a program asking only how many arguments there were never names it
    bool argumentsWereRead {false};
+   //captured constants written static, which a lambda reaches without capturing them
+   std::set<const Symbol*> staticConstants;
    //inside a class's operator<<, the stream it writes to and the object it writes,
    //which 'self' stands for there: a friend has no 'this'
    std::string streamName;

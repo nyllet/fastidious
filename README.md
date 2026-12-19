@@ -359,7 +359,8 @@ printing an object through its `__str__` or `__repr__`, which becomes the
 class's `operator<<` - a `__repr__` beside a `__str__` becomes a `repr()` method,
 which is what a printed container writes its elements with -
 functions with type annotations, a function nested in another, which becomes a
-lambda held in a local, `if`/`elif`/`else`, `while`, `break`,
+lambda held in a local and captures by reference what it uses of the function
+around it, `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications and `!r`, lists, sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `**`, `/`, `+=` and `-=`, `in` and
@@ -387,7 +388,7 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, the rest of
 python's own exceptions, a generator anywhere but in a `for` loop, `yield from`,
-a nested function that uses the locals of the function around it, calls itself
+a nested function that assigns a name of the function around it, calls itself
 or is a generator, `nonlocal`,
 every decorator but `@staticmethod`, deriving from more than one class,
 slicing, a chained comparison such as `0 <= x < 10`, ordering lists, tuples

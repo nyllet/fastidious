@@ -199,6 +199,12 @@ public:
    /** Whether the function was declared inside another one, which makes it a local of that one. */
    bool isNestedFunction() const;
    void markAsNestedFunction();
+   /** The names of the functions around it that a nested function uses, in the order it first uses them. */
+   const std::vector<std::string>& getCaptures() const;
+   void addCapture(const std::string& name);
+   /** Whether a nested function uses this name of the function around it. */
+   bool isCaptured() const;
+   void markAsCaptured();
    /**
     * Whether '@staticmethod' declared this method.
     *
@@ -256,6 +262,8 @@ private:
    std::size_t myRequiredParameterCount {0};
    bool myIsFunction {false};
    bool myIsNestedFunction {false};
+   std::vector<std::string> myCaptures;
+   bool myIsCaptured {false};
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};

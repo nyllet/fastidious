@@ -22,6 +22,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <span>
 #include <vector>
 
 #include "fastidious_node_visitor.hpp"
@@ -142,11 +143,19 @@ public:
    void noteLocalDeclared(const AssignStatementNode&, const NameExpr* target);
    void noteLocalRead(const Symbol*);
    void noteNestedFunctionDeclared(const FunctionDefNode&);
-   //the own scope of the innermost nested function being walked, and its name
-   const SymbolTable* nestedScope {nullptr};
-   std::string nestedName;
+   //the nested functions being walked, outermost first
+   struct NestedFunction {
+      const SymbolTable* scope {nullptr};
+      Symbol* symbol {nullptr};
+      const FunctionDefNode* definition {nullptr};
+   };
+   std::vector<NestedFunction> nestedFunctions;
    std::set<std::string> namesReachedFromInside;
-   void refuseNameOfTheEnclosingFunction(const std::string& name, const yy::location& where);
+   void enterNestedFunction(const FunctionDefNode&);
+   void leaveNestedFunction();
+   void captureNameOfTheEnclosingFunction(const std::string& name, const yy::location& where, bool assigning);
+   void refuseOrCapture(Symbol& found, const yy::location& where, bool assigning,
+                        std::span<const NestedFunction> capturing);
    void refuseNestedFunctionUsedBeforeItsDef(const NameExpr&);
    void refuseScopeThatCanBeReduced();
    void refuseAttributeThatIsNotAName(const MemberAccessExpr& access);

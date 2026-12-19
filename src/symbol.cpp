@@ -17,6 +17,7 @@
  */
 
 #include "symbol.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <set>
@@ -204,6 +205,24 @@ bool Symbol::isNestedFunction() const {
 
 void Symbol::markAsNestedFunction() {
    myIsNestedFunction = true;
+}
+
+const std::vector<std::string>& Symbol::getCaptures() const {
+   return myCaptures;
+}
+
+void Symbol::addCapture(const std::string& name) {
+   if (std::ranges::find(myCaptures, name) == myCaptures.end()) {
+      myCaptures.push_back(name);
+   }
+}
+
+bool Symbol::isCaptured() const {
+   return myIsCaptured;
+}
+
+void Symbol::markAsCaptured() {
+   myIsCaptured = true;
 }
 
 bool Symbol::isStaticMethod() const {

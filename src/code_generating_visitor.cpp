@@ -50,6 +50,7 @@
 #include "builtin_types.hpp"
 #include "cmake_version.hpp"
 #include "code_generating_visitor.hpp"
+#include "symbol.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cctype>
@@ -238,7 +239,15 @@ void CodeGeneratingVisitor::writeDeclarationOf(const ir::AssignStatementNode& as
       //a local bound once to a written-out value is a constant too, and saying so
       //lets it stand where a constant expression is wanted. A name given a new
       //value later is a variable, which is what the second question asks. A
-      //declaration written into a header is spelled by whatever writes it, not here
+      //declaration written into a header is spelled by whatever writes it, not here.
+      //A static one is reached from a lambda without being captured, which clang
+      //refuses for a constant the lambda only reads
+      const Symbol* const symbol
+         = current_symbol_table == nullptr ? nullptr : current_symbol_table->lookup(target.getName());
+      if (symbol != nullptr && symbol->isCaptured()) {
+         *currentStream.top() << "static ";
+         staticConstants.insert(symbol);
+      }
       *currentStream.top() << "constexpr ";
    }
    if (asn.bindsAReference()) {
@@ -1220,10 +1229,24 @@ void CodeGeneratingVisitor::visit(const ir::FunctionDefNode* fdn) {
  * @brief A nested function, as the lambda a local of the enclosing function holds.
  *
  * c++ has no function inside a function. A lambda is the local python's def binds,
- * and a return in its body leaves the lambda, never the main it may stand in.
+ * and a return in its body leaves the lambda, never the main it may stand in. It
+ * captures by reference, since python reads such a name when the call is made.
  */
 void CodeGeneratingVisitor::writeLambda(const ir::FunctionDefNode& fdn) {
-   *currentStream.top() << "const auto " << fdn.getName() << " = [](";
+   *currentStream.top() << "const auto " << fdn.getName() << " = [";
+   const SymbolTable* const enclosing = fdn.getStatements()->getSymbolTable()->getParent();
+   const Symbol* const symbol = enclosing == nullptr ? nullptr : enclosing->lookupInThisScope(fdn.getName());
+   if (symbol != nullptr) {
+      const char* separator = "";
+      for (const std::string& captured : symbol->getCaptures()) {
+         if (staticConstants.contains(enclosing->lookup(captured))) {
+            continue;
+         }
+         *currentStream.top() << separator << (captured == "self" ? "this" : "&" + captured);
+         separator = ", ";
+      }
+   }
+   *currentStream.top() << "](";
    if (fdn.getParameters() != nullptr) {
       fdn.getParameters()->accept(this);
    }
