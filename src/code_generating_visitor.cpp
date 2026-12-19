@@ -294,18 +294,32 @@ void CodeGeneratingVisitor::visit(const ir::AssignStatementNode* asn) {
 /**
  * @brief Writes ' += value' for 'total += value', answering whether it did.
  *
- * Only where lowering left the sum as it was written, and the target is not an
+ * Only where lowering left the operation as it was written, and the target is not an
  * optional, which has no '+='. The plain assignment says the same everywhere else.
  */
 bool CodeGeneratingVisitor::writeAugmentedValue(const ir::AssignStatementNode& assignment) {
-   const auto* const sum = dynamic_cast<const ir::BinaryExpr*>(assignment.getRightExpression());
-   if (!assignment.isAugmented() || assignment.hasTypeDeclaration() || sum == nullptr
-       || (sum->getOperation() != BinaryOperation::Plus && sum->getOperation() != BinaryOperation::Minus)
+   const auto* const operation = dynamic_cast<const ir::BinaryExpr*>(assignment.getRightExpression());
+   if (!assignment.isAugmented() || assignment.hasTypeDeclaration() || operation == nullptr
        || assignment.getLeftExpression()->getType().is(BuiltinType::Optional)) {
       return false;
    }
-   *currentStream.top() << (sum->getOperation() == BinaryOperation::Plus ? " += " : " -= ");
-   writeUnwrapped(sum->getRightExpression());
+   switch (operation->getOperation()) {
+      case BinaryOperation::Plus:
+         *currentStream.top() << " += ";
+         break;
+      case BinaryOperation::Minus:
+         *currentStream.top() << " -= ";
+         break;
+      case BinaryOperation::Star:
+         *currentStream.top() << " *= ";
+         break;
+      case BinaryOperation::Slash:
+         *currentStream.top() << " /= ";
+         break;
+      default:
+         return false;
+   }
+   writeUnwrapped(operation->getRightExpression());
    return true;
 }
 

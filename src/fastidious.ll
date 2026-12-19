@@ -405,12 +405,20 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_STAR(driver.location);
 }
 
+"*=" {
+    return yy::parser::make_STAREQUAL(driver.location);
+}
+
 "**" {
     return yy::parser::make_DOUBLESTAR(driver.location);
 }
 
 "/" {
     return yy::parser::make_SLASH(driver.location);
+}
+
+"/=" {
+    return yy::parser::make_SLASHEQUAL(driver.location);
 }
 
 "//" {

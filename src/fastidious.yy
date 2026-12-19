@@ -192,7 +192,7 @@
 %token OR
 %token PASS PERCENT PERCENTEQUAL PLUS PLUSEQUAL
 %token RARROW RBRACE RSQB RETURN RPAR
-%token SLASH STAR
+%token SLASH SLASHEQUAL STAR STAREQUAL
 %token TRUE
 %token VBAR
 %token WHILE WITH
@@ -1302,6 +1302,12 @@ assign_statement:
    }
    | postfix_expression MINEQUAL expression {
       $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Minus, std::move($3));
+   }
+   | postfix_expression STAREQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Star, std::move($3));
+   }
+   | postfix_expression SLASHEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Slash, std::move($3));
    }
    | postfix_expression DOUBLESLASHEQUAL expression {
       $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::FloorDivide, std::move($3));
