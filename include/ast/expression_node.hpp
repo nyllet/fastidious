@@ -80,7 +80,8 @@ std::unique_ptr<ir::ExpressionNode> loweredAsAString(const ExpressionNode& expre
 std::unique_ptr<ir::ExpressionNode> loweredAsAnOwnedString(const ExpressionNode& expression);
 
 /**
- * @brief Whether this reads one character out of a str, as in 'word[0]'.
+ * @brief Whether this reads one character out of a str, as in 'word[0]', or is the
+ * character a loop over a str takes.
  *
  * python answers a str of one character, and c++ a char, which no std::string is built
  * from implicitly and which compares with a literal by its address.

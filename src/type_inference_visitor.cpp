@@ -4042,6 +4042,9 @@ void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
    Symbol* const loopVariable = current_symbol_table->lookup(fsn->getLoopVariableName());
    if (loopVariable != nullptr && loopVariable->getType().is(BuiltinType::Unknown)) {
       loopVariable->setType(fsn->getLoopVariableType());
+      if (heldByAnOptional(fsn->getExpression()->getType()).is(BuiltinType::Str)) {
+         loopVariable->markHoldsACharacter();
+      }
    }
    if (!fsn->getValueVariableName().empty()) {
       Symbol* const valueVariable = current_symbol_table->lookup(fsn->getValueVariableName());

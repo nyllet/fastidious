@@ -14,14 +14,13 @@ one is shown here with a code point held in a name.
 
 
 def rotated(word: str, by: int) -> str:
-    """Each letter, all of them lower case, moved along the alphabet, round to the start"""
+    """Each lower case letter moved along the alphabet, round to the start"""
     answer = ""
     for character in word:
-        point = ord(character)
-        if point >= ord("a"):
-            answer += chr(ord("a") + (point - ord("a") + by) % 26)
+        if character.islower():
+            answer += chr(ord("a") + (ord(character) - ord("a") + by) % 26)
         else:
-            answer += chr(point)
+            answer += character
     return answer
 
 

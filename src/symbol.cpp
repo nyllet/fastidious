@@ -171,6 +171,14 @@ void Symbol::markCompileTimeConstant() {
    myIsCompileTimeConstant = true;
 }
 
+bool Symbol::holdsACharacter() const {
+   return myHoldsACharacter;
+}
+
+void Symbol::markHoldsACharacter() {
+   myHoldsACharacter = true;
+}
+
 bool Symbol::changesParameter(std::size_t position) const {
    return myParametersChangedInPlace.contains(position);
 }

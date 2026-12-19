@@ -82,6 +82,12 @@ public:
    bool isCompileTimeConstant() const;
    void markCompileTimeConstant();
    /**
+    * Whether the name is a loop's character of a str: a str in python, and a char in c++,
+    * as a str's subscript is.
+    */
+   bool holdsACharacter() const;
+   void markHoldsACharacter();
+   /**
     * @brief Whether this method writes anything of the instance it was called on.
     *
     * A method that only reads is written `const`, which is what lets a const reference
@@ -284,6 +290,7 @@ private:
    bool myIsParameter {false};
    bool myIsChangedInPlace {false};
    bool myIsCompileTimeConstant {false};
+   bool myHoldsACharacter {false};
    bool myIsReadByAnAssert {false};
    bool myIsReadElsewhere {false};
    bool myIsReadBesidesChanging {false};

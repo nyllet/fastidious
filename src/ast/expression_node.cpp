@@ -79,8 +79,11 @@ bool needsEmptinessTest(const Type& type) {
  */
 bool isACharacter(const ExpressionNode& expression) {
    const auto* const named = dynamic_cast<const NameExpr*>(&expression);
-   return named != nullptr && named->getSubscript() != nullptr && named->getSymbol() != nullptr
-       && named->getSymbol()->getType().is(BuiltinType::Str);
+   if (named == nullptr || named->getSymbol() == nullptr) {
+      return false;
+   }
+   return named->getSubscript() == nullptr ? named->getSymbol()->holdsACharacter()
+                                           : named->getSymbol()->getType().is(BuiltinType::Str);
 }
 
 namespace {
