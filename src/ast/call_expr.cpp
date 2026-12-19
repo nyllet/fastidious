@@ -1064,7 +1064,7 @@ namespace {
    std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const ArgumentListNode* arguments,
                                                           const Type& callType) {
       if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
-         //<cmath> declares every overload, the whole number ones included
+         //every overload is declared in <cmath>, the whole number ones included
          std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
          argumentList->append(singleArgumentOf(arguments)->cloneAsIr());
          return std::make_unique<ir::CallExpr>(runtimeFunction("std::abs", callType, "<cmath>"),
