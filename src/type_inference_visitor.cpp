@@ -2957,6 +2957,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseLengthOfNoLength(*ce);
    refuseAbsOfWhatIsNoNumber(*ce);
    refuseWhatCannotBeFolded(*ce);
+   refuseWhatCannotBeConverted(*ce);
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
 }
@@ -3190,6 +3191,79 @@ void TypeInferenceVisitor::refuseWhatCannotBeFolded(const CallExpr& call) {
       } else if (!isANumber(start) && !start.is(BuiltinType::Unknown)) {
          report_error(call.getLocation(), "sum() is understood with a number to start from so far, and this is "
                                              + describeWithArticle(start));
+      }
+   }
+}
+
+/**
+ * @brief Refuses int(), float() or round() of what they cannot convert, in python's words.
+ *
+ * Each takes a number, and int() and float() a str as well. A str in another base, and
+ * an int rounded to a number of digits, are python fastidious has no c++ for yet.
+ */
+void TypeInferenceVisitor::refuseWhatCannotBeConverted(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || current_symbol_table->lookup(callee->getName()) != nullptr) {
+      return;
+   }
+   const std::string& name = callee->getName();
+   if (name != "int" && name != "float" && name != "round") {
+      return;
+   }
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.empty()) {
+      report_error(call.getLocation(), name == "round" ? "round() missing required argument 'number' (pos 1)"
+                                                       : name + "() with no argument is "
+                                                            + (name == "int" ? "0" : "0.0") + ": write that instead");
+   } else if (name == "round") {
+      refuseWhatCannotBeRounded(call);
+   } else {
+      refuseWhatCannotBeReadAsANumber(name, call);
+   }
+}
+
+/** int() takes a number or a str, and a base; float() a number or a str alone. */
+void TypeInferenceVisitor::refuseWhatCannotBeReadAsANumber(const std::string& name, const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   const bool toInt = name == "int";
+   if (arguments.size() > (toInt ? 2 : 1)) {
+      report_error(call.getLocation(), name + " expected at most " + (toInt ? "2 arguments" : "1 argument") + ", got "
+                                          + std::to_string(arguments.size()));
+      return;
+   }
+   if (arguments.size() == 2) {
+      report_error(call.getLocation(), "int() of a str in another base is not implemented yet");
+      return;
+   }
+   const Type given = expressionInside(*arguments.front())->getType();
+   if (isANumber(given) || given.is(BuiltinType::Str) || given.is(BuiltinType::Unknown)) {
+      return;
+   }
+   report_error(call.getLocation(),
+                toInt ? "int() argument must be a string, a bytes-like object or a real number, "
+                        "not '"
+                           + describe(given) + "'"
+                      : "float() argument must be a string or a real number, not '" + describe(given) + "'");
+}
+
+/** round() takes a number and, for a float, a whole number of digits. */
+void TypeInferenceVisitor::refuseWhatCannotBeRounded(const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   const Type number = expressionInside(*arguments.front())->getType();
+   if (arguments.size() > 2) {
+      report_error(call.getLocation(),
+                   "round() takes at most 2 arguments (" + std::to_string(arguments.size()) + " given)");
+   } else if (!isANumber(number) && !number.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(), "type " + describe(number) + " doesn't define __round__ method");
+   } else if (arguments.size() == 2) {
+      const Type digits = expressionInside(*arguments.back())->getType();
+      if (digits.is(BuiltinType::None)) {
+         report_error(call.getLocation(), "round(x, None) is what round(x) says: leave the None out");
+      } else if (!digits.is(BuiltinType::Int) && !digits.is(BuiltinType::Unknown)) {
+         report_error(call.getLocation(), "'" + describe(digits) + "' object cannot be interpreted as an integer");
+      } else if (!number.is(BuiltinType::Float) && !number.is(BuiltinType::Unknown)) {
+         report_error(call.getLocation(),
+                      "round() of " + describeWithArticle(number) + " to a number of digits is not implemented yet");
       }
    }
 }

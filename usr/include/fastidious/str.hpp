@@ -30,7 +30,11 @@
 #pragma once
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
+#include <cstdlib>
+#include <limits>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -85,6 +89,38 @@ namespace fastidious {
          return isUpper(c) || isLower(c);
       }
 
+      /** The text without the whitespace python's int() and float() read past. */
+      inline std::string_view trimmed(std::string_view text) {
+         while (!text.empty() && isSpace(text.front())) {
+            text.remove_prefix(1);
+         }
+         while (!text.empty() && isSpace(text.back())) {
+            text.remove_suffix(1);
+         }
+         return text;
+      }
+
+      /**
+       * The number written out without the underscores python allows between two digits,
+       * or nothing where one stands anywhere else.
+       */
+      inline std::optional<std::string> withoutUnderscores(std::string_view number) {
+         std::string retval;
+         for (std::size_t i = 0; i < number.size(); ++i) {
+            if (number[i] != '_') {
+               retval.push_back(number[i]);
+            } else if (i == 0 || i + 1 == number.size() || !isDigit(number[i - 1]) || !isDigit(number[i + 1])) {
+               return std::nullopt;
+            }
+         }
+         return retval;
+      }
+
+      /** Whether the text spells the word, in either case, as python reads inf and nan. */
+      inline bool spells(std::string_view text, std::string_view word) {
+         return std::ranges::equal(text, word, [](char a, char b) { return (isUpper(a) ? a - 'A' + 'a' : a) == b; });
+      }
+
       /** python's answer for every is*() method: something there, and all of it passing. */
       template <typename Test> bool isEveryCharacter(std::string_view text, Test test) {
          return !text.empty() && std::ranges::all_of(text, test);
@@ -104,6 +140,58 @@ namespace fastidious {
       std::string retval(text);
       std::ranges::transform(retval, retval.begin(),
                              [](char c) { return detail::isUpper(c) ? static_cast<char>(c - 'A' + 'a') : c; });
+      return retval;
+   }
+
+   /**
+    * @brief python's int(text): the whole number written out, past any whitespace.
+    *
+    * std::stoi stops at the first character it cannot read, so it would take "4.5" for 4
+    * where python raises ValueError.
+    */
+   inline int to_int(std::string_view text) {
+      const std::string_view written = detail::trimmed(text);
+      const bool plus = written.starts_with('+');
+      const std::optional<std::string> digits = detail::withoutUnderscores(plus ? written.substr(1) : written);
+      if (digits.has_value() && !(plus && digits->starts_with('-'))) {
+         int retval = 0;
+         const auto [end, error] = std::from_chars(digits->data(), digits->data() + digits->size(), retval);
+         if (error == std::errc::result_out_of_range) {
+            throw std::overflow_error("Python int too large to convert to C int");
+         }
+         if (error == std::errc {} && end == digits->data() + digits->size()) {
+            return retval;
+         }
+      }
+      throw std::invalid_argument("invalid literal for int() with base 10: '" + std::string(text) + "'");
+   }
+
+   /**
+    * @brief python's float(text): the number written out, past any whitespace, inf and
+    * nan included.
+    *
+    * std::strtod reads hexadecimal as well, which python refuses, so only the characters
+    * of a decimal number are let through to it.
+    */
+   inline double to_float(std::string_view text) {
+      const std::string_view written = detail::trimmed(text);
+      const bool negative = written.starts_with('-');
+      const std::string_view magnitude = negative || written.starts_with('+') ? written.substr(1) : written;
+      if (detail::spells(magnitude, "inf") || detail::spells(magnitude, "infinity")) {
+         return negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+      }
+      if (detail::spells(magnitude, "nan")) {
+         return std::numeric_limits<double>::quiet_NaN();
+      }
+      const std::optional<std::string> number = detail::withoutUnderscores(written);
+      const bool decimal = number.has_value() && std::ranges::all_of(*number, [](char c) {
+         return detail::isDigit(c) || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-';
+      });
+      char* end = nullptr;
+      const double retval = decimal ? std::strtod(number->c_str(), &end) : 0.0;
+      if (!decimal || number->empty() || end != number->c_str() + number->size()) {
+         throw std::invalid_argument("could not convert string to float: '" + std::string(text) + "'");
+      }
       return retval;
    }
 

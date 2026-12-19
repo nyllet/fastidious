@@ -968,6 +968,80 @@ namespace {
          std::move(argumentList));
    }
 
+   /** The value as the c++ type named, written as the cast c++ spells a conversion with. */
+   std::unique_ptr<ir::ExpressionNode> castTo(const std::string& cppType, std::unique_ptr<ir::ExpressionNode> value,
+                                              const Type& answered) {
+      std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+      argumentList->append(std::move(value));
+      return std::make_unique<ir::CallExpr>(runtimeFunction("static_cast<" + cppType + ">", answered, ""),
+                                            std::move(argumentList));
+   }
+
+   /** A call of one argument to the function named, from the header named. */
+   std::unique_ptr<ir::ExpressionNode> calledWith(const std::string& function, const std::string& header,
+                                                  std::unique_ptr<ir::ExpressionNode> argument, const Type& answered) {
+      std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+      argumentList->append(std::move(argument));
+      return std::make_unique<ir::CallExpr>(runtimeFunction(function, answered, header), std::move(argumentList));
+   }
+
+   /**
+    * round() of one number. A float rounds as std::nearbyint does, which rounds a tie to
+    * the even number as python's round() does where std::round would round it away
+    * from zero. To a number of digits it is the runtime header's.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredRound(const ExpressionNode& value, const ArgumentListNode& arguments) {
+      if (argumentCountOf(&arguments) == 2) {
+         std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+         appendPositionalArguments(*argumentList, &arguments);
+         return std::make_unique<ir::CallExpr>(
+            runtimeFunction("fastidious::round", BuiltinType::Float, "fastidious/arithmetic.hpp"),
+            std::move(argumentList));
+      }
+      if (value.getType().is(BuiltinType::Float)) {
+         return castTo("int", calledWith("std::nearbyint", "<cmath>", value.cloneAsIr(), BuiltinType::Float),
+                       BuiltinType::Int);
+      }
+      return value.getType().is(BuiltinType::Bool) ? castTo("int", value.cloneAsIr(), BuiltinType::Int)
+                                                   : value.cloneAsIr();
+   }
+
+   /**
+    * int(), float() or round(), or nullptr for anything else. A number becomes the other
+    * kind by c++'s cast, which truncates a float as python's int() does; a str is read
+    * by the runtime header, which raises where python does.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredConversion(const NameExpr& callee, const ArgumentListNode* arguments) {
+      const std::string& name = callee.getName();
+      if ((name != "int" && name != "float" && name != "round") || argumentCountOf(arguments) == 0) {
+         return nullptr;
+      }
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+      if (positional == nullptr) {
+         return nullptr;
+      }
+      const ExpressionNode& value = *positional->getArgument();
+      if (name == "round") {
+         return loweredRound(value, *arguments);
+      }
+      const bool toInt = name == "int";
+      const Type answered = toInt ? BuiltinType::Int : BuiltinType::Float;
+      if (value.getType().is(BuiltinType::Str)) {
+         std::unique_ptr<ir::ExpressionNode> text = isACharacter(value) ? loweredAsAString(value) : value.cloneAsIr();
+         return calledWith(toInt ? "fastidious::to_int" : "fastidious::to_float", "fastidious/str.hpp", std::move(text),
+                           answered);
+      }
+      return value.getType().is(answered.getKind()) ? value.cloneAsIr()
+                                                    : castTo(toInt ? "int" : "double", value.cloneAsIr(), answered);
+   }
+
+   /** sum(), any(), all(), int(), float() or round(), or nullptr for anything else. */
+   std::unique_ptr<ir::ExpressionNode> loweredNumericBuiltin(const NameExpr& callee, const ArgumentListNode* arguments,
+                                                             const Type& callType) {
+      std::unique_ptr<ir::ExpressionNode> folded = loweredFold(callee, arguments, callType);
+      return folded != nullptr ? std::move(folded) : loweredConversion(callee, arguments);
+   }
+
    /** What sum() answers: a float where the elements or the start are, an int otherwise. */
    Type sumType(const ArgumentListNode* arguments) {
       if (argumentCountOf(arguments) == 0) {
@@ -1050,7 +1124,7 @@ namespace {
          }
          return loweredSetOf(*argument, callType);
       }
-      return loweredFold(callee, arguments, callType);
+      return loweredNumericBuiltin(callee, arguments, callType);
    }
 
 }
@@ -1219,6 +1293,27 @@ namespace ir {
 namespace {
 
    /** What a call to a builtin answers, or Unknown when the callee is not one. */
+   /** What abs(), sum(), any(), all(), int(), float() or round() answers; Unknown for anything else. */
+   Type numericBuiltinType(const NameExpr& callee, const ArgumentListNode* arguments) {
+      const std::string& name = callee.getName();
+      if (name == "abs" && singleArgumentOf(arguments) != nullptr) {
+         return singleArgumentOf(arguments)->getType();
+      }
+      if (name == "sum") {
+         return sumType(arguments);
+      }
+      if (name == "any" || name == "all") {
+         return BuiltinType::Bool;
+      }
+      if (name == "int" || (name == "round" && argumentCountOf(arguments) != 2)) {
+         return BuiltinType::Int;
+      }
+      if (name == "float" || name == "round") {
+         return BuiltinType::Float;   //round() to a number of digits answers a float, as python's does
+      }
+      return BuiltinType::Unknown;
+   }
+
    Type builtinCallType(const NameExpr& callee, const ArgumentListNode* arguments) {
       if (callee.getSymbolTable()->findClass(callee.getName()) != nullptr) {
          //Dog("Rex", 3) is not a call to something called Dog, it is a Dog
@@ -1232,15 +1327,6 @@ namespace {
       }
       if ((callee.getName() == "str" || callee.getName() == "repr")) {
          return BuiltinType::Str;
-      }
-      if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
-         return singleArgumentOf(arguments)->getType();
-      }
-      if (callee.getName() == "sum") {
-         return sumType(arguments);
-      }
-      if (callee.getName() == "any" || callee.getName() == "all") {
-         return BuiltinType::Bool;
       }
       if (callee.getName() == "len") {
          //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all
@@ -1271,7 +1357,7 @@ namespace {
          //declaration beside it supplies what it holds
          return Type::setOf(elementTypeOfTheArgument(arguments));
       }
-      return BuiltinType::Unknown;
+      return numericBuiltinType(callee, arguments);
    }
 
    /** What a call through a member access answers, or Unknown when nothing says. */

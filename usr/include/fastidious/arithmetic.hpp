@@ -29,8 +29,11 @@
 
 #pragma once
 
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <concepts>
+#include <cstdlib>
 #include <limits>
 #include <numeric>
 #include <ranges>
@@ -209,6 +212,35 @@ namespace fastidious {
       } else {
          return std::accumulate(std::ranges::begin(values), std::ranges::end(values), total);
       }
+   }
+
+   /**
+    * @brief python's round(x, ndigits): x to that many decimal places, a tie going to the
+    * even one.
+    *
+    * Multiplying by a power of ten and rounding would round the product's error with it,
+    * so the decimal digits are written out, which c++ rounds correctly, and read back.
+    * Rounding to the left of the point has no such spelling, and divides instead.
+    */
+   inline double round(double value, int ndigits) {
+      constexpr int widest = std::numeric_limits<double>::max_exponent10 + std::numeric_limits<double>::max_digits10;
+      if (!std::isfinite(value) || ndigits > widest) {
+         return value;
+      }
+      if (ndigits < 0) {
+         if (ndigits < -std::numeric_limits<double>::max_exponent10) {
+            return std::copysign(0.0, value);
+         }
+         const double unit = std::pow(10.0, -ndigits);
+         return std::nearbyint(value / unit) * unit;
+      }
+      //every digit to the left of the point, those asked for to the right, a sign, a point and an end
+      std::array<char, 2 * widest + 4> written {};
+      const auto end
+         = std::to_chars(written.data(), written.data() + written.size() - 1, value, std::chars_format::fixed, ndigits)
+              .ptr;
+      *end = '\0';
+      return std::strtod(written.data(), nullptr);
    }
 
 }

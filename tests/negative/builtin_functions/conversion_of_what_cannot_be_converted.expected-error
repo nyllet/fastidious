@@ -1,0 +1,13 @@
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:16.11-13 [ERROR] int() with no argument is 0: write that instead
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:16.18-20 [ERROR] int() argument must be a string, a bytes-like object or a real number, not 'list'
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:16.32-34 [ERROR] int() of a str in another base is not implemented yet
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:16.46-48 [ERROR] int expected at most 2 arguments, got 3
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:17.11-15 [ERROR] float() with no argument is 0.0: write that instead
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:17.20-24 [ERROR] float() argument must be a string or a real number, not 'list'
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:17.36-40 [ERROR] float expected at most 1 argument, got 2
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:18.11-15 [ERROR] round() missing required argument 'number' (pos 1)
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:18.20-24 [ERROR] type str doesn't define __round__ method
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:18.33-37 [ERROR] 'float' object cannot be interpreted as an integer
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:18.50-54 [ERROR] round(x, None) is what round(x) says: leave the None out
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:19.11-15 [ERROR] round() of an 'int' to a number of digits is not implemented yet
+tests/negative/builtin_functions/conversion_of_what_cannot_be_converted.py:19.28-32 [ERROR] round() takes at most 2 arguments (3 given)
