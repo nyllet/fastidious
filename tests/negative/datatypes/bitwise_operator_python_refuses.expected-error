@@ -1,0 +1,6 @@
+tests/negative/datatypes/bitwise_operator_python_refuses.py:22.11-23 [ERROR] unsupported operand type(s) for &: 'float' and 'int'
+tests/negative/datatypes/bitwise_operator_python_refuses.py:22.26 [ERROR] Bitwise inversion '~' on bool is deprecated. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int
+tests/negative/datatypes/bitwise_operator_python_refuses.py:22.33 [ERROR] bad operand type for unary ~: 'float'
+tests/negative/datatypes/bitwise_operator_python_refuses.py:22.41-51 [ERROR] negative shift count
+tests/negative/datatypes/bitwise_operator_python_refuses.py:23.11-21 [ERROR] fastidious has no c++ meaning for 'set' | 'set' yet
+tests/negative/datatypes/bitwise_operator_python_refuses.py:23.24-34 [ERROR] fastidious has no c++ meaning for 'dict' | 'dict' yet

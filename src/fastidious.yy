@@ -177,24 +177,24 @@
 %token <std::variant<double, int, long long>> NUMBER
 %token <std::string> STRING
 
-%token AND AS ASSERT AT
+%token AMPER AMPEREQUAL AND AS ASSERT AT
 %token BREAK
-%token CLASS COLON COMMA CONTINUE EXCLAMATION
+%token CIRCUMFLEX CIRCUMFLEXEQUAL CLASS COLON COMMA CONTINUE EXCLAMATION
 %token DEL
 %token DEDENT DEF DOT DOUBLESLASH DOUBLESLASHEQUAL DOUBLESTAR
 %token ELIF ELSE EQEQUAL EQUAL
 %token FALSE FOR FROM FSTRING_START FSTRING_END
 %token GREATER GREATEREQUAL
 %token IF IMPORT IN IS
-%token LAMBDA LBRACE LESS LESSEQUAL LSQB LPAR
+%token LAMBDA LBRACE LEFTSHIFT LEFTSHIFTEQUAL LESS LESSEQUAL LSQB LPAR
 %token MINEQUAL MINUS
 %token NEWLINE NL NONE NONLOCAL NOT NOTEQUAL
 %token OR
 %token PASS PERCENT PERCENTEQUAL PLUS PLUSEQUAL
-%token RARROW RBRACE RSQB RETURN RPAR
+%token RARROW RBRACE RIGHTSHIFT RIGHTSHIFTEQUAL RSQB RETURN RPAR
 %token SLASH SLASHEQUAL STAR STAREQUAL
-%token TRUE
-%token VBAR
+%token TILDE TRUE
+%token VBAR VBAREQUAL
 %token WHILE WITH
 %token YIELD
 %token EXCEPT FINALLY RAISE TRY
@@ -208,7 +208,7 @@
 %type <std::unique_ptr<DictEntryList>> dict_entry_list optional_dict_entry_list
 %type <std::unique_ptr<DictExpr>> dict_literal
 %type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
-%type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression
+%type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression bitwise_or_expression bitwise_xor_expression bitwise_and_expression shift_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
 %type <std::unique_ptr<ExpressionNode>> fstring_expression
 %type <std::unique_ptr<FstringMiddleNode>> fstring_middle
@@ -495,41 +495,41 @@ not_expression:
 ;
 
 equality_expression:
-      additive_expression {
+      bitwise_or_expression {
          $$ = std::move($1);
       }
-    | equality_expression EQEQUAL additive_expression {
+    | equality_expression EQEQUAL bitwise_or_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::EqEqual, std::move($3));
       }
-    | equality_expression NOTEQUAL additive_expression {
+    | equality_expression NOTEQUAL bitwise_or_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotEqual, std::move($3));
       }
-    | equality_expression LESS additive_expression {
+    | equality_expression LESS bitwise_or_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Less, std::move($3));
       }
-    | equality_expression LESSEQUAL additive_expression {
+    | equality_expression LESSEQUAL bitwise_or_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::LessEqual, std::move($3));
       }
-    | equality_expression GREATER additive_expression {
+    | equality_expression GREATER bitwise_or_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Greater, std::move($3));
       }
-    | equality_expression GREATEREQUAL additive_expression {
+    | equality_expression GREATEREQUAL bitwise_or_expression {
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::GreaterEqual, std::move($3));
       }
-    | equality_expression IS NOT additive_expression {
+    | equality_expression IS NOT bitwise_or_expression {
          //one operator in python, exactly as 'not in' is, rather than a negated 'is'
          requireSpaceAround(*this, @1, yy::location(@2.begin, @3.end), "is not", @4);
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::IsNot, std::move($4));
      }
-    | equality_expression IS additive_expression {
+    | equality_expression IS bitwise_or_expression {
          requireSpaceAround(*this, @1, @2, "is", @3);
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Is, std::move($3));
       }
-    | equality_expression IN additive_expression {
+    | equality_expression IN bitwise_or_expression {
          requireSpaceAround(*this, @1, @2, "in", @3);
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::In, std::move($3));
       }
-    | equality_expression NOT IN additive_expression {
+    | equality_expression NOT IN bitwise_or_expression {
          //'not in' is one operator in python, not a negated 'in'
          requireSpaceAround(*this, @1, yy::location(@2.begin, @3.end), "not in", @4);
          $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotIn, std::move($4));
@@ -577,6 +577,50 @@ postfix_expression:
     | postfix_expression DOT primary_expression {
          $$ = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move($3));
      }
+;
+
+/**
+ * python's bitwise operators bind tighter than a comparison, where c++'s bind looser,
+ * so 'a & 1 == 0' groups differently in the two - which the grammar settles here and
+ * codegen brackets back.
+ */
+bitwise_or_expression:
+      bitwise_xor_expression {
+         $$ = std::move($1);
+      }
+    | bitwise_or_expression VBAR bitwise_xor_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::BitOr, std::move($3));
+      }
+;
+
+bitwise_xor_expression:
+      bitwise_and_expression {
+         $$ = std::move($1);
+      }
+    | bitwise_xor_expression CIRCUMFLEX bitwise_and_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::BitXor, std::move($3));
+      }
+;
+
+bitwise_and_expression:
+      shift_expression {
+         $$ = std::move($1);
+      }
+    | bitwise_and_expression AMPER shift_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::BitAnd, std::move($3));
+      }
+;
+
+shift_expression:
+      additive_expression {
+         $$ = std::move($1);
+      }
+    | shift_expression LEFTSHIFT additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::LeftShift, std::move($3));
+      }
+    | shift_expression RIGHTSHIFT additive_expression {
+         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::RightShift, std::move($3));
+      }
 ;
 
 additive_expression:
@@ -667,6 +711,9 @@ unary_expression:
     }
     | MINUS unary_expression {
        $$ = std::make_unique<UnaryExpr>(@1, UnaryOperation::Minus, std::move($2));
+    }
+    | TILDE unary_expression {
+       $$ = std::make_unique<UnaryExpr>(@1, UnaryOperation::Invert, std::move($2));
     }
     | PLUS unary_expression {
        //'+a' is 'a': the identity for every number, and fastidious has no __pos__ for
@@ -1308,6 +1355,21 @@ assign_statement:
    }
    | postfix_expression SLASHEQUAL expression {
       $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Slash, std::move($3));
+   }
+   | postfix_expression AMPEREQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::BitAnd, std::move($3));
+   }
+   | postfix_expression VBAREQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::BitOr, std::move($3));
+   }
+   | postfix_expression CIRCUMFLEXEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::BitXor, std::move($3));
+   }
+   | postfix_expression LEFTSHIFTEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::LeftShift, std::move($3));
+   }
+   | postfix_expression RIGHTSHIFTEQUAL expression {
+      $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::RightShift, std::move($3));
    }
    | postfix_expression DOUBLESLASHEQUAL expression {
       $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::FloorDivide, std::move($3));

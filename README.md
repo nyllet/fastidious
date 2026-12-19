@@ -364,7 +364,8 @@ around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `wh
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `**`, `/`, `//` and `%` (rounding as
-python rounds), `+=`, `-=`, `*=`, `/=`, `//=` and `%=`, `in` and
+python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented assignment of
+every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
 keyword arguments that name the parameter they already stand in front of,

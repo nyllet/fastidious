@@ -25,6 +25,9 @@
 
 enum class BinaryOperation {
    And,
+   BitAnd,
+   BitOr,
+   BitXor,
    EqEqual,
    FloorDivide,
    Greater,
@@ -35,6 +38,7 @@ enum class BinaryOperation {
    In,
    Is,
    IsNot,
+   LeftShift,
    Less,
    LessEqual,
    Minus,
@@ -44,6 +48,7 @@ enum class BinaryOperation {
    Or,
    Plus,
    Power,
+   RightShift,
    Slash,
    Star
 };
@@ -59,8 +64,11 @@ bool isAComparison(BinaryOperation operation);
 /** Whether this is python's 'and' or 'or', which answer one of their operands. */
 bool isBooleanOperation(BinaryOperation operation);
 
-/** Whether this works a number out: '+', '-', '*', '/' and '**'. */
+/** Whether this works a number out, bitwise operators included. */
 bool isArithmetic(BinaryOperation operation);
+
+/** Whether this is one of python's bitwise operators: '&', '|', '^', '<<' or '>>'. */
+bool isBitwise(BinaryOperation operation);
 
 /** Whether this is '<', '<=', '>' or '>='. */
 bool isOrdering(BinaryOperation operation);
@@ -190,5 +198,6 @@ private:
    std::unique_ptr<ir::ExpressionNode> loweredPower() const;
    std::unique_ptr<ir::ExpressionNode> loweredDivision() const;
    std::unique_ptr<ir::ExpressionNode> loweredFlooredDivision() const;
+   std::unique_ptr<ir::ExpressionNode> loweredShift() const;
    std::unique_ptr<ir::ExpressionNode> loweredArithmetic() const;
 };

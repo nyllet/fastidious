@@ -28,6 +28,7 @@
  * nothing could ever construct one.
  */
 enum class UnaryOperation {
+   Invert,
    Minus,
    Not
 };

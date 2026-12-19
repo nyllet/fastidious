@@ -1045,6 +1045,17 @@ void TypeInferenceVisitor::refuseDivisionByWrittenOutZero(const BinaryExpr& be) 
    }
 }
 
+/** Refuses a shift by a negative count written out, which python raises ValueError for. */
+void TypeInferenceVisitor::refuseNegativeShiftCount(const BinaryExpr& be) {
+   if (be.getOperation() != BinaryOperation::LeftShift && be.getOperation() != BinaryOperation::RightShift) {
+      return;
+   }
+   const ConstantNumber count = wholeNumberValueOf(*be.getRightExpression());
+   if (count.isConstant && count.value < 0) {
+      report_error(be.getLocation(), "negative shift count");
+   }
+}
+
 /**
  * @brief Refuses an int raised to an int whose sign only a run knows.
  *
@@ -1090,6 +1101,16 @@ namespace {
             return "//";
          case BinaryOperation::Modulo:
             return "%";
+         case BinaryOperation::BitAnd:
+            return "&";
+         case BinaryOperation::BitOr:
+            return "|";
+         case BinaryOperation::BitXor:
+            return "^";
+         case BinaryOperation::LeftShift:
+            return "<<";
+         case BinaryOperation::RightShift:
+            return ">>";
          default:
             return "*";
       }
@@ -1668,6 +1689,7 @@ void TypeInferenceVisitor::visit(const BinaryExpr* be) {
       refuseOperandsThatDoNotFit(*be);
       refuseExponentOfUnknownSign(*be);
       refuseDivisionByWrittenOutZero(*be);
+      refuseNegativeShiftCount(*be);
       refuseComparisonOfDisjointKinds(*be);
       refuseEqualityWithoutAnAnswer(*be);
       refuseBoolAgainstANumber(*be);
@@ -4381,6 +4403,23 @@ void TypeInferenceVisitor::visit([[maybe_unused]] const StringExpr* node) {
 void TypeInferenceVisitor::visit(const TupleExpr* te) {
    te->getElements()->accept(this);
 }
+/**
+ * '~' inverts the bits of an int. python deprecates it on a bool, which it answers as
+ * the int, so ~True is -2 rather than False; anything else is its TypeError.
+ */
+void TypeInferenceVisitor::refuseInversionOfWhatIsNoInt(const UnaryExpr& ue) {
+   refuseUnprovenOptional(*ue.getExpression());
+   const Type held = heldByAnOptional(ue.getExpression()->getType());
+   if (held.is(BuiltinType::Bool)) {
+      report_error(ue.getLocation(),
+                   "Bitwise inversion '~' on bool is deprecated. Use the 'not' operator for boolean "
+                   "negation or ~int(x) if you really want the bitwise inversion of the underlying "
+                   "int");
+   } else if (!held.is(BuiltinType::Int) && !held.is(BuiltinType::Unknown)) {
+      report_error(ue.getLocation(), "bad operand type for unary ~: '" + describe(held) + "'");
+   }
+}
+
 void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
    //nothing to resolve for the operator itself - UnaryExpr::getType() already
    //answers (minus keeps its operand's type, not is a bool) - but the operand
@@ -4391,6 +4430,9 @@ void TypeInferenceVisitor::visit(const UnaryExpr* ue) {
    ue->getExpression()->accept(this);
    if (ue->getOperation() == UnaryOperation::Not) {
       validateCondition(*ue->getExpression(), "the operand of 'not'");
+   }
+   if (ue->getOperation() == UnaryOperation::Invert) {
+      refuseInversionOfWhatIsNoInt(*ue);
    }
    //'-a' needs the value where 'not a' asks only whether there is one
    if (ue->getOperation() == UnaryOperation::Minus) {

@@ -127,6 +127,8 @@ std::unique_ptr<ir::ExpressionNode> UnaryExpr::cloneAsIr() const {
 
 Type UnaryExpr::getType() const {
    switch (myOperation) {
+      case UnaryOperation::Invert:
+         return BuiltinType::Int;   //'~' inverts the bits of an int, a bool's included
       case UnaryOperation::Minus: {
          //the operand is unwrapped to be negated at all, so what comes back is what it
          //held
@@ -146,6 +148,8 @@ Type UnaryExpr::getType() const {
 namespace ir {
    Type UnaryExpr::getType() const {
       switch (myOperation) {
+         case UnaryOperation::Invert:
+            return BuiltinType::Int;
          case UnaryOperation::Minus: {
             //the operand is unwrapped to be negated at all, so what comes back is what
             //it held

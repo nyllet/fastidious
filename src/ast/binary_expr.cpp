@@ -332,6 +332,9 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredArithmetic() const {
       case BinaryOperation::FloorDivide:
       case BinaryOperation::Modulo:
          return loweredFlooredDivision();
+      case BinaryOperation::LeftShift:
+      case BinaryOperation::RightShift:
+         return loweredShift();
       default:
          return nullptr;
    }
@@ -752,10 +755,15 @@ bool isAComparison(BinaryOperation operation) {
       case BinaryOperation::NotIn:
          return true;
       case BinaryOperation::And:
+      case BinaryOperation::BitAnd:
+      case BinaryOperation::BitOr:
+      case BinaryOperation::BitXor:
       case BinaryOperation::FloorDivide:
+      case BinaryOperation::LeftShift:
       case BinaryOperation::Minus:
       case BinaryOperation::Modulo:
       case BinaryOperation::Or:
+      case BinaryOperation::RightShift:
       case BinaryOperation::Plus:
       case BinaryOperation::Power:
       case BinaryOperation::Slash:
@@ -779,7 +787,13 @@ bool isArithmetic(BinaryOperation operation) {
    return operation == BinaryOperation::Plus || operation == BinaryOperation::Minus
        || operation == BinaryOperation::Star || operation == BinaryOperation::Power
        || operation == BinaryOperation::Slash || operation == BinaryOperation::FloorDivide
-       || operation == BinaryOperation::Modulo;
+       || operation == BinaryOperation::Modulo || isBitwise(operation);
+}
+
+bool isBitwise(BinaryOperation operation) {
+   return operation == BinaryOperation::BitAnd || operation == BinaryOperation::BitOr
+       || operation == BinaryOperation::BitXor || operation == BinaryOperation::LeftShift
+       || operation == BinaryOperation::RightShift;
 }
 
 namespace {
@@ -883,6 +897,23 @@ namespace {
          case BinaryOperation::And:
          case BinaryOperation::Or:
             return typeOfBooleanOperation(operation, left, right).value_or(Type(BuiltinType::Unknown));
+         case BinaryOperation::BitAnd:
+         case BinaryOperation::BitOr:
+         case BinaryOperation::BitXor:
+         case BinaryOperation::LeftShift:
+         case BinaryOperation::RightShift: {
+            const Type leftHeld = heldByAnOptional(left);
+            const Type rightHeld = heldByAnOptional(right);
+            //python keeps two bools a bool for '&', '|' and '^', and shifts one as an int
+            const bool shifts = operation == BinaryOperation::LeftShift || operation == BinaryOperation::RightShift;
+            if (leftHeld.is(BuiltinType::Bool) && rightHeld.is(BuiltinType::Bool) && !shifts) {
+               return BuiltinType::Bool;
+            }
+            if (numericRank(leftHeld) >= 0 && numericRank(rightHeld) >= 0) {
+               return promotedNumber(leftHeld, rightHeld);
+            }
+            return leftHeld.is(BuiltinType::Unknown) ? rightHeld : leftHeld;
+         }
       }
       throw std::logic_error("unknown binary operation");
    }
@@ -926,6 +957,27 @@ namespace {
 
 }
 
+namespace {
+
+   /**
+    * Whole numbers take every bitwise operator, and nothing else takes a shift. A float
+    * is python's TypeError. '&', '|' and '^' between two sets are intersection, union
+    * and symmetric difference, and '|' between two dicts a merge, none of which has a
+    * c++ operator to be written as.
+    */
+   OperandFit bitwiseOperandsFit(BinaryOperation operation, const Type& left, const Type& right) {
+      if (isAWholeNumber(left) && isAWholeNumber(right)) {
+         return OperandFit::Works;
+      }
+      const bool shifts = operation == BinaryOperation::LeftShift || operation == BinaryOperation::RightShift;
+      const bool setsMeet = left.is(BuiltinType::Set) && right.is(BuiltinType::Set);
+      const bool dictsMerge
+         = operation == BinaryOperation::BitOr && left.is(BuiltinType::Dict) && right.is(BuiltinType::Dict);
+      return !shifts && (setsMeet || dictsMerge) ? OperandFit::NoCppMeaningYet : OperandFit::RefusedByPython;
+   }
+
+}
+
 OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& right) {
    if (!isArithmetic(operation)) {
       return OperandFit::Works;
@@ -934,6 +986,9 @@ OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& 
    const Type rightHeld = heldByAnOptional(right);
    if (leftHeld.is(BuiltinType::Unknown) || rightHeld.is(BuiltinType::Unknown)) {
       return OperandFit::Works;
+   }
+   if (isBitwise(operation)) {
+      return bitwiseOperandsFit(operation, leftHeld, rightHeld);
    }
    //a bool is an int is a float, and all three of them add, subtract and multiply
    if (numericRank(leftHeld) >= 0 && numericRank(rightHeld) >= 0) {
@@ -1051,6 +1106,38 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredFlooredDivision() const {
    arguments->append(operand(*rightExpression));
    std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>(
       myOperation == BinaryOperation::Modulo ? "fastidious::modulo" : "fastidious::floor_divide", getType());
+   callee->setRuntimeHeader("fastidious/arithmetic.hpp");
+   return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
+}
+
+/**
+ * @brief '<<' and '>>' as python means them.
+ *
+ * c++ has the same operators, and they agree with python's for any count from zero to
+ * one less than the width - c++20 shifts a negative number as python does. A count
+ * outside that is undefined behaviour in c++, where python raises for a negative one
+ * and keeps going for a wide one, so a count only a run knows goes through the runtime
+ * header. A count written out is shifted by as it stands, and two whole numbers written
+ * out are worked out here.
+ */
+std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredShift() const {
+   if (const ConstantNumber answered = wholeNumberValueOf(*this); answered.isConstant && !answered.overflowed) {
+      return std::make_unique<ir::NumberExpr>(std::variant<double, int, long long> {answered.value});
+   }
+   const auto operand = [](const ExpressionNode& side) {
+      return side.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(side) : side.cloneAsIr();
+   };
+   //an int is at least 32 bits wide wherever fastidious runs
+   constexpr long long narrowestWidth = 32;
+   const ConstantNumber count = wholeNumberValueOf(*rightExpression);
+   if (count.isConstant && count.value >= 0 && count.value < narrowestWidth) {
+      return std::make_unique<ir::BinaryExpr>(operand(*leftExpression), myOperation, operand(*rightExpression));
+   }
+   std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+   arguments->append(operand(*leftExpression));
+   arguments->append(operand(*rightExpression));
+   std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>(
+      myOperation == BinaryOperation::LeftShift ? "fastidious::shift_left" : "fastidious::shift_right", getType());
    callee->setRuntimeHeader("fastidious/arithmetic.hpp");
    return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
 }

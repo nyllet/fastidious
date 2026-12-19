@@ -316,6 +316,21 @@ bool CodeGeneratingVisitor::writeAugmentedValue(const ir::AssignStatementNode& a
       case BinaryOperation::Slash:
          *currentStream.top() << " /= ";
          break;
+      case BinaryOperation::BitAnd:
+         *currentStream.top() << " &= ";
+         break;
+      case BinaryOperation::BitOr:
+         *currentStream.top() << " |= ";
+         break;
+      case BinaryOperation::BitXor:
+         *currentStream.top() << " ^= ";
+         break;
+      case BinaryOperation::LeftShift:
+         *currentStream.top() << " <<= ";
+         break;
+      case BinaryOperation::RightShift:
+         *currentStream.top() << " >>= ";
+         break;
       default:
          return false;
    }
@@ -378,30 +393,38 @@ namespace {
             return 0;
          case BinaryOperation::And:
             return 1;
+         case BinaryOperation::BitOr:
+            return 2;
+         case BinaryOperation::BitXor:
+            return 3;
+         case BinaryOperation::BitAnd:
+            return 4;
          case BinaryOperation::EqEqual:
          case BinaryOperation::NotEqual:
          case BinaryOperation::Is:
          case BinaryOperation::IsNot:
-            return 2;
+            return 5;
          case BinaryOperation::Greater:
          case BinaryOperation::GreaterEqual:
          case BinaryOperation::Less:
          case BinaryOperation::LessEqual:
-            return 3;
-         case BinaryOperation::StreamInsertion:
-            return 4;
+            return 6;
+         case BinaryOperation::StreamInsertion:   //the same operator as a shift
+         case BinaryOperation::LeftShift:
+         case BinaryOperation::RightShift:
+            return 7;
          case BinaryOperation::Minus:
          case BinaryOperation::Plus:
-            return 5;
+            return 8;
          case BinaryOperation::Slash:
          case BinaryOperation::Star:
-            return 6;
+            return 9;
          case BinaryOperation::In:
          case BinaryOperation::NotIn:
          case BinaryOperation::FloorDivide:   //these three are written as a call
          case BinaryOperation::Modulo:
          case BinaryOperation::Power:
-            return 7;
+            return 10;
       }
       throw std::logic_error("unknown binary operation");
    }
@@ -427,6 +450,11 @@ namespace {
       const int inner = cppPrecedence(nested->getOperation());
       const int around = cppPrecedence(outer);
       if (inner < around || (inner == around && isRightOperand)) {
+         return true;
+      }
+      //-Wparentheses asks for them around anything but the same operator inside a
+      //bitwise one, as in 'a | (b & c)' and 'a << (b + c)'
+      if (isBitwise(outer) && nested->getOperation() != outer) {
          return true;
       }
       return isBooleanOperation(outer) && isBooleanOperation(nested->getOperation()) && nested->getOperation() != outer;
@@ -573,6 +601,21 @@ void CodeGeneratingVisitor::visit(const ir::BinaryExpr* be) {
          break;
       case BinaryOperation::Slash:
          *currentStream.top() << " / ";
+         break;
+      case BinaryOperation::BitAnd:
+         *currentStream.top() << " & ";
+         break;
+      case BinaryOperation::BitOr:
+         *currentStream.top() << " | ";
+         break;
+      case BinaryOperation::BitXor:
+         *currentStream.top() << " ^ ";
+         break;
+      case BinaryOperation::LeftShift:
+         *currentStream.top() << " << ";
+         break;
+      case BinaryOperation::RightShift:
+         *currentStream.top() << " >> ";
          break;
       default:
          throw std::logic_error("unknown binary operation");
@@ -2062,6 +2105,9 @@ void CodeGeneratingVisitor::visit(const ir::TupleExpr* te) {
 
 void CodeGeneratingVisitor::visit(const ir::UnaryExpr* ue) {
    switch (ue->getOperation()) {
+      case UnaryOperation::Invert:
+         *currentStream.top() << '~';
+         break;
       case UnaryOperation::Minus:
          *currentStream.top() << '-';
          break;

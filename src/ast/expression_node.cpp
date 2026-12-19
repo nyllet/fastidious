@@ -296,7 +296,33 @@ namespace {
 
 namespace {
 
-   /** Multiplies, adds or subtracts, saying whether the answer left long long. */
+   /**
+    * '//' or '%', which python floors where c++ truncates. A zero divisor is refused, and
+    * the smallest long long divided by -1 is a number long long does not hold.
+    */
+   bool appliedFloored(BinaryOperation operation, long long a, long long b, long long& answered) {
+      if (b == 0 || (a == std::numeric_limits<long long>::min() && b == -1)) {
+         return false;
+      }
+      const bool roundedTowardZero = a % b != 0 && (a < 0) != (b < 0);
+      answered = operation == BinaryOperation::Modulo ? a % b + (roundedTowardZero ? b : 0)
+                                                      : a / b - (roundedTowardZero ? 1 : 0);
+      return true;
+   }
+
+   /** '<<' or '>>'. A negative count is refused, and a left shift leaving long long has no value. */
+   bool appliedShift(BinaryOperation operation, long long a, long long b, long long& answered) {
+      if (b < 0) {
+         return false;
+      }
+      if (operation == BinaryOperation::RightShift) {
+         answered = b >= std::numeric_limits<long long>::digits ? (a < 0 ? -1 : 0) : a >> b;
+         return true;
+      }
+      return b < std::numeric_limits<long long>::digits && !__builtin_mul_overflow(a, 1LL << b, &answered);
+   }
+
+   /** Works a whole number operation out, saying whether the answer stayed in long long. */
    bool applied(BinaryOperation operation, long long a, long long b, long long& answered) {
       switch (operation) {
          case BinaryOperation::Plus:
@@ -306,17 +332,20 @@ namespace {
          case BinaryOperation::Star:
             return !__builtin_mul_overflow(a, b, &answered);
          case BinaryOperation::FloorDivide:
-         case BinaryOperation::Modulo: {
-            //python floors where c++ truncates. A zero divisor is refused, and the
-            //smallest long long divided by -1 is a number long long does not hold
-            if (b == 0 || (a == std::numeric_limits<long long>::min() && b == -1)) {
-               return false;
-            }
-            const bool roundedTowardZero = a % b != 0 && (a < 0) != (b < 0);
-            answered = operation == BinaryOperation::Modulo ? a % b + (roundedTowardZero ? b : 0)
-                                                            : a / b - (roundedTowardZero ? 1 : 0);
+         case BinaryOperation::Modulo:
+            return appliedFloored(operation, a, b, answered);
+         case BinaryOperation::BitAnd:
+            answered = a & b;
             return true;
-         }
+         case BinaryOperation::BitOr:
+            answered = a | b;
+            return true;
+         case BinaryOperation::BitXor:
+            answered = a ^ b;
+            return true;
+         case BinaryOperation::LeftShift:
+         case BinaryOperation::RightShift:
+            return appliedShift(operation, a, b, answered);
          case BinaryOperation::Power:
             answered = 1;
             for (long long step = 0; step < b; ++step) {
@@ -334,6 +363,28 @@ namespace {
       return value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max();
    }
 
+   /** '-x' or '~x' of a whole number worked out, or nothing where it is not one. */
+   ConstantNumber unaryValueOf(const UnaryExpr& unary) {
+      if (unary.getOperation() == UnaryOperation::Not) {
+         return {};
+      }
+      const ConstantNumber held = wholeNumberValueOf(*unary.getExpression());
+      if (!held.isConstant) {
+         return {};
+      }
+      if (unary.getOperation() == UnaryOperation::Invert) {
+         //~x is -x - 1, which fits wherever x does
+         return {
+            .isConstant = true, .exceededInt = held.exceededInt, .overflowed = held.overflowed, .value = ~held.value};
+      }
+      long long negated = 0;
+      const bool fits = !__builtin_sub_overflow(0LL, held.value, &negated);
+      return {.isConstant = true,
+              .exceededInt = held.exceededInt || (fits && leavesAnInt(negated)),
+              .overflowed = held.overflowed || !fits,
+              .value = fits ? negated : 0};
+   }
+
 }
 
 ConstantNumber wholeNumberValueOf(const ExpressionNode& expression) {
@@ -345,19 +396,7 @@ ConstantNumber wholeNumberValueOf(const ExpressionNode& expression) {
       return {.isConstant = true, .exceededInt = leavesAnInt(*held), .overflowed = false, .value = *held};
    }
    if (const auto* const unary = dynamic_cast<const UnaryExpr*>(&expression); unary != nullptr) {
-      if (unary->getOperation() != UnaryOperation::Minus) {
-         return {};
-      }
-      const ConstantNumber held = wholeNumberValueOf(*unary->getExpression());
-      if (!held.isConstant) {
-         return {};
-      }
-      long long negated = 0;
-      const bool fits = !__builtin_sub_overflow(0LL, held.value, &negated);
-      return {.isConstant = true,
-              .exceededInt = held.exceededInt || (fits && leavesAnInt(negated)),
-              .overflowed = held.overflowed || !fits,
-              .value = fits ? negated : 0};
+      return unaryValueOf(*unary);
    }
    const auto* const binary = dynamic_cast<const BinaryExpr*>(&expression);
    if (binary == nullptr) {

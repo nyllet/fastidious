@@ -31,6 +31,7 @@
 
 #include <cmath>
 #include <concepts>
+#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -129,6 +130,45 @@ namespace fastidious {
          remainder += b;
       }
       return remainder;
+   }
+
+   /**
+    * @brief python's `a << n`, for a count only a run knows.
+    *
+    * A count as wide as the number or wider is undefined behaviour in c++. python keeps
+    * every bit and c++ cannot, so what is answered is what fits - none of them, the
+    * same wrapping c++20 gives a shift that loses its top bits. A negative count throws
+    * what python raises, which is a ValueError.
+    */
+   template <std::integral Value, std::integral Count> constexpr auto shift_left(Value value, Count count) {
+      using Answer = decltype(value << count);
+      if (std::cmp_less(count, 0)) {
+         throw std::invalid_argument("negative shift count");
+      }
+      if (std::cmp_greater_equal(count, std::numeric_limits<std::make_unsigned_t<Answer>>::digits)) {
+         return Answer {0};
+      }
+      return static_cast<Answer>(static_cast<std::make_unsigned_t<Answer>>(value) << count);
+   }
+
+   /**
+    * @brief python's `a >> n`, for a count only a run knows: every bit shifted out leaves
+    * 0, or -1 for a negative number, as python answers.
+    */
+   template <std::integral Value, std::integral Count> constexpr auto shift_right(Value value, Count count) {
+      using Answer = decltype(value >> count);
+      if (std::cmp_less(count, 0)) {
+         throw std::invalid_argument("negative shift count");
+      }
+      const Answer shifted = value;
+      if (std::cmp_greater_equal(count, std::numeric_limits<Answer>::digits)) {
+         if constexpr (std::is_signed_v<Answer>) {
+            return shifted < 0 ? Answer {-1} : Answer {0};
+         } else {
+            return Answer {0};
+         }
+      }
+      return static_cast<Answer>(shifted >> count);
    }
 
    /** @brief python's `a // b` where either is a float: a float, floored. */

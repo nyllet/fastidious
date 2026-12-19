@@ -267,9 +267,47 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 "|" {
-   //only a type hint uses it so far - 'str | None' - so the grammar accepts it only
-   //there. As an operator it is bitwise or, and as a set operation it is union
-   return yy::parser::make_VBAR(driver.location);
+    return yy::parser::make_VBAR(driver.location);
+}
+
+"|=" {
+    return yy::parser::make_VBAREQUAL(driver.location);
+}
+
+"&" {
+    return yy::parser::make_AMPER(driver.location);
+}
+
+"&=" {
+    return yy::parser::make_AMPEREQUAL(driver.location);
+}
+
+"^" {
+    return yy::parser::make_CIRCUMFLEX(driver.location);
+}
+
+"^=" {
+    return yy::parser::make_CIRCUMFLEXEQUAL(driver.location);
+}
+
+"~" {
+    return yy::parser::make_TILDE(driver.location);
+}
+
+"<<" {
+    return yy::parser::make_LEFTSHIFT(driver.location);
+}
+
+"<<=" {
+    return yy::parser::make_LEFTSHIFTEQUAL(driver.location);
+}
+
+">>" {
+    return yy::parser::make_RIGHTSHIFT(driver.location);
+}
+
+">>=" {
+    return yy::parser::make_RIGHTSHIFTEQUAL(driver.location);
 }
 
 "assert" {
