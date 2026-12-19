@@ -1,0 +1,3 @@
+tests/negative/builtin_functions/abs_of_what_is_no_number.py:14.15-18 [ERROR] bad operand type for abs(): 'str'
+tests/negative/builtin_functions/abs_of_what_is_no_number.py:15.15-18 [ERROR] taking the absolute value of a bool has no effect
+tests/negative/builtin_functions/abs_of_what_is_no_number.py:16.11-13 [ERROR] abs() takes exactly one argument (2 given)

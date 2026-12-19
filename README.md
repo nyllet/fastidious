@@ -384,7 +384,8 @@ takes a function, a nested function or a lambda, and a function returning one, a
 `sorted()` and `list.sort()` with a `key=` - a lambda, a function, `len` or `str`, which
 become a c++ projection - and `reverse=True`, both as stable as python's sort,
 `min()` and `max()` of a container or of values side by side, with a `key=` too,
-`str()` and `repr()` of one value, `startswith`/`endswith`/`strip`, an empty container being false
+`abs()` as `std::abs`, `str()` and `repr()` of one value,
+`startswith`/`endswith`/`strip`, an empty container being false
 (an optional too, when what it holds is),
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
 (fastidious follows the import graph and transpiles the whole project),

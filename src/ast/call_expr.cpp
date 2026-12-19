@@ -790,6 +790,13 @@ namespace {
    /** The c++ shape a call to len, sorted or set lowers to, or nullptr for anything else. */
    std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const ArgumentListNode* arguments,
                                                           const Type& callType) {
+      if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
+         //<cmath> declares every overload, the whole number ones included
+         std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+         argumentList->append(singleArgumentOf(arguments)->cloneAsIr());
+         return std::make_unique<ir::CallExpr>(runtimeFunction("std::abs", callType, "<cmath>"),
+                                               std::move(argumentList));
+      }
       if (callee.getName() == "len" && singleArgumentOf(arguments) != nullptr) {
          return loweredLength(*singleArgumentOf(arguments));
       }
@@ -1054,6 +1061,9 @@ namespace {
       }
       if ((callee.getName() == "str" || callee.getName() == "repr")) {
          return BuiltinType::Str;
+      }
+      if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
+         return singleArgumentOf(arguments)->getType();
       }
       if (callee.getName() == "len") {
          //len() counts, so it is an int. The lowered 'argc'/'.size()' has said so all

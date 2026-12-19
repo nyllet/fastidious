@@ -2923,6 +2923,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseUnorderableArguments(*ce);
    refuseListSortArguments(*ce);
    refuseLengthOfNoLength(*ce);
+   refuseAbsOfWhatIsNoNumber(*ce);
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
 }
@@ -3063,6 +3064,28 @@ void TypeInferenceVisitor::refuseLengthOfNoLength(const CallExpr& call) {
       report_error(counted->getLocation(),
                    "len() of a tuple is its width, which is known without building it: "
                    "name the tuple first");
+   }
+}
+
+/** Refuses abs() of what is not a number, in python's words. */
+void TypeInferenceVisitor::refuseAbsOfWhatIsNoNumber(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   if (callee == nullptr || callee->getName() != "abs" || current_symbol_table->lookup("abs") != nullptr) {
+      return;
+   }
+   const ArgumentListNode* const arguments = call.getArguments();
+   const std::size_t given = arguments == nullptr ? 0 : arguments->getArguments().size();
+   if (given != 1) {
+      report_error(call.getLocation(), "abs() takes exactly one argument (" + std::to_string(given) + " given)");
+      return;
+   }
+   const ExpressionNode* const value = expressionInside(*arguments->getArguments().front());
+   const Type held = value->getType();
+   if (held.is(BuiltinType::Bool)) {
+      //clang's words: python answers 0 or 1, the bool as it is
+      report_error(value->getLocation(), "taking the absolute value of a bool has no effect");
+   } else if (!held.is(BuiltinType::Unknown) && !held.is(BuiltinType::Int) && !held.is(BuiltinType::Float)) {
+      report_error(value->getLocation(), "bad operand type for abs(): '" + describe(held) + "'");
    }
 }
 
