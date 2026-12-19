@@ -1,0 +1,2 @@
+tests/negative/datatypes/del_of_what_has_no_items_to_delete.py:14.5-7 [ERROR] list indices must be integers or slices, not str
+tests/negative/datatypes/del_of_what_has_no_items_to_delete.py:15.5-7 [ERROR] 'str' object doesn't support item deletion

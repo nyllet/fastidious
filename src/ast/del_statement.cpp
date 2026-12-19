@@ -17,12 +17,17 @@
  */
 
 #include "ast/del_statement.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/call_expr.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/expression_statement.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
+#include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
 #include "semantic_validator.hpp"
+#include "symbol.hpp"
 #include "type_inference_visitor.hpp"
 #include <memory>
 #include <set>
@@ -85,10 +90,23 @@ std::unique_ptr<ir::StatementNode> DelStatement::cloneAsIr() const {
    const auto* const access = dynamic_cast<const MemberAccessExpr*>(myTarget.get());
    const auto* const name = access == nullptr ? dynamic_cast<const NameExpr*>(myTarget.get())
                                               : dynamic_cast<const NameExpr*>(access->getRightExpression());
+   const Symbol* const holder = name->getSymbol();
+   const Type held = access != nullptr ? access->getType() : holder == nullptr ? Type() : holder->getType();
    std::unique_ptr<ir::ExpressionNode> container = std::make_unique<ir::NameExpr>(name->getName(), name->getType());
    if (access != nullptr) {
       container = std::make_unique<ir::MemberAccessExpr>(access->getLeftExpression()->cloneAsIr(), std::move(container),
                                                          access->getType());
+   }
+   if (held.is(BuiltinType::List)) {
+      //erase() past the end is undefined behaviour where python raises IndexError, so the
+      //position is asked about first
+      std::unique_ptr<ir::NameExpr> erase = std::make_unique<ir::NameExpr>("fastidious::erase_at", Type());
+      erase->setRuntimeHeader("fastidious/element.hpp");
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::move(container));
+      arguments->append(name->getSubscript()->cloneAsIr());
+      return std::make_unique<ir::ExpressionStatement>(
+         std::make_unique<ir::CallExpr>(std::move(erase), std::move(arguments)));
    }
    return std::make_unique<ir::DelStatement>(std::move(container), name->getSubscript()->cloneAsIr());
 }

@@ -42,6 +42,18 @@
 
 namespace fastidious {
 
+   /** @brief Helpers that are not part of what generated code may call. */
+   namespace detail {
+      /** Where python's position i is, counting from the end when it is negative. */
+      template <typename Container> auto elementAt(Container& container, std::ptrdiff_t index, const char* missing) {
+         const std::ptrdiff_t wanted = index < 0 ? std::ssize(container) + index : index;
+         if (wanted < 0 || wanted >= std::ssize(container)) {
+            throw std::out_of_range(missing);
+         }
+         return std::ranges::next(container.begin(), wanted);
+      }
+   }
+
    /**
     * @brief The element python's `c[i]` names, counting from the end when i is negative.
     *
@@ -109,14 +121,19 @@ namespace fastidious {
    template <typename Container> auto pop(Container&& container, std::ptrdiff_t index) {
       using Element = typename std::remove_reference_t<Container>::value_type;
 
-      const std::ptrdiff_t wanted = index < 0 ? std::ssize(container) + index : index;
-      if (wanted < 0 || wanted >= std::ssize(container)) {
-         throw std::out_of_range(container.empty() ? "pop from empty list" : "pop index out of range");
-      }
-      const auto where = std::ranges::next(container.begin(), wanted);
+      const auto where
+         = detail::elementAt(container, index, container.empty() ? "pop from empty list" : "pop index out of range");
       Element answer = std::move(*where);
       container.erase(where);
       return answer;
+   }
+
+   /**
+    * @brief python's `del c[i]`: the element removed, from anywhere, counting from the end
+    * when i is negative. It throws where python raises IndexError, in python's words.
+    */
+   template <typename Container> void erase_at(Container& container, std::ptrdiff_t index) {
+      container.erase(detail::elementAt(container, index, "list assignment index out of range"));
    }
 
    /**

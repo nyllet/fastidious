@@ -380,18 +380,6 @@ namespace {
       return field != nullptr && field->getSubscript() != nullptr ? access : nullptr;
    }
 
-   /** The container a 'del' names, for a message: a plain name, or the attribute. */
-   std::string deletedName(const DelStatement& statement) {
-      const MemberAccessExpr* const access = subscriptedAttribute(statement.getTarget());
-      const auto* const field
-         = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getRightExpression());
-      if (field != nullptr) {
-         return field->getName();
-      }
-      const auto* const named = dynamic_cast<const NameExpr*>(statement.getTarget());
-      return named == nullptr ? std::string() : named->getName();
-   }
-
    /**
     * The class body a member access reaches into, or nothing where it reaches none.
     *
@@ -3534,9 +3522,8 @@ void TypeInferenceVisitor::visit(const DelStatement* ds) {
    changeTargetBeingWalked = dynamic_cast<const NameExpr*>(ds->getTarget());
    ds->getTarget()->accept(this);
    changeTargetBeingWalked = enclosingTarget;
-   //only a dict entry can be deleted. A list would need erase-by-index and a shift,
-   //which python does too but which is a different generated shape; a bare 'del x'
-   //has no c++ meaning at all, a name being a scope's business rather than a value's
+   //a dict entry or a list element can be deleted; a bare 'del x' has no c++ meaning at
+   //all, a name being a scope's business rather than a value's
    const auto* const target = dynamic_cast<const NameExpr*>(ds->getTarget());
    const MemberAccessExpr* const entryOfAnAttribute = subscriptedAttribute(ds->getTarget());
    if (entryOfAnAttribute == nullptr && dynamic_cast<const MemberAccessExpr*>(ds->getTarget()) != nullptr) {
@@ -3548,7 +3535,7 @@ void TypeInferenceVisitor::visit(const DelStatement* ds) {
    }
    if (entryOfAnAttribute == nullptr && (target == nullptr || target->getSubscript() == nullptr)) {
       report_error(ds->getLocation(),
-                   "del removes an entry from a dict, as in 'del d[key]'. c++ has nothing to do "
+                   "del removes an entry from a dict or a list, as in 'del d[key]'. c++ has nothing to do "
                    "for a name on its own - a variable lives until its block ends");
       return;
    }
@@ -3560,9 +3547,16 @@ void TypeInferenceVisitor::visit(const DelStatement* ds) {
                         : holder == nullptr             ? Type(BuiltinType::Unknown)
                                                         : holder->getType();
    noteChangeInPlace(entryOfAnAttribute != nullptr ? static_cast<const ExpressionNode*>(entryOfAnAttribute) : target);
-   if (!container.is(BuiltinType::Dict)) {
-      report_error(ds->getLocation(), "del is only understood for a dict entry, and '" + deletedName(*ds) + "' is "
-                                         + describeWithArticle(container));
+   if (container.is(BuiltinType::List)) {
+      const auto* const subscripted = entryOfAnAttribute != nullptr
+                                       ? dynamic_cast<const NameExpr*>(entryOfAnAttribute->getRightExpression())
+                                       : target;
+      const ExpressionNode* const index = subscripted->getSubscript();
+      if (index != nullptr && !index->getType().is(BuiltinType::Int) && !index->getType().is(BuiltinType::Unknown)) {
+         report_error(ds->getLocation(), "list indices must be integers or slices, not " + describe(index->getType()));
+      }
+   } else if (!container.is(BuiltinType::Dict) && !container.is(BuiltinType::Unknown)) {
+      report_error(ds->getLocation(), "'" + describe(container) + "' object doesn't support item deletion");
    }
 }
 

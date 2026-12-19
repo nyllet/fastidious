@@ -32,13 +32,12 @@ about the generated c++ rather than about python, and is spelled out in `deletin
 own docstring.
 
 `del` on anything
- but a dict entry is refused. A bare `del x`, and `del obj.attr`, are
+ but a dict entry or a list element is refused. A bare `del x`, and `del obj.attr`, are
 refused **permanently** - a c++ variable lives until its block ends and an attribute is
 part of what the class is, so there is nothing to remove either way; see
 tests/negative/keywords/del_of_a_variable.py and
 tests/negative/attributes/deleting_an_instance_attribute.py. `del v[i]` on
-a list is a different matter and is *meant* to work, in
-tests/backlog/data_types/del_of_a_list_element.py.
+a list is tests/regression/data_types/del_of_a_list_element.py.
 """
 
 
