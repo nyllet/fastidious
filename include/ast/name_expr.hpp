@@ -60,6 +60,15 @@ namespace ir {
 
 }
 
+/** An index written out in full, '2' or '-1', or nothing where it is anything else. */
+std::optional<long long> writtenOutIndex(const ExpressionNode* index);
+
+/**
+ * The element of a tuple of that width a written-out index names, counting from the end
+ * for a negative one as python does. Nothing where it names none.
+ */
+std::optional<std::size_t> tuplePositionOf(const ExpressionNode* index, std::size_t width);
+
 class NameExpr : public ExpressionNode {
 public:
    NameExpr(const yy::location&, const SymbolTable*, const std::string&);

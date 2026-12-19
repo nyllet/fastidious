@@ -76,20 +76,6 @@ void NameExpr::accept(TypeInferenceVisitor* tiv) const {
 namespace {
 
    /**
-    * The constant index of a subscript, when it is a plain non-negative integer literal.
-    * -1 for anything else. A tuple can only be indexed by a constant in c++, since every
-    * element may have a different type, so that is the only case that can be lowered.
-    */
-   long long constantIndexOf(const ExpressionNode* subscript) {
-      const auto* const number = dynamic_cast<const NumberExpr*>(subscript);
-      if (number == nullptr) {
-         return -1;
-      }
-      const std::optional<long long> index = number->wholeNumber();
-      return index.has_value() && *index >= 0 ? *index : -1;
-   }
-
-   /**
     * Whether a subscript is a written-out index counted from the end. '-0' is not one:
     * python reads it as 0, and so does the ordinary path.
     */
@@ -123,8 +109,9 @@ std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
    const Type container = holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType();
    if (mySubscription != nullptr && container.is(BuiltinType::Tuple)) {
       //a tuple is heterogeneous, so t[0] is std::get<0>(t) rather than an index into
-      //uniform storage. SemanticValidator has already refused anything but a constant
-      const long long index = constantIndexOf(mySubscription.get());
+      //uniform storage, and its width is part of its type, so t[-1] is std::get<width - 1>.
+      //TypeInferenceVisitor has already refused an index naming no element
+      const std::size_t index = tuplePositionOf(mySubscription.get(), container.getParameters().size()).value_or(0);
       std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
       arguments->append(std::make_unique<ir::NameExpr>(generated, container));
       return std::make_unique<ir::CallExpr>(
@@ -232,13 +219,35 @@ namespace {
          return parameters.empty() ? Type(BuiltinType::Unknown) : parameters[0];
       }
       if (container.is(BuiltinType::Tuple)) {
-         const auto* const literal = dynamic_cast<const NumberExpr*>(index);
-         const std::optional<long long> at = literal == nullptr ? std::nullopt : literal->wholeNumber();
-         const bool names = at.has_value() && *at >= 0 && static_cast<std::size_t>(*at) < parameters.size();
-         return names ? parameters[static_cast<std::size_t>(*at)] : Type(BuiltinType::Unknown);
+         const std::optional<std::size_t> at = tuplePositionOf(index, parameters.size());
+         return at.has_value() ? parameters[*at] : Type(BuiltinType::Unknown);
       }
       return container;
    }
+}
+
+std::optional<long long> writtenOutIndex(const ExpressionNode* index) {
+   //'-1' is a unary minus applied to 1, not a literal of its own
+   const auto* const negated = dynamic_cast<const UnaryExpr*>(index);
+   const bool minus = negated != nullptr && negated->getOperation() == UnaryOperation::Minus;
+   const auto* const number = dynamic_cast<const NumberExpr*>(minus ? negated->getExpression() : index);
+   const std::optional<long long> written = number == nullptr ? std::nullopt : number->wholeNumber();
+   if (!written.has_value()) {
+      return std::nullopt;
+   }
+   return minus ? -*written : *written;
+}
+
+std::optional<std::size_t> tuplePositionOf(const ExpressionNode* index, std::size_t width) {
+   const std::optional<long long> written = writtenOutIndex(index);
+   if (!written.has_value()) {
+      return std::nullopt;
+   }
+   const long long position = *written < 0 ? static_cast<long long>(width) + *written : *written;
+   if (position < 0 || static_cast<std::size_t>(position) >= width) {
+      return std::nullopt;
+   }
+   return static_cast<std::size_t>(position);
 }
 
 /** Whether this is python's `__name__`, rather than a name the program declares. */

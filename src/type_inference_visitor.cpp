@@ -4131,32 +4131,19 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
    }
    //a tuple is heterogeneous, so t[i] becomes std::get<i>(t) and the index has to be
    //known while compiling: the type of the result depends on which element it is
-   const auto* const number = dynamic_cast<const NumberExpr*>(ne->getSubscript());
-   const std::optional<long long> literal = number != nullptr ? number->wholeNumber() : std::nullopt;
+   const std::optional<long long> index = writtenOutIndex(ne->getSubscript());
    const std::size_t width = container.getParameters().size();
-   //'t[-1]' is a unary minus applied to 1, not a literal -1, so it needs recognising
-   //separately to be told apart from 't[i]' - two different mistakes, two messages
-   const auto* const negated = dynamic_cast<const UnaryExpr*>(ne->getSubscript());
-   if (negated != nullptr && negated->getOperation() == UnaryOperation::Minus) {
-      report_error(ne->getLocation(),
-                   "a tuple cannot be indexed from the end. python counts backwards from -1, which "
-                   "c++ has no equivalent of for a tuple. Count from the front instead");
-      return;
-   }
-   if (!literal.has_value()) {
+   if (!index.has_value()) {
       report_error(ne->getLocation(),
                    "a tuple can only be indexed by a whole number written out in full. Use a "
                    "list where the index varies");
       return;
    }
-   //a number literal carries no sign, and a leading minus is the unary operator refused
-   //further up, so the index is never negative and the cast below is safe
-   const long long index = *literal;
-   if (static_cast<std::size_t>(index) >= width) {
-      report_error(ne->getLocation(),
-         "index " + std::to_string(index) + " is past the end of a tuple of "
-         + std::to_string(width) + ". A tuple has a fixed width, so this is an error here "
-         "rather than the IndexError python would raise while running");
+   if (!tuplePositionOf(ne->getSubscript(), width).has_value()) {
+      report_error(ne->getLocation(), "index " + std::to_string(*index) + " is past the "
+                                         + (*index < 0 ? "start" : "end") + " of a tuple of " + std::to_string(width)
+                                         + ". A tuple has a fixed width, so this is an error here rather than the "
+                                           "IndexError python would raise while running");
    }
 }
 
