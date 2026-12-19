@@ -1,0 +1,2 @@
+tests/negative/functions/unnecessary_lambda.py:19.29-34 [ERROR] Lambda may not be necessary: pass 'len' as the key
+tests/negative/functions/unnecessary_lambda.py:20.27-32 [ERROR] Lambda may not be necessary: pass 'twice' as the key

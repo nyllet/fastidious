@@ -1,0 +1,1 @@
+tests/negative/functions/lambda_called_directly.py:11.11-37 [ERROR] Lambda expression called directly. Execute the expression inline instead

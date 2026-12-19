@@ -213,6 +213,9 @@ public:
    //what a key= lets stand where nothing else may: a lambda, by the function it is the
    //key of, and a function used as a value
    std::map<const ExpressionNode*, std::string> welcomedLambdas;
+   //a lambda refused already, in pylint's words for where it stands
+   std::set<const ExpressionNode*> lambdasRefusedWhereTheyStand;
+   void refuseUnnecessaryLambda(const LambdaExpr&);
    std::set<const ExpressionNode*> namesWelcomedAsKeys;
    void validateLifetimeDunder(const FunctionDefNode&);
    void permitBaseInitialiser(const FunctionDefNode&);

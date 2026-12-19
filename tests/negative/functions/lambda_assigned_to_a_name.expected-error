@@ -1,0 +1,1 @@
+tests/negative/functions/lambda_assigned_to_a_name.py:12.13-18 [ERROR] Lambda expression assigned to a variable. Define a function using the "def" keyword instead

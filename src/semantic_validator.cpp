@@ -308,6 +308,12 @@ void SemanticValidator::refuseInstanceBoundOverAnother(const AssignStatementNode
 
 void SemanticValidator::visit(const AssignStatementNode* asn) {
    validateTrailingComment(*asn);
+   if (dynamic_cast<const LambdaExpr*>(asn->getRightExpression()) != nullptr) {
+      //**pylint says the same** - C3001 unnecessary-lambda-assignment, and a def is a nested function
+      lambdasRefusedWhereTheyStand.insert(asn->getRightExpression());
+      report_error(asn->getRightExpression()->getLocation(),
+                   "Lambda expression assigned to a variable. Define a function using the \"def\" keyword instead");
+   }
    const Type& annotation = asn->getAnnotation();
    validateType(annotation, asn->getLocation());
    //a module level name whose value is known at compile time is spelled as a constant.
@@ -512,6 +518,11 @@ void SemanticValidator::visit(const CallExpr* ce) {
          report_error(ce->getLocation(),
                       "Unnecessary dunder call to " + method->getName() + ". Use " + builtin + " built-in function.");
       }
+   }
+   if (dynamic_cast<const LambdaExpr*>(ce->getExpression()) != nullptr) {
+      //**pylint says the same** - C3002 unnecessary-direct-lambda-call
+      lambdasRefusedWhereTheyStand.insert(ce->getExpression());
+      report_error(ce->getLocation(), "Lambda expression called directly. Execute the expression inline instead");
    }
    calleeBeingWalked = dynamic_cast<const NameExpr*>(ce->getExpression());
    const MemberAccessExpr* const enclosingReached = reachedCalleeBeingWalked;
@@ -835,7 +846,7 @@ namespace {
 void SemanticValidator::refuseCallOfSomethingThatIsNotAFunction(const CallExpr& call) {
    const ExpressionNode* const callee = call.getExpression();
    if (callee == nullptr || dynamic_cast<const NameExpr*>(callee) != nullptr
-       || dynamic_cast<const MemberAccessExpr*>(callee) != nullptr) {
+       || dynamic_cast<const MemberAccessExpr*>(callee) != nullptr || lambdasRefusedWhereTheyStand.contains(callee)) {
       return;
    }
    report_error(call.getLocation(),
@@ -2940,6 +2951,38 @@ void SemanticValidator::visit(const JoinedStringExpr* jse) {
 }
 
 /**
+ * @brief Refuses a lambda that only hands its parameters on to a function.
+ *
+ * **pylint says the same** - W0108 unnecessary-lambda. The function is a projection
+ * itself, so the key can be it.
+ */
+void SemanticValidator::refuseUnnecessaryLambda(const LambdaExpr& lambda) {
+   const auto* const call = dynamic_cast<const CallExpr*>(lambda.getBody());
+   if (call == nullptr || call->getArguments() == nullptr) {
+      return;
+   }
+   const std::vector<std::string>& parameters = lambda.getParameterNames();
+   const auto& arguments = call->getArguments()->getArguments();
+   if (arguments.size() != parameters.size()) {
+      return;
+   }
+   for (std::size_t i = 0; i < arguments.size(); ++i) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments[i].get());
+      const auto* const name
+         = positional == nullptr ? nullptr : dynamic_cast<const NameExpr*>(positional->getArgument());
+      if (name == nullptr || name->getName() != parameters[i] || name->getSubscript() != nullptr) {
+         return;
+      }
+   }
+   //the function called must not be one of the parameters, nor a method of one
+   const auto* const named = dynamic_cast<const NameExpr*>(call->getExpression());
+   if (named == nullptr || named->getSubscript() != nullptr || std::ranges::contains(parameters, named->getName())) {
+      return;
+   }
+   report_error(lambda.getLocation(), "Lambda may not be necessary: pass '" + named->getName() + "' as the key");
+}
+
+/**
  * @brief A lambda, which fastidious takes only as a key so far.
  *
  * The key is called with one element, so it takes one parameter. What it uses of the
@@ -2948,10 +2991,16 @@ void SemanticValidator::visit(const JoinedStringExpr* jse) {
 void SemanticValidator::visit(const LambdaExpr* le) {
    const auto welcomed = welcomedLambdas.find(le);
    if (welcomed == welcomedLambdas.end()) {
-      report_error(le->getLocation(), "a lambda can only be the key of sorted(), list.sort(), min() or max() so far");
+      if (!lambdasRefusedWhereTheyStand.contains(le)) {
+         report_error(le->getLocation(),
+                      "a lambda can only be the key of sorted(), list.sort(), min() or max() "
+                      "until fastidious understands Callable");
+      }
    } else if (le->getParameterNames().size() != 1) {
       report_error(le->getLocation(), "the key of " + welcomed->second
                                          + "() is called with one element, so the lambda takes one parameter");
+   } else {
+      refuseUnnecessaryLambda(*le);
    }
    SymbolTable* const scope = le->getSymbolTable();
    nestedFunctions.push_back(NestedFunction {.scope = scope,
