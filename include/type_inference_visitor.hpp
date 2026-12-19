@@ -160,8 +160,9 @@ private:
    void refuseMethodAsAValue(const MemberAccessExpr& access);
    //the member access a call is about, while it is walked
    const MemberAccessExpr* methodBeingCalled {nullptr};
-   //the sorted() whose arguments are being walked, whose key is called with its elements
-   const CallExpr* sortedBeingCalled {nullptr};
+   //the sorted(), list.sort(), min() or max() whose arguments are being walked, whose key
+   //is called with its elements
+   const CallExpr* keyedCallBeingWalked {nullptr};
    //the list literal a declaration is giving a name to, while its elements are walked.
    //A list of what ends is built one object at a time, which only a statement can do
    const ListExpr* literalBeingDeclared {nullptr};
@@ -222,6 +223,8 @@ private:
    const ExpressionNode* withHeaderBeingWalked {nullptr};
    void refuseChangedOptionalParameters(const FunctionDefNode& function);
    void refuseUnwalkableArgument(const CallExpr& call);
+   void refuseUnorderableArguments(const CallExpr& call);
+   void refuseListSortArguments(const CallExpr& call);
    void refuseWalkingClassInstances(const NameExpr& callee, const std::string& className, const yy::location& loc);
    void refuseMembershipOfAClass(const std::string& className, const yy::location& loc);
    void refuseArgumentThatCannotBeChanged(const ExpressionNode& argument, bool alsoRead, const std::string& called,

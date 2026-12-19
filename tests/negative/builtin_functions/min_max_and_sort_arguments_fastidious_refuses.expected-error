@@ -1,0 +1,4 @@
+tests/negative/builtin_functions/min_max_and_sort_arguments_fastidious_refuses.py:16.18 [ERROR] sort() takes no positional arguments
+tests/negative/builtin_functions/min_max_and_sort_arguments_fastidious_refuses.py:17.5-10 [ERROR] 'sort()' orders the list it is called on, and nothing reads this one afterwards: give it a name of its own and sort that
+tests/negative/builtin_functions/min_max_and_sort_arguments_fastidious_refuses.py:18.11-13 [ERROR] min expected at least 1 argument, got 0
+tests/negative/builtin_functions/min_max_and_sort_arguments_fastidious_refuses.py:18.25-27 [ERROR] 'max()' answers one of its arguments as it is, and c++ has one type for all of them: this is a 'float' and the first is an 'int'

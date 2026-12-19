@@ -25,6 +25,7 @@
 #include "ast/joined_string_expr.hpp"
 #include "ast/keyword_argument.hpp"
 #include "ast/lambda_expr.hpp"
+#include "ast/list_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/number_expr.hpp"
@@ -298,7 +299,7 @@ namespace {
          return BuiltinType::Bool;
       }
       //these change the container and answer nothing, in both languages
-      if ((receiver.is(BuiltinType::List) && method == "append")
+      if ((receiver.is(BuiltinType::List) && (method == "append" || method == "sort"))
           || (receiver.is(BuiltinType::Set) && (method == "add" || method == "discard"))) {
          return BuiltinType::None;
       }
@@ -323,6 +324,13 @@ namespace {
       return left != nullptr && right != nullptr && left->getName() == module && right->getName() == function;
    }
 
+   /** Whether this is list.sort(), of a list or of an optional holding one. */
+   bool isListSort(const MemberAccessExpr& method) {
+      const auto* const name = dynamic_cast<const NameExpr*>(method.getRightExpression());
+      return name != nullptr && name->getName() == "sort"
+          && heldByAnOptional(method.getLeftExpression()->getType()).is(BuiltinType::List);
+   }
+
    /** Whether this member access is the module function 'random.choice'. */
    bool isRandomChoice(const MemberAccessExpr& method) {
       return isModuleFunction(method, "random", "choice");
@@ -332,6 +340,22 @@ namespace {
    Type elementTypeOfTheArgument(const ArgumentListNode* arguments) {
       const ExpressionNode* argument = walkedArgumentOf(arguments);
       return elementTypeOf(argument == nullptr ? Type() : heldByAnOptional(argument->getType()));
+   }
+
+   /** What min() or max() answers: one element of the container, or one of the values given side by side. */
+   Type minOrMaxType(const ArgumentListNode* arguments) {
+      if (walkedArgumentOf(arguments) != nullptr) {
+         return elementTypeOfTheArgument(arguments);
+      }
+      const auto* const first = arguments == nullptr || arguments->getArguments().empty()
+                                 ? nullptr
+                                 : dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+      if (first == nullptr) {
+         return {};
+      }
+      //each str is lowered as a std::string, a constant's view included, so the answer is one
+      const Type given = first->getArgument()->getType();
+      return given.is(BuiltinType::Str) ? Type(BuiltinType::Str) : given;
    }
 
    /**
@@ -449,6 +473,40 @@ namespace {
          std::move(rest));
    }
 
+   /** The key= of a call as a c++ projection, or nullptr where none was passed. */
+   std::unique_ptr<ir::ExpressionNode> loweredKey(const ArgumentListNode* arguments) {
+      const ExpressionNode* const key = keywordArgumentOf(arguments, "key");
+      const auto* const named = dynamic_cast<const NameExpr*>(key);
+      if (named != nullptr && named->getName() == "len" && named->getSymbol() == nullptr) {
+         return runtimeFunction("std::ranges::size", BuiltinType::Int, "<ranges>");
+      }
+      return key == nullptr ? nullptr : key->cloneAsIr();
+   }
+
+   /**
+    * list.sort(), which c++ has as it is. The comparison comes before the projection
+    * there, so a key on its own still names the order; a key asks for stable_sort, the
+    * order of equal elements being visible through it, as python's sort is stable.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredListSort(const MemberAccessExpr& method,
+                                                       const ArgumentListNode* arguments) {
+      std::unique_ptr<ir::ExpressionNode> key = loweredKey(arguments);
+      const auto* const reverse = dynamic_cast<const BoolExpr*>(keywordArgumentOf(arguments, "reverse"));
+      const bool reversed = reverse != nullptr && reverse->getValue();
+      std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
+      lowered->append(loweredReceiver(*method.getLeftExpression()));
+      if (reversed || key != nullptr) {
+         lowered->append(runtimeFunction(reversed ? "std::ranges::greater{}" : "std::ranges::less{}",
+                                         BuiltinType::Unknown, "<functional>"));
+      }
+      const bool stable = key != nullptr;
+      if (stable) {
+         lowered->append(std::move(key));
+      }
+      return std::make_unique<ir::CallExpr>(
+         runtimeFunction(stable ? "std::ranges::stable_sort" : "std::ranges::sort", BuiltinType::None, "<algorithm>"),
+         std::move(lowered));
+   }
    /**
     * @brief The c++ shape a method call lowers to, or nullptr when it keeps its own.
     *
@@ -568,14 +626,11 @@ namespace {
     * nothing.
     */
    void appendSortingOrder(ir::ArgumentListNode& lowered, const ArgumentListNode* arguments) {
-      const ExpressionNode* const key = keywordArgumentOf(arguments, "key");
+      std::unique_ptr<ir::ExpressionNode> key = loweredKey(arguments);
       const auto* const reverse = dynamic_cast<const BoolExpr*>(keywordArgumentOf(arguments, "reverse"));
       const bool reversed = reverse != nullptr && reverse->getValue();
-      const auto* const named = dynamic_cast<const NameExpr*>(key);
-      if (named != nullptr && named->getName() == "len" && named->getSymbol() == nullptr) {
-         lowered.append(runtimeFunction("std::ranges::size", BuiltinType::Int, "<ranges>"));
-      } else if (key != nullptr) {
-         lowered.append(key->cloneAsIr());
+      if (key != nullptr) {
+         lowered.append(std::move(key));
       } else if (reversed) {
          lowered.append(runtimeFunction("std::identity{}", BuiltinType::Unknown, "<functional>"));
       }
@@ -586,6 +641,43 @@ namespace {
 
    std::unique_ptr<ir::ExpressionNode> loweredWalked(const ExpressionNode& argument) {
       return argument.getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(argument) : loweredAsAString(argument);
+   }
+
+   /**
+    * min() or max(). Of one container it is the runtime header's, which raises on an empty
+    * one where std::ranges::min has undefined behaviour; of values side by side it is
+    * the standard library's over an initializer list, which answers a copy rather than
+    * a reference to what may be a temporary.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredMinOrMax(const std::string& which, const ArgumentListNode* arguments,
+                                                       const Type& callType) {
+      std::unique_ptr<ir::ExpressionNode> key = loweredKey(arguments);
+      std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
+      if (const ExpressionNode* const container = walkedArgumentOf(arguments); container != nullptr) {
+         lowered->append(loweredWalked(*container));
+         if (key != nullptr) {
+            lowered->append(std::move(key));
+         }
+         return std::make_unique<ir::CallExpr>(
+            runtimeFunction("fastidious::" + which, callType, "fastidious/element.hpp"), std::move(lowered));
+      }
+      std::unique_ptr<ir::ExpressionList> values = std::make_unique<ir::ExpressionList>();
+      for (const auto& argument : arguments->getArguments()) {
+         if (const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get())) {
+            values->append(loweredAsAString(*positional->getArgument()));
+         }
+      }
+      std::unique_ptr<ir::ListExpr> braced = std::make_unique<ir::ListExpr>(std::move(values), callType);
+      braced->writeAsAnInitializerList();
+      lowered->append(std::move(braced));
+      if (key == nullptr) {
+         return std::make_unique<ir::CallExpr>(runtimeFunction("std::" + which, callType, "<algorithm>"),
+                                               std::move(lowered));
+      }
+      lowered->append(runtimeFunction("std::ranges::less{}", BuiltinType::Unknown, "<functional>"));
+      lowered->append(std::move(key));
+      return std::make_unique<ir::CallExpr>(runtimeFunction("std::ranges::" + which, callType, "<algorithm>"),
+                                            std::move(lowered));
    }
 
    /** The argument of len(), in the form std::ssize counts the way python does. */
@@ -741,6 +833,9 @@ namespace {
                runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
          }
       }
+      if (callee.getName() == "min" || callee.getName() == "max") {
+         return loweredMinOrMax(callee.getName(), arguments, callType);
+      }
       if (callee.getName() == "set") {
          const ExpressionNode* argument = singleArgumentOf(arguments);
          //set() is the only way to write an empty set in python, {} being a dict. It
@@ -767,7 +862,7 @@ bool changesItsReceiver(const Type& receiver, const std::string& method) {
    //a method of an optional is a method of what it holds, and changes that
    const Type held = heldByAnOptional(receiver);
    if (held.is(BuiltinType::List)) {
-      return method == "append" || method == "pop";
+      return method == "append" || method == "pop" || method == "sort";
    }
    if (held.is(BuiltinType::Set)) {
       return method == "add" || method == "discard";
@@ -853,6 +948,9 @@ bool isLoweredMethod(const Type& receiver, const std::string& method) {
    if (receiver.is(BuiltinType::Dict)) {
       return method == "keys" || method == "values" || method == "items";
    }
+   if (receiver.is(BuiltinType::List) && method == "sort") {
+      return true;
+   }
    //a file's methods are refused by name, with a message about the shape rather than
    //about the member, so they are left to that rule
    return receiver.is(BuiltinType::File) || receiver.isWritableFile();
@@ -860,6 +958,9 @@ bool isLoweredMethod(const Type& receiver, const std::string& method) {
 
 std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
+   if (method != nullptr && isListSort(*method)) {
+      return loweredListSort(*method, myArguments.get());
+   }
    if (method != nullptr) {
       std::unique_ptr<ir::ExpressionNode> rewritten = loweredSuperCall(*method, myArguments.get(), getType());
       if (rewritten == nullptr) {
@@ -970,6 +1071,9 @@ namespace {
       if (callee.getName() == "sorted") {
          //sorted() always returns a new list, whatever it was handed
          return Type::listOf(elementTypeOfTheArgument(arguments));
+      }
+      if (callee.getName() == "min" || callee.getName() == "max") {
+         return minOrMaxType(arguments);
       }
       if (callee.getName() == "set") {
          //and set() a set of the same elements, the empty call included - which has no

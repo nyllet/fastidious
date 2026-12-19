@@ -20,15 +20,17 @@
 #include "known_names.hpp"
 #include <algorithm>
 #include <array>
+#include <string>
 #include <string_view>
 
 namespace {
 
    //what CallExpr::loweredBuiltinCall and its neighbours know how to write in c++.
    //'print', 'range' and 'open' are lowered by the statement that owns them instead
-   constexpr std::array supported {std::string_view {"len"},    std::string_view {"open"}, std::string_view {"print"},
-                                   std::string_view {"range"},  std::string_view {"repr"}, std::string_view {"set"},
-                                   std::string_view {"sorted"}, std::string_view {"str"}};
+   constexpr std::array supported {std::string_view {"len"},  std::string_view {"max"},   std::string_view {"min"},
+                                   std::string_view {"open"}, std::string_view {"print"}, std::string_view {"range"},
+                                   std::string_view {"repr"}, std::string_view {"set"},   std::string_view {"sorted"},
+                                   std::string_view {"str"}};
 
    //a stdlib name has to be recognised as a pair: 'remove' is os.remove and nothing
    //else, and a program declaring a 'remove' of its own is a different thing again
@@ -66,4 +68,10 @@ bool isSupportedModuleFunction(std::string_view module, std::string_view name) {
    return std::ranges::any_of(supportedFromModules, [module, name](const ModuleName& known) {
       return known.module == module && known.name == name && known.isAFunction;
    });
+}
+
+std::string keywordNamingNoKnownParameter(const std::string& keyword) {
+   return "'" + keyword
+        + "=' is a keyword argument, and fastidious cannot tell which parameter it names here. c++ has no keyword "
+          "arguments, so it can only be passed in the position the function declares it in";
 }

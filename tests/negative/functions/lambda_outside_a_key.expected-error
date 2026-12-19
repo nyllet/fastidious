@@ -1,1 +1,1 @@
-tests/negative/functions/lambda_outside_a_key.py:13.13-18 [ERROR] a lambda can only be the key of sorted() so far
+tests/negative/functions/lambda_outside_a_key.py:13.13-18 [ERROR] a lambda can only be the key of sorted(), list.sort(), min() or max() so far

@@ -1,0 +1,4 @@
+tests/negative/builtin_functions/min_max_and_sort_keywords_fastidious_refuses.py:13.33-35 [ERROR] sort() got an unexpected keyword argument 'cmp'
+tests/negative/builtin_functions/min_max_and_sort_keywords_fastidious_refuses.py:13.22-27 [ERROR] the key of sort() is called with one element, so the lambda takes one parameter
+tests/negative/builtin_functions/min_max_and_sort_keywords_fastidious_refuses.py:14.24-30 [ERROR] min() got an unexpected keyword argument 'reverse'
+tests/negative/builtin_functions/min_max_and_sort_keywords_fastidious_refuses.py:15.24-30 [ERROR] max()'s 'default=' is not supported yet

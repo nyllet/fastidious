@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
 
 /**
@@ -29,6 +30,9 @@
  * the statement that owns them, which is why they are named here rather than there.
  */
 bool isSupportedBuiltin(std::string_view name);
+
+/** Said of a keyword argument to a function whose parameter names were never recorded. */
+std::string keywordNamingNoKnownParameter(const std::string& keyword);
 
 /**
  * Whether fastidious has a c++ meaning for this name out of this stdlib module.

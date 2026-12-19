@@ -92,7 +92,8 @@ namespace ir {
    std::set<std::string> ListExpr::getSourceIncludes() const {
       //the spelled type is what the elements are stored AS: a list of str literals
       //is a std::vector<std::string>, and nothing else in such a program names one
-      std::set<std::string> retval = getType().getSourceIncludes();
+      std::set<std::string> retval
+         = initializerList_ ? elementType_.getSourceIncludes() : getType().getSourceIncludes();
       if (elements_ != nullptr) {
          const std::set<std::string> tmp = elements_->getSourceIncludes();
          retval.insert(tmp.begin(), tmp.end());
@@ -113,4 +114,14 @@ namespace ir {
 
 Type ListExpr::getType() const {
    return Type::listOf(getElementType());
+}
+
+namespace ir {
+   void ListExpr::writeAsAnInitializerList() {
+      initializerList_ = true;
+   }
+
+   bool ListExpr::isAnInitializerList() const {
+      return initializerList_;
+   }
 }

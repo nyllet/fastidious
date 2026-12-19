@@ -209,10 +209,10 @@ public:
    void validateCall(const CallExpr&);
    bool validateKeywordArguments(const CallExpr&, const std::string& calleeName);
    void validateEncoding(const KeywordArgument&);
-   void validateSortedKeyword(const KeywordArgument&);
-   //what sorted()'s keyword arguments let stand where nothing else may: a lambda, and a
-   //function used as a value
-   std::set<const ExpressionNode*> welcomedLambdas;
+   void validateKeyKeyword(const KeywordArgument&, const std::string& function);
+   //what a key= lets stand where nothing else may: a lambda, by the function it is the
+   //key of, and a function used as a value
+   std::map<const ExpressionNode*, std::string> welcomedLambdas;
    std::set<const ExpressionNode*> namesWelcomedAsKeys;
    void validateLifetimeDunder(const FunctionDefNode&);
    void permitBaseInitialiser(const FunctionDefNode&);

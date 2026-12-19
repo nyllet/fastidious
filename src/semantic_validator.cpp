@@ -605,33 +605,57 @@ void SemanticValidator::refuseMethodCalledOnTheClass(const CallExpr& call) {
 }
 
 /**
- * @brief The keyword arguments sorted() takes, as far as c++ can say them.
+ * @brief The keyword arguments sorted(), list.sort(), min() and max() take, as far as c++ can say them.
  *
  * The key is what c++ calls a projection, which a lambda, a function or len can be,
- * a function being one as it is. reverse picks
- * the comparison, which c++ does while compiling, so it has to be written out.
+ * a function being one as it is. reverse picks the comparison, which c++ does while
+ * compiling, so it has to be written out.
  */
-void SemanticValidator::validateSortedKeyword(const KeywordArgument& keyword) {
+void SemanticValidator::validateKeyKeyword(const KeywordArgument& keyword, const std::string& function) {
+   const bool sorts = function == "sorted" || function == "sort";
    const ExpressionNode* const value = keyword.getExpression();
    if (keyword.getKeyword() == "key") {
       const auto* const named = dynamic_cast<const NameExpr*>(value);
-      const Symbol* const function = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+      const Symbol* const declared = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
       if (dynamic_cast<const LambdaExpr*>(value) != nullptr) {
-         welcomedLambdas.insert(value);
-      } else if ((named != nullptr && named->getName() == "len" && function == nullptr)
-                 || (function != nullptr && function->isFunction())) {
+         welcomedLambdas.emplace(value, function);
+      } else if ((named != nullptr && named->getName() == "len" && declared == nullptr)
+                 || (declared != nullptr && declared->isFunction())) {
          namesWelcomedAsKeys.insert(value);
       } else {
-         report_error(value->getLocation(), "the key of sorted() can only be a lambda, a function or len so far");
+         report_error(value->getLocation(),
+                      "the key of " + function + "() can only be a lambda, a function or len so far");
       }
-   } else if (keyword.getKeyword() == "reverse") {
+   } else if (keyword.getKeyword() == "reverse" && sorts) {
       if (dynamic_cast<const BoolExpr*>(value) == nullptr) {
          report_error(value->getLocation(),
                       "'reverse=' has to be written True or False, since c++ picks the comparison while compiling");
       }
+   } else if (keyword.getKeyword() == "default" && !sorts) {
+      report_error(keyword.getLocation(), function + "()'s 'default=' is not supported yet");
    } else {
-      report_error(keyword.getLocation(), "sort() got an unexpected keyword argument '" + keyword.getKeyword() + "'");
+      report_error(keyword.getLocation(), (sorts ? std::string("sort") : function)
+                                             + "() got an unexpected keyword argument '" + keyword.getKeyword() + "'");
    }
+}
+
+namespace {
+
+   /**
+    * sorted, min, max or sort, where the call is one whose key= is checked, and empty
+    * otherwise. A sort() is taken for list.sort() whatever it is called on, which only
+    * TypeInferenceVisitor can type.
+    */
+   std::string functionTakingAKey(const CallExpr& call, const std::string& calleeName, const Symbol* calleeSymbol) {
+      if (calleeSymbol == nullptr && (calleeName == "sorted" || calleeName == "min" || calleeName == "max")) {
+         return calleeName;
+      }
+      const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+      const auto* const name
+         = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+      return name != nullptr && name->getName() == "sort" ? "sort" : "";
+   }
+
 }
 
 /**
@@ -644,6 +668,7 @@ bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std
    static const std::vector<std::string> noParameters;
    const std::vector<std::string>& parameters
       = calleeSymbol == nullptr ? noParameters : calleeSymbol->getParameterNames();
+   const std::string keyed = functionTakingAKey(call, calleeName, calleeSymbol);
    std::size_t position = 0;
    bool hasEncoding = false;
    for (const auto& argument : call.getArguments()->getArguments()) {
@@ -652,8 +677,8 @@ bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std
          ++position;
          continue;
       }
-      if (calleeName == "sorted" && calleeSymbol == nullptr) {
-         validateSortedKeyword(*keyword);
+      if (!keyed.empty()) {
+         validateKeyKeyword(*keyword, keyed);
          ++position;
          continue;
       }
@@ -669,10 +694,7 @@ bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std
       //a position against the parameters, and this one says there are none to compare
       //against - a builtin, or a method, whose parameter names were never recorded
       if (parameters.empty()) {
-         report_error(keyword->getLocation(),
-            "'" + keyword->getKeyword() + "=' is a keyword argument, and fastidious "
-            "cannot tell which parameter it names here. c++ has no keyword arguments, "
-            "so it can only be passed in the position the function declares it in");
+         report_error(keyword->getLocation(), keywordNamingNoKnownParameter(keyword->getKeyword()));
          ++position;
          continue;
       }
@@ -2918,17 +2940,18 @@ void SemanticValidator::visit(const JoinedStringExpr* jse) {
 }
 
 /**
- * @brief A lambda, which fastidious takes only as the key of sorted() so far.
+ * @brief A lambda, which fastidious takes only as a key so far.
  *
  * The key is called with one element, so it takes one parameter. What it uses of the
  * function around it is captured, as a nested function's is.
  */
 void SemanticValidator::visit(const LambdaExpr* le) {
-   if (!welcomedLambdas.contains(le)) {
-      report_error(le->getLocation(), "a lambda can only be the key of sorted() so far");
+   const auto welcomed = welcomedLambdas.find(le);
+   if (welcomed == welcomedLambdas.end()) {
+      report_error(le->getLocation(), "a lambda can only be the key of sorted(), list.sort(), min() or max() so far");
    } else if (le->getParameterNames().size() != 1) {
-      report_error(le->getLocation(),
-                   "the key of sorted() is called with one element, so the lambda takes one parameter");
+      report_error(le->getLocation(), "the key of " + welcomed->second
+                                         + "() is called with one element, so the lambda takes one parameter");
    }
    SymbolTable* const scope = le->getSymbolTable();
    nestedFunctions.push_back(NestedFunction {.scope = scope,

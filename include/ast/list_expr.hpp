@@ -38,10 +38,14 @@ namespace ir {
       std::set<std::string> getSourceIncludes() const override;
       bool isUsingCommandLineArguments() const override;
       Type getType() const override;
+      /** Written as the braces of an initializer list alone, as std::min({a, b}) takes. */
+      void writeAsAnInitializerList();
+      bool isAnInitializerList() const;
 
    private:
       std::unique_ptr<ir::ExpressionList> elements_;
       Type elementType_;
+      bool initializerList_ {false};
    };
 }
 

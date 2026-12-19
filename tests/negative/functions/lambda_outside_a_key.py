@@ -1,7 +1,7 @@
-"""Verify that a lambda anywhere but as the key of sorted() is refused
+"""Verify that a lambda anywhere but as a key is refused
 
-The key is the one place fastidious can say what the lambda's parameter is, from the
-elements being sorted. pylint asks for a def where one is assigned to a name (C3001),
+A key is the one place fastidious can say what the lambda's parameter is, from the
+elements being ordered. pylint asks for a def where one is assigned to a name (C3001),
 which a nested function now is.
 
 The expected diagnostic is checked in beside this file.

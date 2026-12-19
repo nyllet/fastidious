@@ -59,6 +59,7 @@
 #include "builtin_types.hpp"
 #include "format_spec.hpp"
 #include "diagnostic_colour.hpp"
+#include "known_names.hpp"
 #include "location.hh"
 #include "symbol.hpp"
 #include <optional>
@@ -2718,6 +2719,78 @@ void TypeInferenceVisitor::refuseManagerBuiltOutsideAWith(const CallExpr& call) 
                                        "header, as in 'with " + callee->getName() + "(...) as manager:'");
 }
 
+namespace {
+
+   /** The one positional argument of a call whose others are all keyword arguments, or nullptr. */
+   const ExpressionNode* onlyPositionalArgument(const ArgumentListNode* arguments) {
+      if (arguments == nullptr || arguments->getArguments().empty()) {
+         return nullptr;
+      }
+      const auto& all = arguments->getArguments();
+      const bool restAreKeywords = std::ranges::all_of(all | std::views::drop(1), [](const auto& argument) {
+         return dynamic_cast<const KeywordArgument*>(argument.get()) != nullptr;
+      });
+      const bool firstIsPositional = dynamic_cast<const KeywordArgument*>(all.front().get()) == nullptr;
+      return firstIsPositional && restAreKeywords ? all.front().get() : nullptr;
+   }
+
+   /** The positional arguments of a call, unwrapped. */
+   std::vector<const ExpressionNode*> positionalArguments(const ArgumentListNode* arguments) {
+      std::vector<const ExpressionNode*> retval;
+      if (arguments != nullptr) {
+         for (const auto& argument : arguments->getArguments()) {
+            if (const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get())) {
+               retval.push_back(positional->getArgument());
+            }
+         }
+      }
+      return retval;
+   }
+
+   bool hasAKey(const ArgumentListNode* arguments) {
+      return arguments != nullptr && std::ranges::any_of(arguments->getArguments(), [](const auto& argument) {
+         const auto* const named = dynamic_cast<const KeywordArgument*>(argument.get());
+         return named != nullptr && named->getKeyword() == "key";
+      });
+   }
+
+   /** Whether this is the builtin min() or max(), rather than a function of the program's own. */
+   const NameExpr* minOrMax(const CallExpr& call, const SymbolTable& scope) {
+      const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+      const bool is = callee != nullptr && (callee->getName() == "min" || callee->getName() == "max")
+                   && scope.lookup(callee->getName()) == nullptr;
+      return is ? callee : nullptr;
+   }
+
+   /** Whether this is a call whose key= is called with elements: sorted(), list.sort(), min() or max(). */
+   bool takesAKey(const CallExpr& call, const SymbolTable& scope) {
+      if (const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression())) {
+         const auto* const named = dynamic_cast<const NameExpr*>(method->getRightExpression());
+         return named != nullptr && named->getName() == "sort"
+             && heldByAnOptional(method->getLeftExpression()->getType()).is(BuiltinType::List);
+      }
+      const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+      return minOrMax(call, scope) != nullptr
+          || (callee != nullptr && callee->getName() == "sorted" && scope.lookup("sorted") == nullptr);
+   }
+
+   /**
+    * What the key of that call is handed: an element of the one container it orders, or
+    * one of the values min() and max() are given side by side.
+    */
+   Type elementTheKeyIsGiven(const CallExpr& call) {
+      if (const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression())) {
+         return elementTypeOf(heldByAnOptional(method->getLeftExpression()->getType()));
+      }
+      const std::vector<const ExpressionNode*> given = positionalArguments(call.getArguments());
+      if (given.empty()) {
+         return {};
+      }
+      return given.size() == 1 ? elementTypeOf(heldByAnOptional(given.front()->getType())) : given.front()->getType();
+   }
+
+}
+
 /** Refuses a call of a name that holds a value rather than a function or a class. */
 void TypeInferenceVisitor::refuseCallingAValue(const CallExpr& call) {
    const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
@@ -2747,11 +2820,10 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
       const bool streamed = byName != nullptr && byName->getName() == "print";
       const bool enclosingOrder = orderIsUnspecified;
       enterUnsequencedRegion(!streamed && ce->getArguments()->getArguments().size() > 1);
-      const bool sorts
-         = byName != nullptr && byName->getName() == "sorted" && current_symbol_table->lookup("sorted") == nullptr;
-      const CallExpr* const enclosingSorted = std::exchange(sortedBeingCalled, sorts ? ce : nullptr);
+      const CallExpr* const enclosingKeyed
+         = std::exchange(keyedCallBeingWalked, takesAKey(*ce, *current_symbol_table) ? ce : nullptr);
       ce->getArguments()->accept(this);
-      sortedBeingCalled = enclosingSorted;
+      keyedCallBeingWalked = enclosingKeyed;
       orderIsUnspecified = enclosingOrder;
    }
    refuseWrongArity(*ce);
@@ -2813,6 +2885,8 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    }
    refuseUncheckedWalk(*ce);
    refuseUnwalkableArgument(*ce);
+   refuseUnorderableArguments(*ce);
+   refuseListSortArguments(*ce);
    refuseLengthOfNoLength(*ce);
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
@@ -2833,23 +2907,6 @@ void TypeInferenceVisitor::refuseGeneratorOutsideAFor(const CallExpr& call) {
                 "generator():', and not yet anywhere else");
 }
 
-namespace {
-
-   /** The one positional argument of a call whose others are all keyword arguments, or nullptr. */
-   const ExpressionNode* onlyPositionalArgument(const ArgumentListNode* arguments) {
-      if (arguments == nullptr || arguments->getArguments().empty()) {
-         return nullptr;
-      }
-      const auto& all = arguments->getArguments();
-      const bool restAreKeywords = std::ranges::all_of(all | std::views::drop(1), [](const auto& argument) {
-         return dynamic_cast<const KeywordArgument*>(argument.get()) != nullptr;
-      });
-      const bool firstIsPositional = dynamic_cast<const KeywordArgument*>(all.front().get()) == nullptr;
-      return firstIsPositional && restAreKeywords ? all.front().get() : nullptr;
-   }
-
-}
-
 /**
  * @brief Refuses len(), sorted() or set() of an optional not known to hold a value.
  *
@@ -2860,7 +2917,8 @@ namespace {
 void TypeInferenceVisitor::refuseUncheckedWalk(const CallExpr& call) {
    const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
    const bool walks = callee != nullptr
-                   && (callee->getName() == "len" || callee->getName() == "sorted" || callee->getName() == "set");
+                   && (callee->getName() == "len" || callee->getName() == "sorted" || callee->getName() == "set"
+                       || callee->getName() == "min" || callee->getName() == "max");
    const ExpressionNode* const walked = walks ? onlyPositionalArgument(call.getArguments()) : nullptr;
    if (walked == nullptr) {
       return;
@@ -2879,8 +2937,9 @@ void TypeInferenceVisitor::refuseUncheckedWalk(const CallExpr& call) {
  */
 void TypeInferenceVisitor::refuseWalkingClassInstances(const NameExpr& callee, const std::string& className,
                                                        const yy::location& loc) {
-   if (callee.getName() == "sorted") {
-      report_error(loc, "'sorted()' cannot order a '" + className + "': '<' is not supported between two of them");
+   if (callee.getName() != "set") {
+      report_error(loc, "'" + callee.getName() + "()' cannot order a '" + className
+                           + "': '<' is not supported between two of them");
       return;
    }
    report_error(loc, cannotStoreAClass(BuiltinType::Set, className));
@@ -2982,7 +3041,10 @@ void TypeInferenceVisitor::refuseLengthOfNoLength(const CallExpr& call) {
  */
 void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
-   if (callee == nullptr || (callee->getName() != "sorted" && callee->getName() != "set")) {
+   if (callee == nullptr
+       || (callee->getName() != "sorted" && callee->getName() != "set" && callee->getName() != "min"
+           && callee->getName() != "max")
+       || current_symbol_table->lookup(callee->getName()) != nullptr) {
       return;
    }
    const ExpressionNode* const given = onlyPositionalArgument(call.getArguments());
@@ -3002,11 +3064,7 @@ void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    const Type element = elementTypeOf(held);
    if (!element.is(BuiltinType::Unknown)) {
       //with a key, the key is what is compared
-      const bool keyed = std::ranges::any_of(call.getArguments()->getArguments(), [](const auto& argument) {
-         const auto* const named = dynamic_cast<const KeywordArgument*>(argument.get());
-         return named != nullptr && named->getKeyword() == "key";
-      });
-      if (element.is(BuiltinType::Instance) && !keyed) {
+      if (element.is(BuiltinType::Instance) && !hasAKey(call.getArguments())) {
          refuseWalkingClassInstances(*callee, element.getClassName(), walked->getLocation());
       }
       return;
@@ -3018,6 +3076,80 @@ void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    }
    report_error(walked->getLocation(), "'" + callee->getName() + "()' walks what it is given, and "
                                           + describeWithArticle(held) + " is not iterable");
+}
+
+/**
+ * @brief Refuses min() or max() of values c++ cannot put side by side.
+ *
+ * Given two or more, they become one std::initializer_list, which holds one type: python
+ * answers whichever value it picked, as the type it was, and c++ would have to pick one
+ * type for all of them first.
+ */
+void TypeInferenceVisitor::refuseUnorderableArguments(const CallExpr& call) {
+   const NameExpr* const callee = minOrMax(call, *current_symbol_table);
+   if (callee == nullptr) {
+      return;
+   }
+   const std::vector<const ExpressionNode*> given = positionalArguments(call.getArguments());
+   if (given.empty()) {
+      report_error(call.getLocation(), callee->getName() + " expected at least 1 argument, got 0");
+      return;
+   }
+   if (given.size() == 1) {
+      return;
+   }
+   const Type first = given.front()->getType();
+   for (const ExpressionNode* const other : given) {
+      const Type type = other->getType();
+      //a constant str is a view and a literal a char array, but each is lowered as a std::string
+      const bool bothStr = type.is(BuiltinType::Str) && first.is(BuiltinType::Str);
+      if (!type.is(BuiltinType::Unknown) && !first.is(BuiltinType::Unknown) && !(type == first) && !bothStr) {
+         report_error(other->getLocation(), "'" + callee->getName() + "()' answers one of its arguments as it is, "
+                                               "and c++ has one type for all of them: this is "
+                                               + describeWithArticle(type) + " and the first is "
+                                               + describeWithArticle(first));
+         return;
+      }
+   }
+   if (first.is(BuiltinType::Instance) && !hasAKey(call.getArguments())) {
+      refuseWalkingClassInstances(*callee, first.getClassName(), given.front()->getLocation());
+   }
+}
+
+/**
+ * @brief Refuses what list.sort() does not take, and a keyword passed to a class's sort().
+ *
+ * A list built on the spot is sorted and never read again, in either language.
+ *
+ * python takes the key and reverse by name only. SemanticValidator accepted them for
+ * any method of that name, not knowing yet what it is called on; a str or a dict has
+ * no sort() at all, which refuseUnknownMethod says.
+ */
+void TypeInferenceVisitor::refuseListSortArguments(const CallExpr& call) {
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const named = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   if (named == nullptr || named->getName() != "sort" || call.getArguments() == nullptr) {
+      return;
+   }
+   const Type receiver = heldByAnOptional(method->getLeftExpression()->getType());
+   const bool ofAList = receiver.is(BuiltinType::List);
+   const ExpressionNode* const sorted = method->getLeftExpression();
+   if (ofAList
+       && (dynamic_cast<const ListExpr*>(sorted) != nullptr || dynamic_cast<const CallExpr*>(sorted) != nullptr)) {
+      report_error(sorted->getLocation(),
+                   "'sort()' orders the list it is called on, and nothing reads this one "
+                   "afterwards: give it a name of its own and sort that");
+   }
+   for (const auto& argument : call.getArguments()->getArguments()) {
+      const auto* const keyword = dynamic_cast<const KeywordArgument*>(argument.get());
+      if (ofAList && keyword == nullptr) {
+         report_error(argument->getLocation(), "sort() takes no positional arguments");
+         return;
+      }
+      if (receiver.is(BuiltinType::Instance) && keyword != nullptr) {
+         report_error(keyword->getLocation(), keywordNamingNoKnownParameter(keyword->getKeyword()));
+      }
+   }
 }
 
 /**
@@ -3662,29 +3794,25 @@ void TypeInferenceVisitor::visit(const JoinedStringExpr* jse) {
 /**
  * @brief A lambda, whose parameters are typed by the call it is handed to.
  *
- * The key of sorted() is called with each element of what is sorted, which is what mypy
- * infers for it too, so its one parameter needs no annotation.
+ * A key is called with each element of what is ordered, which is what mypy infers for
+ * it too, so its one parameter needs no annotation.
  */
 void TypeInferenceVisitor::visit(const LambdaExpr* le) {
    SymbolTable* const scope = le->getSymbolTable();
-   const ArgumentListNode* const arguments = sortedBeingCalled == nullptr ? nullptr : sortedBeingCalled->getArguments();
-   const auto* const walked = arguments == nullptr || arguments->getArguments().empty()
-                               ? nullptr
-                               : dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
-   if (walked != nullptr) {
-      const Type element = elementTypeOf(heldByAnOptional(walked->getArgument()->getType()));
+   if (keyedCallBeingWalked != nullptr) {
+      const Type element = elementTheKeyIsGiven(*keyedCallBeingWalked);
       for (const std::string& parameter : le->getParameterNames()) {
          if (Symbol* const symbol = scope->lookupInThisScope(parameter); symbol != nullptr) {
             symbol->setType(element);
          }
       }
    }
-   //a sorted() inside the body is a call of its own
-   const CallExpr* const enclosingSorted = std::exchange(sortedBeingCalled, nullptr);
+   //a keyed call inside the body is a call of its own
+   const CallExpr* const enclosingKeyed = std::exchange(keyedCallBeingWalked, nullptr);
    SymbolTable* const around = std::exchange(current_symbol_table, scope);
    le->getBody()->accept(this);
    current_symbol_table = around;
-   sortedBeingCalled = enclosingSorted;
+   keyedCallBeingWalked = enclosingKeyed;
 }
 
 void TypeInferenceVisitor::visit(const KeywordArgument* ka) {

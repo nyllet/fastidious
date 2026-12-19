@@ -1494,7 +1494,10 @@ void CodeGeneratingVisitor::visit(const ir::ListExpr* le) {
       *currentStream.top() << "{}";
       return;
    }
-   *currentStream.top() << "std::vector<" << type_to_string(le->getElementType()) << ">{";
+   if (!le->isAnInitializerList()) {
+      *currentStream.top() << "std::vector<" << type_to_string(le->getElementType()) << ">";
+   }
+   *currentStream.top() << "{";
    bool isFirst = true;
    for (const auto& i : *le->getElements()) {
       if (!isFirst) {

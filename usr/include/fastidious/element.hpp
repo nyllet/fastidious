@@ -29,11 +29,16 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <iterator>
+#include <ranges>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace fastidious {
 
@@ -93,6 +98,45 @@ namespace fastidious {
       Element answer = std::move(container.back());
       container.pop_back();
       return answer;
+   }
+
+   /**
+    * @brief python's min() of a container: its smallest element, the first of equals.
+    *
+    * std::ranges::min of an empty range is undefined behaviour where python raises
+    * ValueError, so this throws what an `except ValueError` catches instead.
+    */
+   template <typename Container, typename Key = std::identity>
+   std::ranges::range_value_t<Container> min(const Container& values, Key key = {}) {
+      if (std::ranges::empty(values)) {
+         throw std::invalid_argument("min() iterable argument is empty");
+      }
+      return *std::ranges::min_element(values, std::ranges::less {}, key);
+   }
+
+   /** The same of python's max(), which answers the first of equals as well. */
+   template <typename Container, typename Key = std::identity>
+   std::ranges::range_value_t<Container> max(const Container& values, Key key = {}) {
+      if (std::ranges::empty(values)) {
+         throw std::invalid_argument("max() iterable argument is empty");
+      }
+      return *std::ranges::max_element(values, std::ranges::less {}, key);
+   }
+
+   /** min() of a str, whose elements python calls strings of one character. */
+   template <typename Key = std::identity> std::string min(const std::string& value, Key key = {}) {
+      std::vector<std::string> letters;
+      std::ranges::transform(value, std::back_inserter(letters),
+                             [](const char letter) { return std::string(1, letter); });
+      return min(letters, key);
+   }
+
+   /** max() of a str, the same way. */
+   template <typename Key = std::identity> std::string max(const std::string& value, Key key = {}) {
+      std::vector<std::string> letters;
+      std::ranges::transform(value, std::back_inserter(letters),
+                             [](const char letter) { return std::string(1, letter); });
+      return max(letters, key);
    }
 
 }   // namespace fastidious
