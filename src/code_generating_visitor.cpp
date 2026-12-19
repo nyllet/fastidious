@@ -1151,17 +1151,19 @@ void CodeGeneratingVisitor::visit(const ir::FstringMiddleNode* fmn) {
 static std::string type_to_string(const Type& t);
 
 /**
- * A Callable, which is a parameter, and only calls what it is given while the caller
- * waits. What it is called with is passed as a function's parameters are.
+ * A Callable. A parameter only calls what it is given while the caller waits, which a
+ * std::function_ref is for; anything else owns what it holds. What it is called with is
+ * passed as a function's parameters are.
  */
-static std::string callableToString(const Type& callable) {
+static std::string callableToString(const Type& callable, bool asAParameter = false) {
    std::string arguments;
    for (const Type& argument : callable.getArgumentTypes()) {
       arguments
          += (arguments.empty() ? "" : ", ")
           + (parameterPassedByValue(argument) ? type_to_string(argument) : "const " + type_to_string(argument) + "&");
    }
-   return "std::function_ref<" + type_to_string(callable.getAnsweredType()) + "(" + arguments + ")>";
+   return std::string(asAParameter ? "std::function_ref<" : "std::copyable_function<")
+        + type_to_string(callable.getAnsweredType()) + "(" + arguments + ")>";
 }
 
 /**
@@ -1275,12 +1277,14 @@ void CodeGeneratingVisitor::writeLambda(const ir::FunctionDefNode& fdn) {
 void CodeGeneratingVisitor::writeCaptures(const Symbol* owner, const SymbolTable* around) {
    *currentStream.top() << "[";
    if (owner != nullptr && around != nullptr) {
+      //one that is returned outlives what it uses, so it keeps copies
+      const std::string by = owner->outlivesItsFunction() ? "" : "&";
       const char* separator = "";
       for (const std::string& captured : owner->getCaptures()) {
          if (staticConstants.contains(around->lookup(captured))) {
             continue;
          }
-         *currentStream.top() << separator << (captured == "self" ? "this" : "&" + captured);
+         *currentStream.top() << separator << (captured == "self" ? "this" : by + captured);
          separator = ", ";
       }
    }
@@ -1784,7 +1788,9 @@ void CodeGeneratingVisitor::visit(const ir::ParameterNode* pn) {
    //translation as well as the cheap one - and const unless the body really does change
    //it, which is what says in the signature whether the caller's value can come back
    //different
-   if (parameterPassedByValue(type) || parametersPassedByValue) {
+   if (type.is(BuiltinType::Callable)) {
+      *currentStream.top() << callableToString(type, true);
+   } else if (parameterPassedByValue(type) || parametersPassedByValue) {
       *currentStream.top() << type_to_string(type);
    } else if (pn->isChangedInPlace()) {
       *currentStream.top() << type_to_string(type) << "&";

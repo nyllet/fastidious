@@ -1139,9 +1139,20 @@ Type CallExpr::getType() const {
          return answered;
       }
    }
-   //calling a Callable answers what it is declared to answer
-   const Type called = myExpression->getType();
-   return called.is(BuiltinType::Callable) ? called.getAnsweredType() : called;
+   const Type callable = getCalledCallable();
+   return callable.is(BuiltinType::Callable) ? callable.getAnsweredType() : myExpression->getType();
+}
+
+/**
+ * A name of a function is typed by what the function answers, which may be a Callable
+ * itself; a parameter, a local or what a call answered is typed by what it holds.
+ */
+Type CallExpr::getCalledCallable() const {
+   const auto* const named = dynamic_cast<const NameExpr*>(myExpression.get());
+   const bool aValue = (named != nullptr && (named->getSymbol() == nullptr || !named->getSymbol()->isFunction()))
+                    || dynamic_cast<const CallExpr*>(myExpression.get()) != nullptr;
+   const Type called = aValue ? myExpression->getType() : Type();
+   return called.is(BuiltinType::Callable) ? called : Type();
 }
 
 namespace ir {

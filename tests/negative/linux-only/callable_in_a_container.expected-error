@@ -1,0 +1,1 @@
+tests/negative/linux-only/callable_in_a_container.py:14.5-12 [ERROR] a Callable is understood only as what a function takes or returns yet

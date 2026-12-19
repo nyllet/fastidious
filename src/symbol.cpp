@@ -229,6 +229,14 @@ void Symbol::markAsCaptured() {
    myIsCaptured = true;
 }
 
+bool Symbol::outlivesItsFunction() const {
+   return myOutlivesItsFunction;
+}
+
+void Symbol::markAsOutlivingItsFunction() {
+   myOutlivesItsFunction = true;
+}
+
 bool Symbol::isStaticMethod() const {
    return myIsStaticMethod;
 }

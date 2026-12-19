@@ -123,6 +123,8 @@ public:
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
    const ExpressionNode* getExpression() const;
    Type getType() const override;
+   /** The Callable this calls, where it calls a value rather than a function: Unknown otherwise. */
+   Type getCalledCallable() const;
 
 private:
    std::unique_ptr<ArgumentListNode> myArguments;

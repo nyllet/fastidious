@@ -207,6 +207,9 @@ public:
    /** Whether a nested function uses this name of the function around it. */
    bool isCaptured() const;
    void markAsCaptured();
+   /** Whether this nested function or lambda is returned, and so captures by copy. */
+   bool outlivesItsFunction() const;
+   void markAsOutlivingItsFunction();
    /**
     * Whether '@staticmethod' declared this method.
     *
@@ -266,6 +269,7 @@ private:
    bool myIsNestedFunction {false};
    std::vector<std::string> myCaptures;
    bool myIsCaptured {false};
+   bool myOutlivesItsFunction {false};
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};

@@ -167,6 +167,16 @@ private:
    std::map<const LambdaExpr*, std::vector<Type>> lambdaParameterTypes;
    void noteLambdasGivenToACallable(const CallExpr&);
    void refuseWrongCallableArguments(const CallExpr&);
+   void returnCallable(const ExpressionNode& returned);
+   Type callableTypeOf(const ExpressionNode& given, const Type& wanted) const;
+   void refuseReturnedFunctionsThatCaptureChanges();
+   //a function or lambda returned as a Callable, with the scope it was returned from
+   struct ReturnedFunction {
+      const Symbol* function;
+      const SymbolTable* scope;
+      const ExpressionNode* where;
+   };
+   std::vector<ReturnedFunction> returnedFunctions;
    void refuseFunctionsTheMethodDoesNotTake(const CallExpr&);
    const Symbol* functionCalled(const CallExpr&) const;
    bool refuseIncompatibleCallable(const ExpressionNode& given, const Type& wanted, std::size_t position,

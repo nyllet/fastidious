@@ -829,9 +829,6 @@ namespace {
           || dynamic_cast<const DictExpr*>(&callee) != nullptr || dynamic_cast<const TupleExpr*>(&callee) != nullptr) {
          return "a container";
       }
-      if (dynamic_cast<const CallExpr*>(&callee) != nullptr) {
-         return "what a call answered";
-      }
       return "a value worked out here";
    }
 
@@ -845,8 +842,10 @@ namespace {
  */
 void SemanticValidator::refuseCallOfSomethingThatIsNotAFunction(const CallExpr& call) {
    const ExpressionNode* const callee = call.getExpression();
+   //what a call answered may be a Callable, which only TypeInferenceVisitor can tell
    if (callee == nullptr || dynamic_cast<const NameExpr*>(callee) != nullptr
-       || dynamic_cast<const MemberAccessExpr*>(callee) != nullptr || lambdasRefusedWhereTheyStand.contains(callee)) {
+       || dynamic_cast<const MemberAccessExpr*>(callee) != nullptr || dynamic_cast<const CallExpr*>(callee) != nullptr
+       || lambdasRefusedWhereTheyStand.contains(callee)) {
       return;
    }
    report_error(call.getLocation(),
@@ -1812,7 +1811,7 @@ void SemanticValidator::validateType(const Type& type, const yy::location& loc, 
       refuseMisplacedIterator(loc, returned);
    }
    if (type.is(BuiltinType::Callable)) {
-      refuseMisplacedCallable(loc, &type == parameterAnnotation);
+      refuseMisplacedCallable(loc, &type == parameterAnnotation || returned);
    }
    if (type.is(BuiltinType::Instance)) {
       noteClassNamed(type.getClassName());
@@ -1849,18 +1848,18 @@ void SemanticValidator::refuseMisplacedIterator(const yy::location& loc, bool re
 }
 
 /**
- * @brief Refuses a Callable nothing imported, or one anywhere but a parameter's annotation.
+ * @brief Refuses a Callable nothing imported, or one anywhere but what a function takes or returns.
  *
- * A parameter only calls what it is given while the caller waits, which is what a
- * std::function_ref is for. Anywhere else what it refers to would have to outlive it.
+ * Kept in a container or an attribute, what it holds would have to be followed for
+ * how long it lives, which nothing does yet.
  */
-void SemanticValidator::refuseMisplacedCallable(const yy::location& loc, bool asAParameter) {
+void SemanticValidator::refuseMisplacedCallable(const yy::location& loc, bool asAParameterOrReturned) {
    namesUsedAnywhere.insert("Callable");
    const Symbol* const imported = current_symbol_table->lookup("Callable");
    if (imported == nullptr || imported->getImportedFrom() != "collections.abc") {
       report_error(loc, "Name 'Callable' is not defined: import it with 'from collections.abc import Callable'");
-   } else if (!asAParameter) {
-      report_error(loc, "a Callable is understood only as the type of a parameter yet");
+   } else if (!asAParameterOrReturned) {
+      report_error(loc, "a Callable is understood only as what a function takes or returns yet");
    }
 }
 
@@ -2665,6 +2664,8 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    const bool enclosingEnter = insideTheEnterMethod;
    insideTheEnterMethod = fdn->getName() == "__enter__";
    const bool enclosingGenerator = std::exchange(insideAGenerator, fdn->getReturnType().is(BuiltinType::Iterator));
+   const Type enclosingCallable
+      = std::exchange(returnedCallable, fdn->getReturnType().is(BuiltinType::Callable) ? fdn->getReturnType() : Type());
    const bool enclosingYield = std::exchange(sawAYield, false);
    const bool enclosingInsideMain = isInsideMain;
    if (fdn->isMain()) {
@@ -2736,6 +2737,7 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
                                           + "', so every path through it has to return a value");
    }
    insideAGenerator = enclosingGenerator;
+   returnedCallable = enclosingCallable;
    sawAYield = enclosingYield;
    reportUnreadLocals();
    namesUsed = enclosingNamesUsed;
@@ -3543,7 +3545,38 @@ void SemanticValidator::visit(const ReturnStatement* rs) {
    if (insideTheEnterMethod && named != nullptr && named->getName() == "self") {
       return;
    }
+   if (returnedCallable.is(BuiltinType::Callable)) {
+      welcomeReturnedFunction(*en);
+   }
    en->accept(this);
+}
+
+/**
+ * @brief Lets a function or a lambda be returned where a Callable is, keeping copies of what it uses.
+ *
+ * It outlives the function around it, whose locals a reference would outlive too.
+ */
+void SemanticValidator::welcomeReturnedFunction(const ExpressionNode& returned) {
+   if (const auto* const lambda = dynamic_cast<const LambdaExpr*>(&returned)) {
+      lambdasGivenToACallable.emplace(&returned, returnedCallable);
+      if (Symbol* const own = lambda->getSymbolTable()->lookupInThisScope(LambdaExpr::ownSymbol)) {
+         own->markAsOutlivingItsFunction();
+      }
+      return;
+   }
+   const auto* const named = dynamic_cast<const NameExpr*>(&returned);
+   Symbol* const symbol = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+   if (symbol == nullptr || named->getSubscript() != nullptr) {
+      return;
+   }
+   if (symbol->isFunction()) {
+      namesWelcomedAsValues.insert(&returned);
+      symbol->markAsOutlivingItsFunction();
+   } else if (symbol->isParameter() && symbol->getType().is(BuiltinType::Callable)) {
+      report_error(returned.getLocation(), "'" + named->getName()
+                                              + "' refers to what the caller passed, which may end with the call, "
+                                                "so it cannot be returned");
+   }
 }
 
 void SemanticValidator::visit(const AssertStatement* as) {

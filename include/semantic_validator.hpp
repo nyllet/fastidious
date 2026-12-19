@@ -92,7 +92,7 @@ public:
    void validateType(const Type&, const yy::location&, BuiltinType storedBy = BuiltinType::Unknown,
                      bool returned = false);
    void refuseMisplacedIterator(const yy::location&, bool returned);
-   void refuseMisplacedCallable(const yy::location&, bool asAParameter);
+   void refuseMisplacedCallable(const yy::location&, bool asAParameterOrReturned);
    //the annotation of the parameter being validated, the one place a Callable may stand
    const Type* parameterAnnotation {nullptr};
    void welcomeCallableArguments(const CallExpr&, const Symbol* callee);
@@ -318,6 +318,9 @@ private:
    //whether the function being walked is declared '-> Iterator[...]', and whether its
    //body has yielded yet: the two have to agree by the time the body ends
    bool insideAGenerator {false};
+   //what the function being walked is declared to return, where that is a Callable
+   Type returnedCallable;
+   void welcomeReturnedFunction(const ExpressionNode&);
    bool sawAYield {false};
    //the names the finally block being walked mentions
    std::set<std::string> namesAFinallyMentions;

@@ -2812,8 +2812,13 @@ void TypeInferenceVisitor::refuseCallingAValue(const CallExpr& call) {
 
 /** Refuses a call of a Callable that does not fit its signature, in mypy's words. */
 void TypeInferenceVisitor::refuseWrongCallableArguments(const CallExpr& call) {
-   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
-   const Type called = callee == nullptr ? Type() : callee->getType();
+   const bool ofACall = dynamic_cast<const CallExpr*>(call.getExpression()) != nullptr;
+   const Type answered = ofACall ? call.getExpression()->getType() : Type();
+   if (ofACall && !answered.is(BuiltinType::Callable) && !answered.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(), "'" + describe(answered) + "' object is not callable");
+      return;
+   }
+   const Type called = call.getCalledCallable();
    if (!called.is(BuiltinType::Callable) || call.getArguments() == nullptr) {
       return;
    }
@@ -3414,6 +3419,7 @@ void TypeInferenceVisitor::visit(const FastModuleNode* fmn) {
       i->accept(this);
    }
    reportChangesOutOfOrder();
+   refuseReturnedFunctionsThatCaptureChanges();
 }
 
 /**
@@ -3896,6 +3902,90 @@ void TypeInferenceVisitor::noteLambdasGivenToACallable(const CallExpr& call) {
 }
 
 /**
+ * @brief A function or lambda returned where a Callable is declared.
+ *
+ * A lambda's parameters are typed by the declaration. What either uses of the function
+ * around it is checked once every function has been walked, which is when the names
+ * it captures have shown whether they change.
+ */
+void TypeInferenceVisitor::returnCallable(const ExpressionNode& returned) {
+   const auto* const lambda = dynamic_cast<const LambdaExpr*>(&returned);
+   if (lambda != nullptr) {
+      lambdaParameterTypes[lambda] = currentReturnType.getArgumentTypes();
+   }
+   returned.accept(this);
+   const Type passed = callableTypeOf(returned, currentReturnType);
+   if (!passed.is(BuiltinType::Unknown) && !passed.getAnsweredType().is(BuiltinType::Unknown)
+       && !(passed == currentReturnType)) {
+      report_error(returned.getLocation(), "Incompatible return value type (got \"" + describe(passed)
+                                              + "\", expected \"" + describe(currentReturnType) + "\")");
+   }
+   const auto* const named = dynamic_cast<const NameExpr*>(&returned);
+   const Symbol* const function = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
+   if (lambda != nullptr) {
+      returnedFunctions.push_back(
+         {lambda->getSymbolTable()->lookupInThisScope(LambdaExpr::ownSymbol), current_symbol_table, &returned});
+   } else if (function != nullptr && function->isFunction()) {
+      returnedFunctions.push_back({function, current_symbol_table, &returned});
+   }
+}
+
+/**
+ * @brief Refuses a returned function that captures a name which goes on changing.
+ *
+ * It keeps a copy of each, taken where it is defined, and python reads the name when
+ * the function is called - so the two agree only about a name nothing changes. self is
+ * the object itself, which a copy would not be, and a Callable parameter only refers to
+ * what the caller passed.
+ */
+void TypeInferenceVisitor::refuseReturnedFunctionsThatCaptureChanges() {
+   for (const ReturnedFunction& returned : returnedFunctions) {
+      if (returned.function == nullptr) {
+         continue;
+      }
+      for (const std::string& captured : returned.function->getCaptures()) {
+         const Symbol* const symbol = returned.scope->lookup(captured);
+         if (captured == "self") {
+            report_error(returned.where->getLocation(),
+                         "this function uses 'self' and is returned, so it would keep a copy of the object rather "
+                         "than the object itself");
+         } else if (symbol != nullptr && symbol->isParameter() && symbol->getType().is(BuiltinType::Callable)) {
+            report_error(returned.where->getLocation(),
+                         "this function is returned, and uses '" + captured
+                            + "', which refers to what the caller passed and may end with the call");
+         } else if (symbol != nullptr && (!symbol->isAssignedOnce() || symbol->isChangedInPlace())) {
+            report_error(returned.where->getLocation(),
+                         "this function is returned, so it keeps a copy of '" + captured
+                            + "', and the name goes on changing where python would read it when the function is "
+                              "called. Give what it uses a name of its own that nothing changes");
+         }
+      }
+   }
+}
+
+/** What a function, a lambda or a Callable name passed where a Callable is wanted takes and answers. */
+Type TypeInferenceVisitor::callableTypeOf(const ExpressionNode& given, const Type& wanted) const {
+   if (const auto* const lambda = dynamic_cast<const LambdaExpr*>(&given)) {
+      const std::vector<Type> wantedArguments = wanted.getArgumentTypes();
+      std::vector<Type> taken;
+      for (std::size_t i = 0; i < lambda->getParameterNames().size(); ++i) {
+         taken.push_back(i < wantedArguments.size() ? wantedArguments[i] : Type());
+      }
+      Type passed = Type::callableOf(taken, lambda->getBody()->getType());
+      if (taken.size() != wantedArguments.size() && passed.getAnsweredType().is(BuiltinType::Unknown)) {
+         passed = Type::callableOf(taken, wanted.getAnsweredType());
+      }
+      return passed;
+   }
+   const auto* const name = dynamic_cast<const NameExpr*>(&given);
+   const Symbol* const symbol = name == nullptr ? nullptr : current_symbol_table->lookup(name->getName());
+   if (symbol != nullptr && symbol->isFunction()) {
+      return Type::callableOf(symbol->getParameterTypes(), symbol->getType());
+   }
+   return symbol != nullptr ? symbol->getType() : given.getType();
+}
+
+/**
  * @brief Refuses a function, or a lambda, that does not have the Callable's signature.
  *
  * mypy's words. A lambda takes its parameters' types from the Callable, so only what
@@ -3903,25 +3993,7 @@ void TypeInferenceVisitor::noteLambdasGivenToACallable(const CallExpr& call) {
  */
 bool TypeInferenceVisitor::refuseIncompatibleCallable(const ExpressionNode& given, const Type& wanted,
                                                       std::size_t position, const std::string& named) {
-   Type passed;
-   if (const auto* const lambda = dynamic_cast<const LambdaExpr*>(&given)) {
-      const std::vector<Type> wantedArguments = wanted.getArgumentTypes();
-      std::vector<Type> taken;
-      for (std::size_t i = 0; i < lambda->getParameterNames().size(); ++i) {
-         taken.push_back(i < wantedArguments.size() ? wantedArguments[i] : Type());
-      }
-      passed = Type::callableOf(taken, lambda->getBody()->getType());
-      if (taken.size() != wantedArguments.size() && passed.getAnsweredType().is(BuiltinType::Unknown)) {
-         passed = Type::callableOf(taken, wanted.getAnsweredType());
-      }
-   } else if (const auto* const name = dynamic_cast<const NameExpr*>(&given)) {
-      const Symbol* const symbol = current_symbol_table->lookup(name->getName());
-      if (symbol != nullptr && symbol->isFunction()) {
-         passed = Type::callableOf(symbol->getParameterTypes(), symbol->getType());
-      } else if (symbol != nullptr) {
-         passed = symbol->getType();
-      }
-   }
+   const Type passed = callableTypeOf(given, wanted);
    if (passed.is(BuiltinType::Unknown) || passed.getAnsweredType().is(BuiltinType::Unknown) || passed == wanted) {
       return false;
    }
@@ -4106,6 +4178,10 @@ void TypeInferenceVisitor::visit(const PositionalArgument* parg) {
  */
 void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
    const ExpressionNode* en = rs->getExpression();
+   if (en != nullptr && currentReturnType.is(BuiltinType::Callable)) {
+      returnCallable(*en);
+      return;
+   }
    if (en != nullptr) {
       en->accept(this);
       noteDeclaredContainer(*en, currentReturnType);
