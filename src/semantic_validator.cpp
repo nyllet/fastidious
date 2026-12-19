@@ -1956,42 +1956,73 @@ void SemanticValidator::noteLocalDeclared(const AssignStatementNode& asn, const 
    }
 }
 
+void SemanticValidator::noteNestedFunctionDeclared(const FunctionDefNode& function) {
+   const SymbolTable* const own = function.getCurrentSymbolTable();
+   if (!function.isNested() || !walkingAFunctionBody || own == nullptr || own->getParent() == nullptr) {
+      return;
+   }
+   const Symbol* const declared = own->getParent()->lookupInThisScope(function.getName());
+   if (declared != nullptr) {
+      localsDeclared.emplace(declared, DeclaredLocal {.function = &function, .path = blockPath});
+   }
+}
+
 void SemanticValidator::noteLocalRead(const Symbol* symbol) {
    if (walkingAFunctionBody && symbol != nullptr) {
       localsRead[symbol].push_back(blockPath);
    }
 }
 
-/**
- * @brief Refuses a local declared further out than every use of it.
- *
- * fastidious gives a name the block it is written in, as c++ does, so one read only
- * inside an if could be declared there, where a reader sees it beside its use. The
- * words are cppcheck's, whose variableScope asks the same of a c++ variable. A loop
- * body is not offered, since moving a declaration into one builds the value every turn,
- * and only a value that is written out is moved: anything else might be worked out
- * differently, or not at all, in the smaller block.
- */
-void SemanticValidator::refuseScopeThatCanBeReduced() {
-   for (const auto& [symbol, declared] : localsDeclared) {
-      const auto reads = localsRead.find(symbol);
-      if (reads == localsRead.end() || !symbol->isAssignedOnce()
-          || !writtenOut(declared.statement->getRightExpression())) {
-         continue;
-      }
-      const std::vector<const StatementList*> shared = sharedStart(reads->second);
+namespace {
+
+   /** The kind of the smallest block below the declaration's that holds every use, or "" if none does. */
+   std::string smallestBlockHoldingEveryUse(const std::vector<const StatementList*>& declaredIn,
+                                            const std::vector<const StatementList*>& shared) {
       std::string smallest;
-      for (std::size_t depth = declared.path.size(); depth < shared.size(); ++depth) {
+      for (std::size_t depth = declaredIn.size(); depth < shared.size(); ++depth) {
          const std::optional<BlockOwner> owner = ownerOf(*shared[depth - 1], shared[depth]);
          if (!owner.has_value() || owner->repeats) {
             break;
          }
          smallest = owner->kind;
       }
+      return smallest;
+   }
+
+}
+
+/**
+ * @brief Refuses a local declared further out than every use of it, and a nested function nothing calls.
+ *
+ * fastidious gives a name the block it is written in, as c++ does, so one read only
+ * inside an if could be declared there, where a reader sees it beside its use. The
+ * words are cppcheck's, whose variableScope asks the same of a c++ variable. A loop
+ * body is not offered, since moving a declaration into one builds the value every turn,
+ * and only a value that is written out is moved: anything else might be worked out
+ * differently, or not at all, in the smaller block. A nested function is a lambda
+ * held in a local, so the same is asked of it; an unused one is pylint's W0612.
+ */
+void SemanticValidator::refuseScopeThatCanBeReduced() {
+   for (const auto& [symbol, declared] : localsDeclared) {
+      const auto reads = localsRead.find(symbol);
+      const FunctionDefNode* const function = declared.function;
+      //a call from a sibling nested function has been refused already
+      if (function != nullptr && reads == localsRead.end() && !namesReachedFromInside.contains(symbol->getName())) {
+         report_error(function->getLocation(),
+                      "Unused variable '" + symbol->getName() + "': nothing calls this nested function, so drop it");
+         continue;
+      }
+      if (reads == localsRead.end()
+          || (function == nullptr
+              && (!symbol->isAssignedOnce() || !writtenOut(declared.statement->getRightExpression())))) {
+         continue;
+      }
+      const std::string smallest = smallestBlockHoldingEveryUse(declared.path, sharedStart(reads->second));
       if (!smallest.empty()) {
-         report_error(declared.statement->getLocation(),
-                      "The scope of the variable '" + symbol->getName() + "' can be reduced: every use of it is "
-                         "inside the " + smallest + " block, so declare it there");
+         report_error(function != nullptr ? function->getLocation() : declared.statement->getLocation(),
+                      "The scope of the " + std::string(function != nullptr ? "function" : "variable") + " '"
+                         + symbol->getName() + "' can be reduced: every use of it is inside the " + smallest
+                         + " block, so declare it there");
       }
    }
 }
@@ -2473,6 +2504,7 @@ void SemanticValidator::refuseUnannotatedParameters(const FunctionDefNode& fdn) 
 }
 
 void SemanticValidator::visit(const FunctionDefNode* fdn) {
+   noteNestedFunctionDeclared(*fdn);
    refusePassInADocumentedBody(*fdn);
    refuseCLibraryName(*fdn);
    refuseTruncatedEscape(fdn->getDocString(), fdn->getLocation());

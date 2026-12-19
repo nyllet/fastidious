@@ -241,7 +241,8 @@ few places:
   name there is a local too. Write `_name` to say it is deliberately ignored, which
   generates `[[maybe_unused]]`; and a `_name` that *is* read is refused in turn, since
   it has stopped meaning what it says. Pylint asks for this inside a function (`W0612`)
-  and not at module level, so the main-guard half is fastidious's own.
+  and not at module level, so the main-guard half is fastidious's own. A nested function
+  is a local too, so one that nothing calls is refused the same way.
 - **A function's name may only stand in front of its arguments.** Python treats a
   function as an ordinary value, so it can be printed, compared or bound to another
   name; C++ has no plain spelling for any of that here, and each shape means something

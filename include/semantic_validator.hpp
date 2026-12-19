@@ -132,6 +132,7 @@ public:
    //leading to it: one read only inside a smaller block could be declared there
    struct DeclaredLocal {
       const AssignStatementNode* statement {nullptr};
+      const FunctionDefNode* function {nullptr};
       std::vector<const StatementList*> path;
    };
    std::vector<const StatementList*> blockPath;
@@ -140,6 +141,7 @@ public:
    std::map<const Symbol*, std::vector<std::vector<const StatementList*>>> localsRead;
    void noteLocalDeclared(const AssignStatementNode&, const NameExpr* target);
    void noteLocalRead(const Symbol*);
+   void noteNestedFunctionDeclared(const FunctionDefNode&);
    //the own scope of the innermost nested function being walked, and its name
    const SymbolTable* nestedScope {nullptr};
    std::string nestedName;

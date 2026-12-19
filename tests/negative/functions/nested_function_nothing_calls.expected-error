@@ -1,0 +1,1 @@
+tests/negative/functions/nested_function_nothing_calls.py:14.5-7 [ERROR] Unused variable 'twice': nothing calls this nested function, so drop it

@@ -1,0 +1,1 @@
+tests/negative/functions/nested_function_scope_can_be_reduced.py:14.5-7 [ERROR] The scope of the function 'twice' can be reduced: every use of it is inside the if block, so declare it there
