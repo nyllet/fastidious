@@ -1,9 +1,10 @@
 """sorted() with a key, reversed, or both
 
-python's key is what c++ calls a projection, so a lambda, a function and len can each be
-one as they are - len as std::ranges::size. reverse=True is std::ranges::greater. The
-sort is stable either way round, as python's is: the ties below keep the order they
-came in. A lambda captures what it uses of the function around it by reference, as a
+python's key is what c++ calls a projection, so a lambda, a function, len and str can each
+be one as they are - len as std::ranges::size, and str as an object of the runtime header,
+since to_string is a set of overloads, which c++ cannot pass. reverse=True is
+std::ranges::greater. The sort is stable either way round, as python's is: the ties below
+keep the order they came in. A lambda captures what it uses of the function around it by reference, as a
 nested function does, and its parameter takes the element type of what is sorted.
 """
 
@@ -44,6 +45,7 @@ def main() -> None:
     print(sorted(words, key=len, reverse=True))
     print(sorted(words, reverse=True))
     print(sorted(words, key=last_letter))
+    print(sorted([10, 9, 100, 1], key=str))
     print(sorted(words, key=lambda word: word[1]))
     print(sorted("hello", key=lambda letter: letter != "l"))
     print_oldest_first([Dog("rex", 3), Dog("fido", 7), Dog("bo", 3)])

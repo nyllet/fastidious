@@ -347,6 +347,9 @@ namespace fastidious {
       }
    }
 
+   /** @brief python's str as a value, as a key is: to_string is a set of overloads, which c++ cannot pass. */
+   inline constexpr auto str = [](const auto& value) { return to_string(value); };
+
    /**
     * @brief python's sorted(): the elements of any container, in a new vector, in order.
     *
@@ -383,7 +386,7 @@ namespace fastidious {
     */
    template <typename Container, typename Key, typename Comparison = std::ranges::less>
    std::vector<std::ranges::range_value_t<Container>> sorted(const Container& values, Key key,
-                                                              Comparison comparison = {}) {
+                                                             Comparison comparison = {}) {
       std::vector<std::ranges::range_value_t<Container>> retval(values.begin(), values.end());
       std::ranges::stable_sort(retval, comparison, key);
       return retval;

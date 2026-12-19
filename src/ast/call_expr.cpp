@@ -480,6 +480,9 @@ namespace {
       if (named != nullptr && named->getName() == "len" && named->getSymbol() == nullptr) {
          return runtimeFunction("std::ranges::size", BuiltinType::Int, "<ranges>");
       }
+      if (named != nullptr && named->getName() == "str" && named->getSymbol() == nullptr) {
+         return runtimeFunction("fastidious::str", BuiltinType::Str, "fastidious/format.hpp");
+      }
       return key == nullptr ? nullptr : key->cloneAsIr();
    }
 

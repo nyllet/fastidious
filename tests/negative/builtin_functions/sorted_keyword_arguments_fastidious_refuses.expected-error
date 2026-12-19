@@ -1,5 +1,5 @@
 tests/negative/builtin_functions/sorted_keyword_arguments_fastidious_refuses.py:15.35-38 [ERROR] 'reverse=' has to be written True or False, since c++ picks the comparison while compiling
-tests/negative/builtin_functions/sorted_keyword_arguments_fastidious_refuses.py:16.31-34 [ERROR] the key of sorted() can only be a lambda, a function or len so far
+tests/negative/builtin_functions/sorted_keyword_arguments_fastidious_refuses.py:16.31-34 [ERROR] the key of sorted() can only be a lambda, a function, len or str so far
 tests/negative/builtin_functions/sorted_keyword_arguments_fastidious_refuses.py:17.31-36 [ERROR] the key of sorted() is called with one element, so the lambda takes one parameter
 tests/negative/builtin_functions/sorted_keyword_arguments_fastidious_refuses.py:18.31-36 [ERROR] the key of sorted() is called with one element, so the lambda takes one parameter
 tests/negative/builtin_functions/sorted_keyword_arguments_fastidious_refuses.py:19.27-29 [ERROR] sort() got an unexpected keyword argument 'cmp'

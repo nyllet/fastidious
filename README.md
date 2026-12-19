@@ -378,7 +378,7 @@ as `assert()` from `<cassert>` otherwise,
 a generator declared `-> Iterator[T]`, which becomes a coroutine returning
 `std::generator<T>` with `yield` as `co_yield`, walked by a `for` loop - on
 linux only for now, since libc++ on FreeBSD and macOS has no `std::generator` yet -
-`sorted()` and `list.sort()` with a `key=` - a lambda, a function or `len`, which
+`sorted()` and `list.sort()` with a `key=` - a lambda, a function, `len` or `str`, which
 become a c++ projection - and `reverse=True`, both as stable as python's sort,
 `min()` and `max()` of a container or of values side by side, with a `key=` too,
 `str()` and `repr()` of one value, `startswith`/`endswith`/`strip`, an empty container being false

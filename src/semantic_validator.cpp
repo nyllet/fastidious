@@ -630,12 +630,12 @@ void SemanticValidator::validateKeyKeyword(const KeywordArgument& keyword, const
       const Symbol* const declared = named == nullptr ? nullptr : current_symbol_table->lookup(named->getName());
       if (dynamic_cast<const LambdaExpr*>(value) != nullptr) {
          welcomedLambdas.emplace(value, function);
-      } else if ((named != nullptr && named->getName() == "len" && declared == nullptr)
+      } else if ((named != nullptr && (named->getName() == "len" || named->getName() == "str") && declared == nullptr)
                  || (declared != nullptr && declared->isFunction())) {
          namesWelcomedAsKeys.insert(value);
       } else {
          report_error(value->getLocation(),
-                      "the key of " + function + "() can only be a lambda, a function or len so far");
+                      "the key of " + function + "() can only be a lambda, a function, len or str so far");
       }
    } else if (keyword.getKeyword() == "reverse" && sorts) {
       if (dynamic_cast<const BoolExpr*>(value) == nullptr) {
