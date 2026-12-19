@@ -109,9 +109,11 @@ namespace {
       if (arguments == nullptr) {
          return;
       }
+      //a character is a char in c++, where every function here wants a str
       for (const auto& i : arguments->getArguments()) {
          if (const auto* const positional = dynamic_cast<const PositionalArgument*>(i.get()); positional != nullptr) {
-            lowered.append(positional->getArgument()->cloneAsIr());
+            const ExpressionNode& given = *positional->getArgument();
+            lowered.append(isACharacter(given) ? loweredAsAString(given) : given.cloneAsIr());
          }
       }
    }
@@ -167,7 +169,10 @@ namespace {
       if (listMethod == "append") {
          return "push_back";
       }
-      return "";
+      if (listMethod == "extend") {
+         return "append_range";
+      }
+      return listMethod == "clear" ? "clear" : "";
    }
 
    /**
@@ -183,7 +188,7 @@ namespace {
          //python's remove() raises instead, so it is deliberately not mapped here
          return "erase";
       }
-      return "";
+      return setMethod == "clear" ? "clear" : "";
    }
 
    /**
@@ -220,7 +225,7 @@ namespace {
       if (receiver.is(BuiltinType::Str)) {
          return stringMemberFor(method);
       }
-      return "";
+      return receiver.is(BuiltinType::Dict) && method == "clear" ? "clear" : "";
    }
 
    /**
@@ -269,10 +274,38 @@ namespace {
     * an empty list.
     */
    std::string runtimeListFunctionFor(const Type& receiver, const std::string& method) {
-      if (receiver.is(BuiltinType::List) && method == "pop") {
-         return "fastidious::pop";
+      if (method == "copy"
+          && (receiver.is(BuiltinType::List) || receiver.is(BuiltinType::Set) || receiver.is(BuiltinType::Dict))) {
+         return "auto";   //c++23's spelling of a copy, of whatever type it is given
       }
-      return "";
+      if (!receiver.is(BuiltinType::List)) {
+         return "";
+      }
+      if (method == "reverse") {
+         return "std::ranges::reverse";
+      }
+      const bool inTheRuntime
+         = method == "pop" || method == "insert" || method == "index" || method == "count" || method == "remove";
+      return inTheRuntime ? "fastidious::" + method : "";
+   }
+
+   /** What a list method that becomes a function answers. */
+   Type runtimeListResultFor(const Type& receiver, const std::string& method) {
+      if (method == "pop") {
+         return elementTypeOf(receiver);   //the element it took off
+      }
+      if (method == "index" || method == "count") {
+         return BuiltinType::Int;
+      }
+      return method == "copy" ? receiver : Type(BuiltinType::None);
+   }
+
+   /** The header a function runtimeListFunctionFor names comes from; none for auto, a keyword. */
+   std::string runtimeListHeaderFor(const std::string& function) {
+      if (function == "auto") {
+         return "";
+      }
+      return function.starts_with("std::") ? "<algorithm>" : "fastidious/element.hpp";
    }
 
    /**
@@ -321,15 +354,15 @@ namespace {
          return BuiltinType::Bool;
       }
       //these change the container and answer nothing, in both languages
-      if ((receiver.is(BuiltinType::List) && (method == "append" || method == "sort"))
-          || (receiver.is(BuiltinType::Set) && (method == "add" || method == "discard"))) {
+      if ((receiver.is(BuiltinType::List) && (method == "append" || method == "sort" || method == "extend"))
+          || (receiver.is(BuiltinType::Set) && (method == "add" || method == "discard")) || method == "clear") {
          return BuiltinType::None;
       }
       if (!runtimeStringFunctionFor(receiver, method).empty()) {
          return runtimeStringResultFor(method);
       }
       if (!runtimeListFunctionFor(receiver, method).empty()) {
-         return elementTypeOf(receiver);   //pop answers the element it took off
+         return runtimeListResultFor(receiver, method);
       }
       return {};
    }
@@ -462,6 +495,37 @@ namespace {
                                             std::move(argumentList));
    }
 
+   /** Whether two expressions name the same value: one name, or one attribute of one name. */
+   bool nameTheSameValue(const ExpressionNode* a, const ExpressionNode* b) {
+      const auto* const nameA = dynamic_cast<const NameExpr*>(a);
+      const auto* const nameB = dynamic_cast<const NameExpr*>(b);
+      if (nameA != nullptr || nameB != nullptr) {
+         return nameA != nullptr && nameB != nullptr && nameA->getName() == nameB->getName();
+      }
+      const auto* const memberA = dynamic_cast<const MemberAccessExpr*>(a);
+      const auto* const memberB = dynamic_cast<const MemberAccessExpr*>(b);
+      return memberA != nullptr && memberB != nullptr
+          && nameTheSameValue(memberA->getLeftExpression(), memberB->getLeftExpression())
+          && nameTheSameValue(memberA->getRightExpression(), memberB->getRightExpression());
+   }
+
+   /**
+    * What append_range() is given. A list extended with itself is copied first, since
+    * the range may not overlap the vector, where python reads the list as it was.
+    */
+   std::unique_ptr<ir::ArgumentListNode> loweredExtension(const ExpressionNode& list,
+                                                          const ArgumentListNode& arguments) {
+      const ExpressionNode* const given = singleArgumentOf(&arguments);
+      if (given == nullptr || !nameTheSameValue(&list, given)) {
+         return arguments.cloneAsIr();
+      }
+      std::unique_ptr<ir::ArgumentListNode> copied = std::make_unique<ir::ArgumentListNode>();
+      copied->append(given->cloneAsIr());
+      std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
+      lowered->append(std::make_unique<ir::CallExpr>(runtimeFunction("auto", given->getType(), ""), std::move(copied)));
+      return lowered;
+   }
+
    /** A python method as the c++ member that does the same, spelled differently. */
    std::unique_ptr<ir::ExpressionNode> loweredRenamedMember(const MemberAccessExpr& method, const std::string& python,
                                                             const std::string& member,
@@ -476,8 +540,12 @@ namespace {
       const Type answered = memberResultTypeFor(heldByTheReceiver(method.getLeftExpression()->getType()), python);
       std::unique_ptr<ir::ExpressionNode> renamed = std::make_unique<ir::MemberAccessExpr>(
          loweredReceiver(*method.getLeftExpression()), std::make_unique<ir::NameExpr>(member, answered), answered);
+      if (arguments == nullptr) {
+         return std::make_unique<ir::CallExpr>(std::move(renamed), std::make_unique<ir::ArgumentListNode>());
+      }
       return std::make_unique<ir::CallExpr>(
-         std::move(renamed), arguments == nullptr ? std::make_unique<ir::ArgumentListNode>() : arguments->cloneAsIr());
+         std::move(renamed),
+         python == "extend" ? loweredExtension(*method.getLeftExpression(), *arguments) : arguments->cloneAsIr());
    }
 
    /**
@@ -663,8 +731,17 @@ namespace {
          const Type held = heldByTheReceiver(method.getLeftExpression()->getType());
          const std::string listFunction
             = name == nullptr ? std::string() : runtimeListFunctionFor(held, name->getName());
-         if (!listFunction.empty()) {
+         if (listFunction == "fastidious::pop") {
             return loweredPop(*method.getLeftExpression(), held, arguments);
+         }
+         if (!listFunction.empty()) {
+            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+            argumentList->append(loweredReceiver(*method.getLeftExpression()));
+            appendPositionalArguments(*argumentList, arguments);
+            return std::make_unique<ir::CallExpr>(
+               runtimeFunction(listFunction, runtimeListResultFor(held, name->getName()),
+                               runtimeListHeaderFor(listFunction)),
+               std::move(argumentList));
          }
          const std::string runtime
             = name == nullptr
@@ -950,8 +1027,12 @@ namespace {
 bool changesItsReceiver(const Type& receiver, const std::string& method) {
    //a method of an optional is a method of what it holds, and changes that
    const Type held = heldByAnOptional(receiver);
+   if (method == "clear") {
+      return held.is(BuiltinType::List) || held.is(BuiltinType::Set) || held.is(BuiltinType::Dict);
+   }
    if (held.is(BuiltinType::List)) {
-      return method == "append" || method == "pop" || method == "sort";
+      return method == "append" || method == "pop" || method == "sort" || method == "extend" || method == "insert"
+          || method == "remove" || method == "reverse";
    }
    if (held.is(BuiltinType::Set)) {
       return method == "add" || method == "discard";

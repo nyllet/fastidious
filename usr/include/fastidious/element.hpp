@@ -137,6 +137,47 @@ namespace fastidious {
    }
 
    /**
+    * @brief python's `c.insert(i, value)`: the value put before position i, which counts
+    * from the end when it is negative. A position past either end is clamped to it, as
+    * python clamps it, where `insert()` would be undefined behaviour.
+    */
+   template <typename Container>
+   void insert(Container& container, std::ptrdiff_t index, std::ranges::range_value_t<Container> value) {
+      const std::ptrdiff_t size = std::ssize(container);
+      const std::ptrdiff_t at = std::clamp(index < 0 ? index + size : index, std::ptrdiff_t {0}, size);
+      container.insert(std::ranges::next(container.begin(), at), std::move(value));
+   }
+
+   /**
+    * @brief python's `c.count(value)`. The value is taken as the element type, so that a
+    * str literal compares with a std::string, which std::ranges::count will not do with
+    * a char array.
+    */
+   template <typename Container>
+   std::ptrdiff_t count(const Container& container, const std::ranges::range_value_t<Container>& value) {
+      return std::ranges::count(container, value);
+   }
+
+   /** @brief python's `c.index(value)`: where the value first is, raising ValueError where python does. */
+   template <typename Container>
+   std::ptrdiff_t index(const Container& container, const std::ranges::range_value_t<Container>& value) {
+      const auto found = std::ranges::find(container, value);
+      if (found == container.end()) {
+         throw std::invalid_argument("list.index(x): x not in list");
+      }
+      return std::ranges::distance(container.begin(), found);
+   }
+
+   /** @brief python's `c.remove(value)`: the first one taken out, raising ValueError where python does. */
+   template <typename Container> void remove(Container& container, const std::ranges::range_value_t<Container>& value) {
+      const auto found = std::ranges::find(container, value);
+      if (found == container.end()) {
+         throw std::invalid_argument("list.remove(x): x not in list");
+      }
+      container.erase(found);
+   }
+
+   /**
     * @brief python's min() of a container: its smallest element, the first of equals.
     *
     * std::ranges::min of an empty range is undefined behaviour where python raises

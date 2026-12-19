@@ -244,6 +244,10 @@ private:
    void refuseAbsOfWhatIsNoNumber(const CallExpr& call);
    void refuseWhatCannotBeStripped(const std::string& method, const CallExpr& call);
    void refuseWrongStringArguments(const std::string& method, const CallExpr& call);
+   void validateContainerMethod(const CallExpr& call);
+   void refuseWrongInsertArguments(const CallExpr& call);
+   void refuseWhatCannotExtend(const Type& list, const CallExpr& call);
+   void refuseCopyingWhatEnds(const Type& container, const yy::location& loc);
    void refuseWrongReplaceArguments(const CallExpr& call);
    void refuseWrongSplitArguments(const CallExpr& call);
    void refuseWrongJoinArguments(const CallExpr& call);

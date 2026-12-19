@@ -2939,6 +2939,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    noteWhatTheCallerDoes(*ce);
    validateFileMethod(*ce);
    validateStringMethod(*ce);
+   validateContainerMethod(*ce);
    //'set()' is a call rather than a literal - python has no empty set literal, {} being
    //a dict - so it needs catching here as well as in visit(SetExpr). This mirrors the
    //recognition in CallExpr::cloneAsIr(), which turns the same shape into an empty
@@ -3437,6 +3438,96 @@ void TypeInferenceVisitor::refuseWrongJoinArguments(const CallExpr& call) {
       report_error(call.getLocation(), "Argument 1 to \"join\" of \"str\" has incompatible type \"list["
                                           + describe(joined.getParameters().front())
                                           + "]\"; expected \"Iterable[str]\"");
+   }
+}
+
+/**
+ * Refuses what a list, set or dict method fastidious lowers cannot be given, in python's
+ * words where python raises and in mypy's where only mypy sees it. index() between a
+ * start and an end has no runtime function yet.
+ */
+void TypeInferenceVisitor::validateContainerMethod(const CallExpr& call) {
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const name = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+   if (name == nullptr) {
+      return;
+   }
+   const Type container = heldByAnOptional(method->getLeftExpression()->getType());
+   if (!container.is(BuiltinType::List) && !container.is(BuiltinType::Set) && !container.is(BuiltinType::Dict)) {
+      return;
+   }
+   const std::string& called = name->getName();
+   const std::size_t count = call.getArguments()->getArguments().size();
+   const std::string given = " (" + std::to_string(count) + " given)";
+   const bool everyContainer = called == "clear" || called == "copy";
+   if (everyContainer && count != 0) {
+      report_error(call.getLocation(), describe(container) + "." + called + "() takes no arguments" + given);
+   }
+   if (called == "copy" && count == 0) {
+      refuseCopyingWhatEnds(container, call.getLocation());
+   }
+   if (!container.is(BuiltinType::List)) {
+      return;
+   }
+   if (called == "reverse" && count != 0) {
+      report_error(call.getLocation(), "list.reverse() takes no arguments" + given);
+   } else if ((called == "extend" || called == "count" || called == "remove") && count != 1) {
+      report_error(call.getLocation(), "list." + called + "() takes exactly one argument" + given);
+   } else if (called == "index" && count != 1) {
+      report_error(call.getLocation(), count == 0 ? "index expected at least 1 argument, got 0"
+                                                  : "index() between a start and an end is not implemented yet");
+   } else if (called == "insert") {
+      refuseWrongInsertArguments(call);
+   } else if (called == "extend") {
+      refuseWhatCannotExtend(container, call);
+   }
+}
+
+/** insert() takes a position, which has to be a whole number, and the element. */
+void TypeInferenceVisitor::refuseWrongInsertArguments(const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   if (arguments.size() != 2) {
+      report_error(call.getLocation(), "insert expected 2 arguments, got " + std::to_string(arguments.size()));
+      return;
+   }
+   const Type position = expressionInside(*arguments.front())->getType();
+   if (!position.is(BuiltinType::Int) && !position.is(BuiltinType::Unknown)) {
+      report_error(call.getLocation(), "'" + describe(position) + "' object cannot be interpreted as an integer");
+   }
+}
+
+/**
+ * extend() is append_range(), which takes a list or a set of what the list holds. A
+ * tuple is no range in c++, and a str would add its chars where the list holds strs.
+ */
+void TypeInferenceVisitor::refuseWhatCannotExtend(const Type& list, const CallExpr& call) {
+   const Type given = expressionInside(*call.getArguments()->getArguments().front())->getType();
+   const Type element = list.getParameters().empty() ? Type() : list.getParameters().front();
+   if (given.is(BuiltinType::Unknown)) {
+      return;
+   }
+   const bool aRange = given.is(BuiltinType::List) || given.is(BuiltinType::Set);
+   const bool notIterable = given.is(BuiltinType::Int) || given.is(BuiltinType::Float) || given.is(BuiltinType::Bool);
+   const Type held = aRange && !given.getParameters().empty() ? given.getParameters().front() : Type();
+   if (notIterable
+       || (aRange && !held.is(BuiltinType::Unknown) && !element.is(BuiltinType::Unknown)
+           && !fitsDeclaredType(element, held))) {
+      const std::string spelled = aRange ? describe(given) + "[" + describe(held) + "]" : describe(given);
+      report_error(call.getLocation(), "Argument 1 to \"extend\" of \"list\" has incompatible type \"" + spelled
+                                          + "\"; expected \"Iterable[" + describe(element) + "]\"");
+   } else if (!aRange) {
+      report_error(call.getLocation(),
+                   "extend() is understood for a list or a set so far, and this is " + describeWithArticle(given));
+   }
+}
+
+/** A container of a class that ends with a destructor has no copy in c++. */
+void TypeInferenceVisitor::refuseCopyingWhatEnds(const Type& container, const yy::location& loc) {
+   const std::string ends = current_symbol_table->classThatEndsIn(container);
+   if (!ends.empty()) {
+      report_error(loc, "a " + describe(container) + " of '" + ends
+                           + "' cannot be copied: the class ends with a destructor, so the generated c++ has no copy "
+                             "of one");
    }
 }
 

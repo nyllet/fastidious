@@ -1,14 +1,8 @@
 """Emptying a list, a set and a dict with clear()
 
-NOT SUPPORTED YET. fastidious rejects this with
-
-    fastidious has no c++ meaning for 'list.clear()' yet
-
-and the same for a set and a dict. Each one is a member of the same name in c++ - a
-std::vector, a std::set and the Boost.MultiIndex container behind fastidious::dict all
-have `clear()` - so nothing has to be decided, only recognised: the member answers
-nothing, as python's answers None, and it can stand anywhere a method that changes the
-container can.
+Each one is a member of the same name in c++ - a std::vector, a std::set and the
+Boost.MultiIndex container behind fastidious::dict all have `clear()` - and it answers
+nothing, as python's answers None.
 
 A container emptied and filled again is here too, so that clearing is seen to leave
 something usable behind rather than only something that prints as empty.

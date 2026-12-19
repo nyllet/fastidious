@@ -138,6 +138,11 @@ namespace fastidious {
          byKey.erase(found);
       }
 
+      /** @brief Removes every entry - python's `d.clear()`. */
+      void clear() noexcept {
+         myEntries.clear();
+      }
+
       /** @brief Whether the key is present - python's `k in d`, and O(1) here too. */
       bool contains(const K& key) const {
          const auto& byKey = myEntries.template get<1>();
