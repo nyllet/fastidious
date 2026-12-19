@@ -259,6 +259,7 @@ add_library(
     src/ast/member_access_expr.cpp
     src/ast/name_expr.cpp
     src/ast/none_expr.cpp
+    src/ast/nonlocal_statement.cpp
     src/ast/number_expr.cpp
     src/ast/parameter_list.cpp
     src/ast/parameter_node.cpp

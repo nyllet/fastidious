@@ -46,6 +46,7 @@ class NoneExpr;
 class NumberExpr;
 class BreakStatement;
 class ContinueStatement;
+class NonlocalStatement;
 class PassStatement;
 class PositionalArgument;
 class AssertStatement;
@@ -92,6 +93,7 @@ protected:
    virtual void visit(const NumberExpr*) = 0;
    virtual void visit(const BreakStatement*) = 0;
    virtual void visit(const ContinueStatement*) = 0;
+   virtual void visit(const NonlocalStatement*) = 0;
    virtual void visit(const PassStatement*) = 0;
    virtual void visit(const PositionalArgument*) = 0;
    virtual void visit(const AssertStatement*) = 0;

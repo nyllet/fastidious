@@ -41,6 +41,7 @@
 #include "ast/keyword_argument.hpp"
 #include "ast/list_expr.hpp"
 #include "ast/none_expr.hpp"
+#include "ast/nonlocal_statement.hpp"
 #include "ast/number_expr.hpp"
 #include "ast/parameter_list.hpp"
 #include "ast/parameter_node.hpp"
@@ -3746,6 +3747,10 @@ void TypeInferenceVisitor::visit([[maybe_unused]] const BreakStatement* node) { 
 }
 void TypeInferenceVisitor::visit([[maybe_unused]] const ContinueStatement* node) { /* nor has a continue */
 }
+void TypeInferenceVisitor::visit([[maybe_unused]] const NonlocalStatement* node) {
+   //it names what is already there, and has no type of its own
+}
+
 void TypeInferenceVisitor::visit(
    [[maybe_unused]] const PassStatement* node) { /* a pass does nothing, so there is nothing to infer */
 }

@@ -1,0 +1,1 @@
+tests/negative/functions/nonlocal_at_module_level.py:9.1-8 [ERROR] nonlocal declaration not allowed at module level

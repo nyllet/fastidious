@@ -26,6 +26,7 @@
 #include "ast/if_statement.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
+#include "ast/nonlocal_statement.hpp"
 #include "ast/return_statement.hpp"
 #include "ast/statement_list.hpp"
 #include "ast/try_statement.hpp"
@@ -91,6 +92,9 @@ namespace {
    bool lowersToNothing(const StatementNode& statement, const SymbolTable* scope) {
       if (scope == nullptr || scope->getParent() == nullptr) {
          return false;
+      }
+      if (dynamic_cast<const NonlocalStatement*>(&statement) != nullptr) {
+         return statement.getComment().empty();
       }
       const auto* const assignment = dynamic_cast<const AssignStatementNode*>(&statement);
       const auto* const named

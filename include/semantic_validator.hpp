@@ -55,6 +55,7 @@ class NoneExpr;
 class NumberExpr;
 class BreakStatement;
 class ContinueStatement;
+class NonlocalStatement;
 class PassStatement;
 class PositionalArgument;
 class AssertStatement;
@@ -148,7 +149,17 @@ public:
       const SymbolTable* scope {nullptr};
       Symbol* symbol {nullptr};
       const FunctionDefNode* definition {nullptr};
+      std::set<std::string> nonlocals;
    };
+   //where a name used inside the nested functions was found, and how many of them, innermost
+   //first, it is outside of
+   struct FoundOutside {
+      Symbol* symbol {nullptr};
+      const SymbolTable* scope {nullptr};
+      std::size_t left {0};
+   };
+   FoundOutside findFromTheNestedFunctions(const std::string& name) const;
+   std::string nonlocalProblem(const std::string& name, const yy::location& where) const;
    std::vector<NestedFunction> nestedFunctions;
    std::set<std::string> namesReachedFromInside;
    void enterNestedFunction(const FunctionDefNode&);
@@ -220,6 +231,7 @@ public:
    void visit(const NumberExpr*) override;
    void visit(const BreakStatement*) override;
    void visit(const ContinueStatement*) override;
+   void visit(const NonlocalStatement*) override;
    void visit(const PassStatement*) override;
    void visit(const PositionalArgument*) override;
    void visit(const AssertStatement*) override;

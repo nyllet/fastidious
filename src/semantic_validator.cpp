@@ -44,6 +44,7 @@
 #include "ast/none_expr.hpp"
 #include "ast/number_expr.hpp"
 #include "ast/parameter_list.hpp"
+#include "ast/nonlocal_statement.hpp"
 #include "ast/pass_statement.hpp"
 #include "ast/positional_argument.hpp"
 #include "ast/return_statement.hpp"
@@ -2631,7 +2632,8 @@ void SemanticValidator::enterNestedFunction(const FunctionDefNode& fdn) {
    nestedFunctions.push_back(
       NestedFunction {.scope = fdn.getCurrentSymbolTable(),
                       .symbol = fdn.getCurrentSymbolTable()->getParent()->lookupInThisScope(fdn.getName()),
-                      .definition = &fdn});
+                      .definition = &fdn,
+                      .nonlocals = {}});
    if (fdn.getReturnType().is(BuiltinType::Iterator)) {
       report_error(fdn.getLocation(), "'" + fdn.getName() + "' is a generator, which a nested function cannot "
                                                             "be yet. Declare it outside the function");
@@ -2654,26 +2656,32 @@ void SemanticValidator::leaveNestedFunction() {
  * captures it too. A lambda cannot name itself. Assigning the name is refused: python
  * makes it a new local of the nested function, where c++ would see the outer one.
  */
-void SemanticValidator::captureNameOfTheEnclosingFunction(const std::string& name, const yy::location& where,
-                                                          bool assigning) {
+SemanticValidator::FoundOutside SemanticValidator::findFromTheNestedFunctions(const std::string& name) const {
    std::size_t left = 0;
-   for (const SymbolTable* scope = current_symbol_table; scope != nullptr && !nestedFunctions.empty();
-        scope = scope->getParent()) {
+   for (const SymbolTable* scope = current_symbol_table; scope != nullptr; scope = scope->getParent()) {
       if (scope->isClassScope()) {
          continue; //skipped on the way out, as lookup() does
       }
-      Symbol* const found = scope->lookupInThisScope(name);
-      if (found != nullptr) {
-         if (left != 0 && scope->getParent() != nullptr) {
-            namesReachedFromInside.insert(name);
-            refuseOrCapture(*found, where, assigning,
-                            std::span(nestedFunctions).subspan(nestedFunctions.size() - left));
-         }
-         return;
+      if (Symbol* const found = scope->lookupInThisScope(name); found != nullptr) {
+         return FoundOutside {.symbol = found, .scope = scope, .left = left};
       }
       if (left < nestedFunctions.size() && scope == nestedFunctions[nestedFunctions.size() - 1 - left].scope) {
          ++left;
       }
+   }
+   return FoundOutside {.left = left};
+}
+
+void SemanticValidator::captureNameOfTheEnclosingFunction(const std::string& name, const yy::location& where,
+                                                          bool assigning) {
+   if (nestedFunctions.empty()) {
+      return;
+   }
+   const FoundOutside found = findFromTheNestedFunctions(name);
+   if (found.symbol != nullptr && found.left != 0 && found.scope->getParent() != nullptr) {
+      namesReachedFromInside.insert(name);
+      refuseOrCapture(*found.symbol, where, assigning,
+                      std::span(nestedFunctions).subspan(nestedFunctions.size() - found.left));
    }
 }
 
@@ -2685,11 +2693,16 @@ void SemanticValidator::refuseOrCapture(Symbol& found, const yy::location& where
    if (std::ranges::any_of(capturing, [&found](const auto& nested) { return nested.symbol == &found; })) {
       report_error(where, "'" + name + "' calls itself, which a nested function cannot do yet. "
                                        "Declare it outside the function");
-   } else if (assigning) {
+   } else if (assigning && !capturing.back().nonlocals.contains(name)) {
       report_error(where, "'" + name + "' belongs to the function '" + innermost.getName()
                              + "' is nested in, and assigning it there makes a new local in python. Give that one "
-                               "another name: 'nonlocal' is not supported yet");
+                               "another name, or write 'nonlocal "
+                             + name + "' to assign the outer one");
    } else {
+      if (assigning) {
+         //the declaration the function around writes depends on knowing it changes
+         found.markAssignedAgain();
+      }
       found.markAsCaptured();
       for (const NestedFunction& nested : capturing) {
          nested.symbol->addCapture(name);
@@ -3200,6 +3213,80 @@ void SemanticValidator::requireEnclosingLoop(const yy::location& loc, const std:
    } else if (loopDepth == 0) {
       report_error(loc, keyword + " can only be written inside a for or a while loop");
    }
+}
+
+namespace {
+
+   bool isAbove(const yy::position& first, const yy::position& second) {
+      return first.line < second.line || (first.line == second.line && first.column < second.column);
+   }
+
+   /** Whether a function, rather than the module, binds the name somewhere around the scope. */
+   bool aFunctionBinds(const SymbolTable* scope, const std::string& name) {
+      for (; scope != nullptr && scope->getParent() != nullptr; scope = scope->getParent()) {
+         if (!scope->isClassScope() && scope->lookupInThisScope(name) != nullptr) {
+            return true;
+         }
+      }
+      return false;
+   }
+
+}
+
+/**
+ * @brief Lets a nested function assign the names it declares nonlocal.
+ *
+ * The lambda already captures them by reference, so what is left is refusing what python
+ * refuses. A refused name is not reported again as one left unread or assigned.
+ */
+void SemanticValidator::visit(const NonlocalStatement* statement) {
+   for (const std::string& name : statement->getNames()) {
+      const std::string problem = nonlocalProblem(name, statement->getLocation());
+      if (!problem.empty()) {
+         report_error(statement->getLocation(), problem);
+         namesUsed.insert(name);
+         namesReachedFromInside.insert(name);
+      }
+      if (!nestedFunctions.empty()) {
+         nestedFunctions.back().nonlocals.insert(name);
+      }
+   }
+}
+
+/**
+ * @brief What is wrong with declaring the name nonlocal here, or nothing.
+ *
+ * python's own words, and one of fastidious's: a name the function around binds only
+ * below the def is one c++ cannot capture.
+ */
+std::string SemanticValidator::nonlocalProblem(const std::string& name, const yy::location& where) const {
+   const FoundOutside found = findFromTheNestedFunctions(name);
+   const bool boundByAFunction = found.symbol != nullptr && found.scope->getParent() != nullptr;
+   const std::string below = nestedFunctions.empty() ? "" : "'" + name + "' is declared below the nested function '";
+   if (boundByAFunction && (found.left == 0 || nestedFunctions.empty())) {
+      if (found.symbol->isParameter()) {
+         return "name '" + name + "' is parameter and nonlocal";
+      }
+      if (isAbove(found.symbol->getFirstLocation().begin, where.begin)) {
+         return "name '" + name + "' is assigned to before nonlocal declaration";
+      }
+      if (!nestedFunctions.empty() && aFunctionBinds(nestedFunctions.back().scope->getParent(), name)) {
+         return below + nestedFunctions.back().definition->getName()
+              + "', and c++ can only capture a name declared above it. Declare it first";
+      }
+      return "no binding for nonlocal '" + name + "' found";
+   }
+   if (!boundByAFunction || nestedFunctions.empty()) {
+      return "no binding for nonlocal '" + name + "' found";
+   }
+   if (namesUsed.contains(name)) {
+      return "name '" + name + "' is used prior to nonlocal declaration";
+   }
+   const FunctionDefNode& outermost = *nestedFunctions[nestedFunctions.size() - found.left].definition;
+   if (!isAbove(found.symbol->getFirstLocation().begin, outermost.getLocation().begin)) {
+      return below + outermost.getName() + "', and c++ can only capture a name declared above it. Declare it first";
+   }
+   return "";
 }
 
 void SemanticValidator::visit([[maybe_unused]] const PassStatement* node) {

@@ -2,8 +2,8 @@
 
 python makes an assigned name a local of the function it is assigned in, so a nested
 function assigning one has a new local of its own, and adding to one raises
-UnboundLocalError. The lambda it becomes would change the outer one instead. 'nonlocal'
-is what says the outer one is meant, and it is not supported yet.
+UnboundLocalError. The lambda it becomes would change the outer one instead, which is
+what 'nonlocal' says - so the message offers it.
 
 The expected diagnostic is checked in beside this file.
 """

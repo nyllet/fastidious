@@ -1,0 +1,5 @@
+tests/negative/functions/nonlocal_python_refuses.py:16.9-16 [ERROR] name 'value' is parameter and nonlocal
+tests/negative/functions/nonlocal_python_refuses.py:26.9-16 [ERROR] no binding for nonlocal 'missing' found
+tests/negative/functions/nonlocal_python_refuses.py:37.9-16 [ERROR] no binding for nonlocal 'LIMIT' found
+tests/negative/functions/nonlocal_python_refuses.py:48.9-16 [ERROR] name 'count' is used prior to nonlocal declaration
+tests/negative/functions/nonlocal_python_refuses.py:60.9-16 [ERROR] name 'total' is assigned to before nonlocal declaration

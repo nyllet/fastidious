@@ -70,6 +70,7 @@
     #include "ast/number_expr.hpp"
     #include "ast/parameter_list.hpp"
     #include "ast/parameter_node.hpp"
+    #include "ast/nonlocal_statement.hpp"
     #include "ast/pass_statement.hpp"
     #include "ast/positional_argument.hpp"
     #include "ast/return_statement.hpp"
@@ -185,7 +186,7 @@
 %token IF IMPORT IN IS
 %token LBRACE LESS LESSEQUAL LSQB LPAR
 %token MINEQUAL MINUS
-%token NEWLINE NL NONE NOT NOTEQUAL
+%token NEWLINE NL NONE NONLOCAL NOT NOTEQUAL
 %token OR
 %token PASS PLUS PLUSEQUAL
 %token RARROW RBRACE RSQB RETURN RPAR
@@ -213,6 +214,7 @@
 %type <ClassBody> class_body
 %type <std::unique_ptr<FunctionDefNode>> function_def
 %type <std::unique_ptr<ImportStatement>> import_statement
+%type <std::vector<std::string>> nonlocal_names
 %type <std::unique_ptr<JoinedStringExpr>> joined_string
 %type <std::unique_ptr<ListExpr>> list_literal
 %type <std::unique_ptr<ParameterNode>> parameter
@@ -370,6 +372,10 @@ program_statement:
        error(@1, "a module holds declarations, so this statement has to be inside a function - put it in main()");
        $$ = std::make_unique<ExpressionStatement>(@1, std::move($1));
        $$->add_comment(std::move($2));
+    }
+    | NONLOCAL nonlocal_names end_of_line {
+       error(@1, "nonlocal declaration not allowed at module level");
+       $$ = nullptr;
     }
 ;
 
@@ -782,6 +788,10 @@ statement:
         $$ = std::make_unique<DelStatement>(@1, std::move($2));
         $$->add_comment(std::move($3));
      }
+     | NONLOCAL nonlocal_names end_of_line {
+        $$ = std::make_unique<NonlocalStatement>(@1, std::move($2));
+        $$->add_comment(std::move($3));
+     }
      | PASS end_of_line {
         $$ = std::make_unique<PassStatement>(@1);
         $$->add_comment(std::move($2));
@@ -1053,6 +1063,16 @@ optional_base_class:
        error(@4, "a class derives from one other class here: deriving from more than one is not understood yet");
        driver.lexer_state.baseOfClassBeingOpened = $2;
        $$ = driver.lexer_state.baseOfClassBeingOpened;
+    }
+;
+
+nonlocal_names:
+    NAME {
+       $$ = std::vector<std::string>{std::move($1)};
+    }
+   | nonlocal_names COMMA NAME {
+       $$ = std::move($1);
+       $$.push_back(std::move($3));
     }
 ;
 

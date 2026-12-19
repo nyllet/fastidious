@@ -54,6 +54,7 @@ class NoneExpr;
 class NumberExpr;
 class BreakStatement;
 class ContinueStatement;
+class NonlocalStatement;
 class PassStatement;
 class PositionalArgument;
 class AssertStatement;
@@ -109,6 +110,7 @@ public:
    void visit(const NumberExpr*) override;
    void visit(const BreakStatement*) override;
    void visit(const ContinueStatement*) override;
+   void visit(const NonlocalStatement*) override;
    void visit(const PassStatement*) override;
    void visit(const PositionalArgument*) override;
    void visit(const AssertStatement*) override;

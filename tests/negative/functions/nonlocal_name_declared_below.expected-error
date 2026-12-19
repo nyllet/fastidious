@@ -1,0 +1,1 @@
+tests/negative/functions/nonlocal_name_declared_below.py:15.9-16 [ERROR] 'total' is declared below the nested function 'reset', and c++ can only capture a name declared above it. Declare it first
