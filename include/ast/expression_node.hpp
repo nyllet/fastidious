@@ -49,6 +49,12 @@ public:
    virtual ~ExpressionNode() override;   //a key function, see -Wweak-vtables
    virtual std::unique_ptr<ir::ExpressionNode> cloneAsIr() const = 0;
    virtual Type getType() const = 0;
+   /** Whether the source wrote this between brackets, which python reads as one operand. */
+   bool isBracketed() const;
+   void markBracketed();
+
+private:
+   bool myIsBracketed {false};
 };
 
 /**

@@ -385,34 +385,6 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    }
 }
 
-/**
- * @brief Refuse 'a == b == c', which the two languages read differently.
- *
- * python asks that every link holds; c++ compares the first answer to the next value,
- * so 'a == b == c' is '(a == b) == c' and a bool is compared with a number. The two
- * agree on some values and not others - '1 == 1 == 1' is true either way where
- * '2 == 2 == 1' is false in python and true in c++ - which makes it a silent wrong
- * answer rather than a failure. -Werror=parentheses happens to catch today's spelling,
- * but a warning is not what should stand between an author and a different program.
- *
- * Rewriting it as 'a == b && b == c' is not what python means either: python reads
- * 'b' once and that reads it twice. Brackets cannot be told apart from the absence of
- * them, the grammar handing back what they held - so '(a == b) == c' written out is
- * refused too, which is the conservative half of a choice that has to be made one way.
- */
-void SemanticValidator::refuseChainedComparison(const BinaryExpr& be) {
-   if (!isAComparison(be.getOperation())) {
-      return;
-   }
-   for (const ExpressionNode* side : {be.getLeftExpression(), be.getRightExpression()}) {
-      const auto* const nested = dynamic_cast<const BinaryExpr*>(side);
-      if (nested != nullptr && isAComparison(nested->getOperation())) {
-         report_error(be.getLocation(), "a comparison cannot be chained yet: compare two values at a time");
-         return;
-      }
-   }
-}
-
 namespace {
 
    /** Whether this value is written out in full, which is what pylint calls a constant. */
@@ -469,7 +441,6 @@ void SemanticValidator::refuseComparisonWithItself(const BinaryExpr& be) {
 void SemanticValidator::visit(const BinaryExpr* be) {
    //the rule about what 'is' may compare lives in TypeInferenceVisitor: it has to let
    //'x is None' through when x is an optional, and a name has no type until that pass
-   refuseChainedComparison(*be);
    refuseComparisonOfConstants(*be);
    refuseComparisonWithItself(*be);
    refuseArithmeticNoIntegerCanHold(*be);

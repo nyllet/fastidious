@@ -1,19 +1,20 @@
-"""Verify that a comparison is not chained
+"""A chained comparison whose middle is worked out by a call
 
-python reads '0 <= value < 10' as '0 <= value and value < 10', with value read once.
-c++ reads it as '(0 <= value) < 10', comparing a bool with 10, which is always true.
-Writing it out as two comparisons would read value twice, which is not what python
-does when value is a call.
+python reads `0 <= len(text) < 10` as `0 <= len(text) and len(text) < 10`, with the
+call made once. fastidious writes a chain as two comparisons joined by `&&`, which reads
+the middle twice: exact for a name or an attribute, and for a call a second call, which
+may answer something else or do something twice. So the middle has to be put in a name
+first.
 
 The expected diagnostic is checked in beside this file.
 """
 
 
 def main() -> None:
-    """Ask whether a number is a digit"""
-    value = len("abc")
-    if 0 <= value < 10:
-        print("a digit")
+    """Ask whether a text is short"""
+    text = "abc"
+    if 0 <= len(text) < 10:
+        print("short")
 
 
 if __name__ == '__main__':

@@ -148,6 +148,48 @@
          return nullptr;
       }
 
+      /**
+       * The last comparison of a chain the left operand ends, or nullptr where it ends
+       * none. Brackets make a comparison one operand, and an 'and' can only stand here
+       * unbracketed where a chain built it.
+       */
+      const BinaryExpr* lastLinkOf(const ExpressionNode& left) {
+         const auto* const binary = dynamic_cast<const BinaryExpr*>(&left);
+         if (binary == nullptr || binary->isBracketed()) {
+            return nullptr;
+         }
+         if (binary->getOperation() == BinaryOperation::And) {
+            return dynamic_cast<const BinaryExpr*>(binary->getRightExpression());
+         }
+         return isAComparison(binary->getOperation()) ? binary : nullptr;
+      }
+
+      /**
+       * @brief 'left op right', where the left may end a chain of comparisons.
+       *
+       * python reads 'a < b < c' as 'a < b and b < c' with b worked out once, so a
+       * chain is that 'and', the middle read again as an augmented target is.
+       */
+      std::unique_ptr<ExpressionNode> compared(yy::parser& parser, SymbolTable* const table, const yy::location& loc,
+                                               std::unique_ptr<ExpressionNode> left, BinaryOperation operation,
+                                               std::unique_ptr<ExpressionNode> right) {
+         const BinaryExpr* const link = lastLinkOf(*left);
+         if (link == nullptr) {
+            return std::make_unique<BinaryExpr>(loc, std::move(left), operation, std::move(right));
+         }
+         const ExpressionNode& middle = *link->getRightExpression();
+         std::unique_ptr<ExpressionNode> read = readAgain(middle, middle.getLocation(), table);
+         if (read == nullptr) {
+            parser.error(middle.getLocation(), "python works out the middle of a chained comparison once, and c++ "
+                                               "would twice: put it in a name first");
+            return std::make_unique<BinaryExpr>(loc, std::move(left), operation, std::move(right));
+         }
+         const yy::location linked(middle.getLocation().begin, right->getLocation().end);
+         std::unique_ptr<ExpressionNode> next
+            = std::make_unique<BinaryExpr>(linked, std::move(read), operation, std::move(right));
+         return std::make_unique<BinaryExpr>(loc, std::move(left), BinaryOperation::And, std::move(next));
+      }
+
       /** 'target += value' as the assignment of 'target + value' it is, marked as augmented. */
       std::unique_ptr<AssignStatementNode> augmented(yy::parser& parser, SymbolTable* const table,
                                                      const yy::location& loc, std::unique_ptr<ExpressionNode> target,
@@ -505,40 +547,40 @@ equality_expression:
          $$ = std::move($1);
       }
     | equality_expression EQEQUAL bitwise_or_expression {
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::EqEqual, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::EqEqual, std::move($3));
       }
     | equality_expression NOTEQUAL bitwise_or_expression {
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotEqual, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::NotEqual, std::move($3));
       }
     | equality_expression LESS bitwise_or_expression {
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Less, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::Less, std::move($3));
       }
     | equality_expression LESSEQUAL bitwise_or_expression {
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::LessEqual, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::LessEqual, std::move($3));
       }
     | equality_expression GREATER bitwise_or_expression {
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Greater, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::Greater, std::move($3));
       }
     | equality_expression GREATEREQUAL bitwise_or_expression {
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::GreaterEqual, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::GreaterEqual, std::move($3));
       }
     | equality_expression IS NOT bitwise_or_expression {
          //one operator in python, exactly as 'not in' is, rather than a negated 'is'
          requireSpaceAround(*this, @1, yy::location(@2.begin, @3.end), "is not", @4);
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::IsNot, std::move($4));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::IsNot, std::move($4));
      }
     | equality_expression IS bitwise_or_expression {
          requireSpaceAround(*this, @1, @2, "is", @3);
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::Is, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::Is, std::move($3));
       }
     | equality_expression IN bitwise_or_expression {
          requireSpaceAround(*this, @1, @2, "in", @3);
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::In, std::move($3));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::In, std::move($3));
       }
     | equality_expression NOT IN bitwise_or_expression {
          //'not in' is one operator in python, not a negated 'in'
          requireSpaceAround(*this, @1, yy::location(@2.begin, @3.end), "not in", @4);
-         $$ = std::make_unique<BinaryExpr>(@$, std::move($1), BinaryOperation::NotIn, std::move($4));
+         $$ = compared(*this, driver.getCurrentSymbolTable(), @$, std::move($1), BinaryOperation::NotIn, std::move($4));
       }
 ;
 
@@ -676,6 +718,7 @@ primary_expression:
      }
     | LPAR expression RPAR {
          $$ = std::move($2);
+         $$->markBracketed();
      }
     | NONE {
          $$ = std::make_unique<NoneExpr>(@1);

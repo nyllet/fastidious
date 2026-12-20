@@ -2,11 +2,11 @@
 
 `(1 in items) == flag` compares two bools, and python means exactly that. Written
 without the brackets, `1 in items == flag` is a chain - `1 in items and items == flag` -
-which fastidious refuses, since c++ has no chains and reads it the other way.
+which tests/regression/keywords/chained_comparison.py is about.
 
-The brackets are what tell the two apart, and the grammar hands back what they held
-without them, so today both are refused as a chain. This waits for the parser to record
-that an expression was bracketed.
+The brackets are what tell the two apart, so the parser records them, and the c++ keeps
+them round the inner comparison: c++ would read it the same way without, but
+-Wparentheses asks to see them.
 """
 
 

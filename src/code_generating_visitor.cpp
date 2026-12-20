@@ -433,8 +433,8 @@ namespace {
    /**
     * @brief Whether a binary operand has to be bracketed to keep the grouping python gave it.
     *
-    * The parser hands back what a pair of brackets held and keeps nothing of the brackets,
-    * so they are worked out again here. One binding looser than the operator around it
+    * The ir keeps nothing of the brackets the source wrote, so they are worked out again
+    * here. One binding looser than the operator around it
     * needs them, and so does a right operand that binds the same: '(a - b) - c' is what
     * c++ reads 'a - b - c' as, and 'a - (b - c)' is not. An 'and' inside an 'or' gets
     * them although c++ would read it the same, because -Wparentheses asks for them.
@@ -451,6 +451,12 @@ namespace {
       const int inner = cppPrecedence(nested->getOperation());
       const int around = cppPrecedence(outer);
       if (inner < around || (inner == around && isRightOperand)) {
+         return true;
+      }
+      //a comparison of what a comparison answered, which -Wparentheses asks to see bracketed.
+      //'in' is written as a call, which needs none
+      if (isAComparison(outer) && isAComparison(nested->getOperation())
+          && nested->getOperation() != BinaryOperation::In) {
          return true;
       }
       //-Wparentheses asks for them around anything but the same operator inside a

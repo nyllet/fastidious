@@ -368,6 +368,8 @@ python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented ass
 every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
+a chained comparison such as `0 <= x < 10`, as two comparisons joined by `&&` where
+the middle is a name or an attribute,
 `a if condition else b`, which becomes `?:` where both branches answer one type,
 keyword arguments that name the parameter they already stand in front of,
 `print()`'s `end=` and `sep=`,
@@ -409,7 +411,7 @@ a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
-slicing, a chained comparison such as `0 <= x < 10`, ordering lists, tuples
+slicing, ordering lists, tuples
 and objects, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
 

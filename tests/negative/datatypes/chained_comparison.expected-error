@@ -1,1 +1,1 @@
-tests/negative/datatypes/chained_comparison.py:15.8-22 [ERROR] a comparison cannot be chained yet: compare two values at a time
+tests/negative/datatypes/chained_comparison.py:16.13-15 [ERROR] python works out the middle of a chained comparison once, and c++ would twice: put it in a name first

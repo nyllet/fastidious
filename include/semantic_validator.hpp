@@ -206,7 +206,6 @@ public:
    void refuseParametersNothingUses(const FunctionDefNode& function, bool isExit);
    void refuseEndlessRecursion(const FunctionDefNode& function);
    void refuseComparisonOfConstants(const BinaryExpr& be);
-   void refuseChainedComparison(const BinaryExpr& be);
    void refuseCallOfSomethingThatIsNotAFunction(const CallExpr&);
    void refuseMethodCalledOnTheClass(const CallExpr&);
    void refuseWrongArityForRemove(const CallExpr&, const NameExpr*);

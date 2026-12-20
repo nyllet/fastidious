@@ -63,6 +63,14 @@ namespace ir {
 
 ExpressionNode::~ExpressionNode() = default;
 
+bool ExpressionNode::isBracketed() const {
+   return myIsBracketed;
+}
+
+void ExpressionNode::markBracketed() {
+   myIsBracketed = true;
+}
+
 bool needsEmptinessTest(const Type& type) {
    return type.is(BuiltinType::Str) || type.is(BuiltinType::List) || type.is(BuiltinType::Set)
        || type.is(BuiltinType::Dict);

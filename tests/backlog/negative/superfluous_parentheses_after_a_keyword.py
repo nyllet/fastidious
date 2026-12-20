@@ -14,15 +14,9 @@ the diagnostic can only be about the parentheses. A keyword run into its bracket
 rule of its own and has a file of its own,
 tests/backlog/negative/a_block_keyword_run_into_its_bracket.py.
 
-Doing it needs the ast to remember that an expression was parenthesised:
-`primary_expression: LPAR expression RPAR` hands back what the brackets held, so by the
-time any rule could ask, they are gone. `elif` and `while` want the same rule, and pylint
-flags `return(x)` and `not(x)` the same way.
-
-**Something else is waiting on the same thing.** A chained comparison cannot be
-translated until the ast remembers parentheses either, `(a == b) == c` and `a == b == c`
-meaning different things to python and arriving here identical -
-tests/backlog/keywords/chained_comparison.py.
+The ast records that an expression was written between brackets, as
+`ExpressionNode::isBracketed()`, so a rule can ask. `elif` and `while` want the same
+rule, and pylint flags `return(x)` and `not(x)` the same way.
 
 **Only parentheses round the whole condition draw C0325**, which is the trap in writing
 this: `if (counted) == 1:` scores 10.00/10 and is a different thing entirely. Taking the
