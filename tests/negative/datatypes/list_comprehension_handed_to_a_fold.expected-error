@@ -1,0 +1,3 @@
+tests/negative/datatypes/list_comprehension_handed_to_a_fold.py:12.15-45 [ERROR] Consider using a generator instead: drop the brackets round the comprehension handed to sum()
+tests/negative/datatypes/list_comprehension_handed_to_a_fold.py:13.15-45 [ERROR] Consider using a generator instead: drop the brackets round the comprehension handed to max()
+tests/negative/datatypes/list_comprehension_handed_to_a_fold.py:14.12-42 [ERROR] Use a generator instead: drop the brackets round the comprehension handed to any()

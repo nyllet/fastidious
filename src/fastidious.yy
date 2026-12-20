@@ -248,6 +248,28 @@
          assignment->markAugmented();
          return assignment;
       }
+
+      /**
+       * The scopes of a generator expression or a comprehension, each holding the name.
+       *
+       * The element is read before the name it walks with is declared, so the element's
+       * scope covers where it was written and answers for the names read there.
+       */
+      GeneratorScopes openedGenerator(SymbolTable* around, std::string variable, const yy::location& keyword,
+                                      const yy::location& name, const yy::location& element) {
+         const auto opened = [&](const std::string& walking) {
+            auto own = std::make_unique<SymbolTable>("", around);
+            SymbolTable* const scope = own.get();
+            around->addChild(std::move(own));
+            scope->insert(keyword, LambdaExpr::ownSymbol);
+            scope->insert(name, walking);
+            return scope;
+         };
+         SymbolTable* const elementScope = opened(variable);
+         SymbolTable* const conditionScope = opened(variable);
+         elementScope->cover(element);
+         return GeneratorScopes {.variable = std::move(variable), .element = elementScope, .condition = conditionScope};
+      }
    }
 }
 
@@ -302,7 +324,7 @@
 %type <std::unique_ptr<ImportStatement>> import_statement
 %type <std::vector<std::string>> names lambda_parameters
 %type <std::unique_ptr<JoinedStringExpr>> joined_string
-%type <std::unique_ptr<ListExpr>> list_literal
+%type <std::unique_ptr<ExpressionNode>> list_literal
 %type <std::unique_ptr<ParameterNode>> parameter
 %type <std::unique_ptr<ParameterList>> parameter_list optional_parameter_list
 %type <std::unique_ptr<SetExpr>> set_literal
@@ -682,20 +704,8 @@ postfix_expression:
          $$ = std::make_unique<CallExpr>(@1, std::move($1), std::move($3));
       }
     | postfix_expression LPAR expression FOR NAME IN or_expression <GeneratorScopes>{
-         //the element is read before the name it walks with is declared, so the element's
-         //scope covers where it was written and answers for the names read there
-         SymbolTable* const around = driver.getCurrentSymbolTable();
-         GeneratorScopes scopes {.variable = $5, .element = nullptr, .condition = nullptr};
-         for (SymbolTable** const scope : {&scopes.element, &scopes.condition}) {
-            auto own = std::make_unique<SymbolTable>("", around);
-            *scope = own.get();
-            around->addChild(std::move(own));
-            (*scope)->insert(@4, LambdaExpr::ownSymbol);
-            (*scope)->insert(@5, scopes.variable);
-         }
-         scopes.element->cover(@3);
-         driver.setCurrentSymbolTable(scopes.condition);
-         $$ = std::move(scopes);
+         $$ = openedGenerator(driver.getCurrentSymbolTable(), $5, @4, @5, @3);
+         driver.setCurrentSymbolTable($$.condition);
       } generator_condition RPAR {
          requireSpaceAround(*this, @5, @6, "in", @7);
          GeneratorScopes scopes = $8;
@@ -703,7 +713,7 @@ postfix_expression:
          yy::location written = @3;
          written.end = @9.end;
          auto generator = std::make_unique<GeneratorExpr>(written, std::move($3), std::move($7), std::move($9),
-                                                          std::move(scopes));
+                                                          std::move(scopes), false);
          $$ = std::make_unique<CallExpr>(@1, std::move($1), std::make_unique<ArgumentListNode>(
             @3, std::make_unique<PositionalArgument>(@3, std::move(generator))));
       }
@@ -880,6 +890,15 @@ list_literal:
        //a trailing comma, which black writes after the last element of every literal it
        //spreads over several lines
        $$ = std::make_unique<ListExpr>(@$, std::move($2));
+      }
+    | LSQB expression FOR NAME IN or_expression <GeneratorScopes>{
+         $$ = openedGenerator(driver.getCurrentSymbolTable(), $4, @3, @4, @2);
+         driver.setCurrentSymbolTable($$.condition);
+      } generator_condition RSQB {
+         requireSpaceAround(*this, @4, @5, "in", @6);
+         GeneratorScopes scopes = $7;
+         driver.setCurrentSymbolTable(scopes.condition->getParent());
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($6), std::move($8), std::move(scopes), true);
       }
 ;
 

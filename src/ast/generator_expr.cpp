@@ -18,6 +18,8 @@
 
 #include "ast/generator_expr.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/call_expr.hpp"
 #include "ast/lambda_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "builtin_types.hpp"
@@ -36,9 +38,9 @@
 
 GeneratorExpr::GeneratorExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> element,
                              std::unique_ptr<ExpressionNode> walked, std::unique_ptr<ExpressionNode> condition,
-                             GeneratorScopes scopes)
+                             GeneratorScopes scopes, bool aList)
    : ExpressionNode(loc), myElement(std::move(element)), myWalked(std::move(walked)), myCondition(std::move(condition)),
-     myScopes(std::move(scopes)) {
+     myScopes(std::move(scopes)), myList(aList) {
 }
 
 void GeneratorExpr::accept(SemanticValidator* sv) const {
@@ -50,6 +52,9 @@ void GeneratorExpr::accept(TypeInferenceVisitor* tiv) const {
 }
 
 std::unique_ptr<ir::ExpressionNode> GeneratorExpr::cloneAsIr() const {
+   if (myList) {
+      return loweredFor(ir::Consumer::List, nullptr, getType());
+   }
    //SemanticValidator lets one stand only as what a builtin is handed, which lowers it
    throw std::logic_error("a generator expression is lowered by the builtin it is handed to");
 }
@@ -76,8 +81,24 @@ std::unique_ptr<ir::ExpressionNode> GeneratorExpr::loweredFor(ir::Consumer consu
    if (myCondition != nullptr) {
       condition = lambda(myScopes.condition, cloneAsIrCondition(*myCondition));
    }
-   return std::make_unique<ir::GeneratorExpr>(consumer, myWalked->cloneAsIr(), std::move(element), std::move(condition),
+   return std::make_unique<ir::GeneratorExpr>(consumer, loweredWalked(), std::move(element), std::move(condition),
                                               separator == nullptr ? nullptr : separator->cloneAsIr(), std::move(type));
+}
+
+/** What is walked, a range() being the runtime header's view of the numbers it counts. */
+std::unique_ptr<ir::ExpressionNode> GeneratorExpr::loweredWalked() const {
+   const auto* const call = dynamic_cast<const CallExpr*>(myWalked.get());
+   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+   if (callee == nullptr || callee->getName() != "range" || callee->getSymbol() != nullptr) {
+      return myWalked->cloneAsIr();
+   }
+   auto counter = std::make_unique<ir::NameExpr>("fastidious::range", Type(BuiltinType::Int));
+   counter->setRuntimeHeader("fastidious/arithmetic.hpp");
+   auto arguments = std::make_unique<ir::ArgumentListNode>();
+   for (const auto& argument : call->getArguments()->getArguments()) {
+      arguments->append(argument->cloneAsIr());
+   }
+   return std::make_unique<ir::CallExpr>(std::move(counter), std::move(arguments));
 }
 
 const ExpressionNode* GeneratorExpr::getElement() const {
@@ -104,8 +125,21 @@ SymbolTable* GeneratorExpr::getConditionScope() const {
    return myScopes.condition;
 }
 
+bool GeneratorExpr::isAList() const {
+   return myList;
+}
+
+void GeneratorExpr::noteDeclaredType(const Type& declared) const {
+   if (myList && declared.is(BuiltinType::List)) {
+      myDeclaredType = declared;
+   }
+}
+
 Type GeneratorExpr::getType() const {
-   return Type::iteratorOf(myElement->getType());
+   if (!myList) {
+      return Type::iteratorOf(myElement->getType());
+   }
+   return myDeclaredType.is(BuiltinType::Unknown) ? Type::listOf(myElement->getType()) : myDeclaredType;
 }
 
 namespace ir {
@@ -171,6 +205,12 @@ namespace ir {
          case Consumer::Join:
             includes.insert("\"fastidious/str.hpp\"");
             break;
+         case Consumer::List: {
+            const std::set<std::string> stored = myType.getSourceIncludes();
+            includes.insert(stored.begin(), stored.end());
+            includes.insert("<ranges>");
+            break;
+         }
       }
       const bool filters = myCondition != nullptr && myConsumer != Consumer::Count;
       const bool transforms = myElement != nullptr && myConsumer != Consumer::Any && myConsumer != Consumer::All;

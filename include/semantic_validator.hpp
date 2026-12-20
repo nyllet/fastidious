@@ -230,6 +230,7 @@ public:
    std::set<const GeneratorExpr*> welcomedGenerators;
    bool walkingAGenerator {false};
    void welcomeGenerator(const CallExpr& call);
+   void refuseUnnecessaryComprehension(const GeneratorExpr& comprehension);
    void refuseHidingAnOuterName(const std::string& name, const yy::location& where, const std::string& what);
    //what nothing but a closing bracket, a colon or the end of the line follows, which
    //is where pylint calls brackets right after 'not' superfluous

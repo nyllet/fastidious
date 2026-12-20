@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -241,6 +242,23 @@ namespace fastidious {
               .ptr;
       *end = '\0';
       return std::strtod(written.data(), nullptr);
+   }
+
+   /**
+    * @brief python's range(start, stop) as a view: the numbers from start up to stop.
+    *
+    * std::views::iota is undefined when its bound comes before its start, where python's
+    * range is empty, so the bound is never let fall below the start.
+    */
+   template <std::integral Start, std::integral Stop> auto range(Start start, Stop stop) {
+      using Counter = std::common_type_t<Start, Stop>;
+      const auto first = static_cast<Counter>(start);
+      return std::views::iota(first, std::max(first, static_cast<Counter>(stop)));
+   }
+
+   /** python's range(stop), which counts from 0. */
+   template <std::integral Stop> auto range(Stop stop) {
+      return range(Stop {0}, stop);
    }
 
 }

@@ -400,9 +400,10 @@ those, as libstdc++ does from g++ 16 and libc++ does not yet -
 become a c++ projection - and `reverse=True`, both as stable as python's sort,
 `min()` and `max()` of a container or of values side by side, with a `key=` too,
 `abs()` as `std::abs`, `sum()`, `any()` and `all()` of a list or a set,
-a generator expression over a list or a set, with an `if` or without, handed to `sum()`,
-`any()`, `all()`, `min()`, `max()` or `str.join()` - each becomes the c++ algorithm that
-does the same, such as `std::ranges::any_of` or `fold_left` over a filter and a transform -
+a generator expression over a list, a set or a `range()`, with an `if` or without, handed
+to `sum()`, `any()`, `all()`, `min()`, `max()` or `str.join()` - each becomes the c++
+algorithm that does the same, such as `std::ranges::any_of` or `fold_left` over a filter and
+a transform - and a list comprehension over the same, as `std::ranges::to` of those views,
 `int()`, `float()` and `round()` of a number or a str, `ord()` and `chr()`, `str()` and `repr()` of one value,
 `startswith`/`endswith` (of one prefix or a tuple of them), `strip` and its halves, `upper`,
 `lower`, `find`, `index`, `count`, `replace`, `split`, `join` and the `is*()` questions (for
@@ -418,8 +419,8 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, the rest of
 python's own exceptions, a generator anywhere but in a `for` loop, `yield from`,
-a generator expression anywhere else or over anything else, list, set and dict
-comprehensions,
+a generator expression anywhere else, a comprehension inside another or over anything
+else or with more than one `for`, set and dict comprehensions,
 a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,

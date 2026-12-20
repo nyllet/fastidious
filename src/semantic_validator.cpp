@@ -599,23 +599,60 @@ void SemanticValidator::welcomeGenerator(const CallExpr& call) {
    const auto* const access = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
    const auto* const method = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getRightExpression());
    static const std::set<std::string> consumers {"all", "any", "max", "min", "sum"};
-   if ((callee != nullptr && consumers.contains(callee->getName())
-        && current_symbol_table->lookup(callee->getName()) == nullptr)
-       || (method != nullptr && method->getName() == "join")) {
+   const bool consumes = callee != nullptr && consumers.contains(callee->getName())
+                      && current_symbol_table->lookup(callee->getName()) == nullptr;
+   if (generator->isAList()) {
+      //**pylint says the same** - R1729 use-a-generator and R1728 consider-using-generator.
+      //A list is built only to be walked once
+      if (consumes) {
+         const bool asks = callee->getName() == "any" || callee->getName() == "all";
+         report_error(generator->getLocation(), std::string(asks ? "Use" : "Consider using")
+                                                   + " a generator instead: drop the brackets round the comprehension "
+                                                     "handed to "
+                                                   + callee->getName() + "()");
+      }
+   } else if (consumes || (method != nullptr && method->getName() == "join")) {
       welcomedGenerators.insert(generator);
    }
 }
 
+/**
+ * @brief Refuses a list comprehension that copies what it walks.
+ *
+ * **pylint says the same** - R1721 unnecessary-comprehension - and points at list(),
+ * which has no c++ meaning yet, where a list's copy() does.
+ */
+void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comprehension) {
+   const auto* const element = dynamic_cast<const NameExpr*>(comprehension.getElement());
+   if (!comprehension.isAList() || comprehension.getCondition() != nullptr || element == nullptr
+       || element->getName() != comprehension.getVariable() || element->getSubscript() != nullptr) {
+      return;
+   }
+   const auto* const walked = dynamic_cast<const NameExpr*>(comprehension.getWalked());
+   const bool named = walked != nullptr && walked->getSubscript() == nullptr;
+   report_error(comprehension.getLocation(),
+                named ? "Unnecessary use of a comprehension, use " + walked->getName() + ".copy() instead."
+                      : "Unnecessary use of a comprehension: it copies what it walks");
+}
+
 void SemanticValidator::visit(const GeneratorExpr* ge) {
-   if (!welcomedGenerators.contains(ge)) {
+   if (walkingAGenerator) {
+      //its scopes sit beside the enclosing one's rather than inside them, so it is not walked
+      report_error(ge->getLocation(), std::string(ge->isAList() ? "a list comprehension" : "a generator expression")
+                                         + " inside another is not supported yet");
+      return;
+   }
+   refuseUnnecessaryComprehension(*ge);
+   if (!ge->isAList() && !welcomedGenerators.contains(ge)) {
       report_error(ge->getLocation(),
                    "a generator expression is understood only as what sum(), any(), all(), "
                    "min(), max() or str.join() is handed so far");
-   } else if (walkingAGenerator) {
-      report_error(ge->getLocation(), "a generator expression inside another is not supported yet");
    }
-   refuseHidingAnOuterName(ge->getVariable(), ge->getLocation(), "generator");
+   refuseHidingAnOuterName(ge->getVariable(), ge->getLocation(), ge->isAList() ? "comprehension" : "generator");
+   //range() is lowered as what is walked, as a for loop lowers it
+   const bool enclosingFor = std::exchange(walkingWhatAForWalks, true);
    ge->getWalked()->accept(this);
+   walkingWhatAForWalks = enclosingFor;
    const bool enclosing = std::exchange(walkingAGenerator, true);
    //the element and the 'if' each become a lambda, which captures what it reads as a
    //nested function does

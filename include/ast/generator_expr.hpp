@@ -40,6 +40,7 @@ namespace ir {
       Min,   //fastidious::min over a transform, which raises where std::ranges::min has no answer
       Max,
       Join,  //fastidious::join over a transform
+      List,  //a list comprehension: std::ranges::to<std::vector<T>> of a filter and a transform
    };
 
    /** A generator expression, as the builtin it is handed to reads it. */
@@ -82,17 +83,17 @@ struct GeneratorScopes {
 };
 
 /**
- * python's `(f(x) for x in values if c(x))`.
+ * python's `(f(x) for x in values if c(x))`, or the list comprehension `[f(x) for ...]`.
  *
- * It is lowered by the builtin it is handed to, which is the only place it may stand,
- * so cloneAsIr() is never asked; loweredFor() is. The element and the condition each
- * become a lambda, so each has a scope of its own holding the name, and what each
- * captures is what it reads.
+ * A generator expression is lowered by the builtin it is handed to, which is the only
+ * place it may stand, so cloneAsIr() is asked only of a list comprehension. The element
+ * and the condition each become a lambda, so each has a scope of its own holding the
+ * name, and what each captures is what it reads.
  */
 class GeneratorExpr : public ExpressionNode {
 public:
    GeneratorExpr(const yy::location&, std::unique_ptr<ExpressionNode> element, std::unique_ptr<ExpressionNode> walked,
-                 std::unique_ptr<ExpressionNode> condition, GeneratorScopes scopes);
+                 std::unique_ptr<ExpressionNode> condition, GeneratorScopes scopes, bool aList);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
@@ -105,12 +106,19 @@ public:
    const ExpressionNode* getCondition() const;
    SymbolTable* getElementScope() const;
    SymbolTable* getConditionScope() const;
-   /** An iterator over what the element answers, which is what python calls it too. */
+   /** Whether this is a list comprehension rather than a generator expression. */
+   bool isAList() const;
+   /** The list a comprehension is stored as, where a declaration names a wider element. */
+   void noteDeclaredType(const Type& declared) const;
+   /** A list of what the element answers, or an iterator over it, which is what python calls it too. */
    Type getType() const override;
 
 private:
+   std::unique_ptr<ir::ExpressionNode> loweredWalked() const;
    std::unique_ptr<ExpressionNode> myElement;
    std::unique_ptr<ExpressionNode> myWalked;
    std::unique_ptr<ExpressionNode> myCondition;
    GeneratorScopes myScopes;
+   bool myList;
+   mutable Type myDeclaredType;
 };

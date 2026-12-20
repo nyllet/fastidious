@@ -1,0 +1,2 @@
+tests/negative/datatypes/unnecessary_comprehension.py:12.11-37 [ERROR] Unnecessary use of a comprehension, use values.copy() instead.
+tests/negative/datatypes/unnecessary_comprehension.py:13.11-51 [ERROR] Unnecessary use of a comprehension: it copies what it walks

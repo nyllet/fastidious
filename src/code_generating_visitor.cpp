@@ -1474,6 +1474,11 @@ void CodeGeneratingVisitor::visit(const ir::GeneratorExpr* ge) {
          out << ", ";
          transformed();
          break;
+      case ir::Consumer::List:
+         //the type is named, as a str literal is a const char* to c++ and the list holds std::string
+         out << "std::ranges::to<" << type_to_string(ge->getType()) << ">(";
+         transformed();
+         break;
    }
    out << ")";
 }

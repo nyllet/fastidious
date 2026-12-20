@@ -194,6 +194,10 @@ namespace {
          }
          return;
       }
+      if (const auto* const comprehension = dynamic_cast<const GeneratorExpr*>(&value)) {
+         comprehension->noteDeclaredType(declared);
+         return;
+      }
       const auto* const dict = dynamic_cast<const DictExpr*>(&value);
       if (dict == nullptr) {
          return;
@@ -4684,6 +4688,39 @@ void TypeInferenceVisitor::visit(const LambdaExpr* le) {
    keyedCallBeingWalked = enclosingKeyed;
 }
 
+namespace {
+
+   void setGeneratorVariableType(const GeneratorExpr& generator, const Type& element) {
+      for (SymbolTable* const scope : {generator.getConditionScope(), generator.getElementScope()}) {
+         if (Symbol* const symbol = scope->lookupInThisScope(generator.getVariable()); symbol != nullptr) {
+            symbol->setType(element);
+         }
+      }
+   }
+
+}
+
+/**
+ * @brief What a range() counts with, or nothing when this is no call to one.
+ *
+ * The widest of its bounds, as a for loop counts. A step waits for std::views::stride.
+ */
+std::optional<Type> TypeInferenceVisitor::rangeCounterType(const ExpressionNode& walked) {
+   const auto* const call = dynamic_cast<const CallExpr*>(&walked);
+   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+   if (callee == nullptr || callee->getName() != "range" || current_symbol_table->lookup("range") != nullptr
+       || call->getArguments() == nullptr) {
+      return std::nullopt;
+   }
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call->getArguments()->getArguments();
+   if (arguments.size() > 2) {
+      report_error(walked.getLocation(), "a range with a step is walked only by a for loop so far");
+   }
+   const bool wide = std::ranges::any_of(
+      arguments, [](const auto& argument) { return widerThanAnInt(expressionInside(*argument)->getType()); });
+   return wide ? Type::named(BuiltinType::Int, "long long") : Type(BuiltinType::Int);
+}
+
 /**
  * @brief Gives the name a generator expression walks with the type of what it walks.
  *
@@ -4694,18 +4731,18 @@ void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
    ge->getWalked()->accept(this);
    const Type walked = ge->getWalked()->getType();
    const bool understood = walked.is(BuiltinType::List) || walked.is(BuiltinType::Set);
-   if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
-      report_error(ge->getWalked()->getLocation(), notIterable(walked));
-   } else if (!walked.is(BuiltinType::Unknown) && !understood) {
-      report_error(ge->getWalked()->getLocation(),
-                   "a generator expression walks a list or a set so far, and this is " + describeWithArticle(walked));
-   }
-   //what was refused says nothing more about the elements
-   const Type element = understood ? elementTypeOf(walked) : Type();
-   for (SymbolTable* const scope : {ge->getConditionScope(), ge->getElementScope()}) {
-      if (Symbol* const symbol = scope->lookupInThisScope(ge->getVariable()); symbol != nullptr) {
-         symbol->setType(element);
+   if (const std::optional<Type> counter = rangeCounterType(*ge->getWalked())) {
+      setGeneratorVariableType(*ge, *counter);
+   } else {
+      if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
+         report_error(ge->getWalked()->getLocation(), notIterable(walked));
+      } else if (!walked.is(BuiltinType::Unknown) && !understood) {
+         report_error(ge->getWalked()->getLocation(),
+                      std::string(ge->isAList() ? "a list comprehension" : "a generator expression")
+                         + " walks a list, a set or a range so far, and this is " + describeWithArticle(walked));
       }
+      //what was refused says nothing more about the elements
+      setGeneratorVariableType(*ge, understood ? elementTypeOf(walked) : Type());
    }
    //a keyed call inside it is a call of its own
    const CallExpr* const enclosingKeyed = std::exchange(keyedCallBeingWalked, nullptr);

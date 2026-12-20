@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -240,6 +241,7 @@ private:
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);
    void refuseWideRangeArgument(const ExpressionNode& iterable);
+   std::optional<Type> rangeCounterType(const ExpressionNode& walked);
    void refuseUnpackingWhatIsNoTuple(const ForStatementNode& loop);
    void refuseUncheckedWalk(const CallExpr& call);
    void refuseCallingAValue(const CallExpr& call);
