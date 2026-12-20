@@ -8,9 +8,8 @@ entries:
 which is what a c++ programmer would write, and is why `fastidious::dict` exposes
 `entries()` as a pair view alongside iterating keys directly.
 
-Two names in a for target are otherwise refused: c++ has to know how wide the thing
-being bound is and what each part means, and a dict entry is the only pair fastidious
-understands so far. See tests/negative/datatypes/unpacking_an_int_into_two_names.py.
+A tuple of two unpacks the same way, in
+tests/regression/data_types/unpacking_tuples_in_a_for.py.
 
 The order is the dict's insertion order, in both languages - which is the whole reason
 `fastidious::dict` is a Boost.MultiIndex container rather than a `std::unordered_map`.

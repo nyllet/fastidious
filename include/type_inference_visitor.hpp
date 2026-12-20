@@ -236,6 +236,7 @@ private:
    bool orderIsUnspecified {false};
    void refuseWrongArity(const CallExpr& call);
    void refuseWideRangeArgument(const ExpressionNode& iterable);
+   void refuseUnpackingWhatIsNoPair(const ForStatementNode& loop);
    void refuseUncheckedWalk(const CallExpr& call);
    void refuseCallingAValue(const CallExpr& call);
    void refuseManagerBuiltOutsideAWith(const CallExpr& call);

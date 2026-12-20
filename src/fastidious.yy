@@ -1435,8 +1435,8 @@ for_statement:
       $$->add_comment(std::move($6));
    }
    | FOR NAME COMMA NAME IN expression COLON end_of_line INDENT statements DEDENT {
-      //two names unpack a pair each turn. The only pair fastidious understands is a
-      //dict entry, which SemanticValidator checks; anything else is refused there
+      //two names unpack a pair each turn, and what the pair is made of is known only
+      //once there are types
       requireSpaceAround(*this, @4, @5, "in", @6);
       std::unique_ptr<StatementList> statements(std::move($10));
       statements->setSymbolTable($9);

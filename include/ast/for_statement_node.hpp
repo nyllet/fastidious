@@ -133,10 +133,14 @@ public:
    const StatementList* getStatements() const;
    /** The second name of 'for key, value in d.items()', empty when there is one. */
    const std::string& getValueVariableName() const;
-   /** What that second name is bound to - the value type of the dict. */
+   /** What that second name is bound to: the second half of each pair. */
    Type getValueVariableType() const;
    /** Whether the iterable is a call to .items() on a dict. */
    bool isIteratingDictItems() const;
+   /** What each turn is handed before any of it is unpacked, where that is known. */
+   Type getElementType() const;
+   /** Whether two names unpack the elements, each a tuple of two. */
+   bool isUnpackingPairs() const;
 
 private:
    std::unique_ptr<ir::ForStatementNode> markedReadOnlyByAsserts(std::unique_ptr<ir::ForStatementNode>) const;

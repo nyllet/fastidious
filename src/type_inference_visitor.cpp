@@ -4089,6 +4089,37 @@ void TypeInferenceVisitor::refuseWideRangeArgument(const ExpressionNode& iterabl
    }
 }
 
+/**
+ * @brief Refuses two loop variables given something other than a pair each turn.
+ *
+ * c++ unpacks with a structured binding, which has to know while compiling how many
+ * parts there are: a dict entry or a tuple of two. A list, whose length only a run
+ * knows, cannot be bound.
+ */
+void TypeInferenceVisitor::refuseUnpackingWhatIsNoPair(const ForStatementNode& loop) {
+   if (loop.isIteratingDictItems() || loop.isUnpackingPairs()) {
+      return;
+   }
+   const Type element = loop.getElementType();
+   const std::size_t parts = element.getParameters().size();
+   std::string complaint;
+   if (element.is(BuiltinType::Tuple) && parts > 2) {
+      complaint = "Too many values to unpack (2 expected, " + std::to_string(parts) + " provided)";
+   } else if (element.is(BuiltinType::Tuple)) {
+      complaint = "Need more than " + std::to_string(parts) + " value to unpack (2 expected)";
+   } else if (element.is(BuiltinType::Str)) {
+      complaint = "Unpacking a string is disallowed";
+   } else if (element.is(BuiltinType::Int) || element.is(BuiltinType::Float) || element.is(BuiltinType::Bool)) {
+      complaint = "\"" + describe(element) + "\" object is not iterable";
+   } else {
+      complaint = "'for " + loop.getLoopVariableName() + ", " + loop.getValueVariableName()
+                + " in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or "
+                  "tuples of two. c++ binds the names while compiling, so it has to know how many "
+                  "parts there are";
+   }
+   report_error(loop.getLocation(), complaint);
+}
+
 void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
    const ExpressionNode* const enclosingWalk = std::exchange(walkedByAFor, fsn->getExpression());
    fsn->getExpression()->accept(this);
@@ -4111,15 +4142,7 @@ void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
       if (valueVariable != nullptr && valueVariable->getType().is(BuiltinType::Unknown)) {
          valueVariable->setType(fsn->getValueVariableType());
       }
-      //the only pair fastidious can unpack is a dict entry: c++ needs to know how wide
-      //the thing being bound is and what each part means, and .items() is the one place
-      //that is known. A list of tuples would need the same care and is not done yet
-      if (!fsn->isIteratingDictItems()) {
-         report_error(fsn->getLocation(),
-            "'for " + fsn->getLoopVariableName() + ", " + fsn->getValueVariableName()
-            + " in ...' can only unpack the entries of a dict, as in 'for key, value in "
-            "d.items():'. Nothing else is understood as a pair yet");
-      }
+      refuseUnpackingWhatIsNoPair(*fsn);
    }
    if (fsn->getExpression()->getType().isWritableFile()) {
       report_error(fsn->getLocation(),

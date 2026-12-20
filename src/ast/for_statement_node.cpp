@@ -60,8 +60,7 @@ const std::string& ForStatementNode::getValueVariableName() const {
 /**
  * @brief Whether this is 'for key, value in d.items()', where d is a dict.
  *
- * That is the only two-name for target fastidious understands, and the one that
- * becomes a structured binding over the dict's entries.
+ * It becomes a structured binding over the dict's entries.
  */
 bool ForStatementNode::isIteratingDictItems() const {
    const auto* const call = dynamic_cast<const CallExpr*>(myExpression.get());
@@ -76,7 +75,26 @@ bool ForStatementNode::isIteratingDictItems() const {
    return name != nullptr && name->getName() == "items";
 }
 
+Type ForStatementNode::getElementType() const {
+   const Type iterated = heldByAnOptional(myExpression->getType());
+   if (iterated.is(BuiltinType::File) || iterated.is(BuiltinType::Str)) {
+      return BuiltinType::Str; //a line of a file, or a character of a string
+   }
+   return iterated.getParameters().empty() ? Type() : iterated.getParameters().front();
+}
+
+bool ForStatementNode::isUnpackingPairs() const {
+   if (myValueVariable.empty() || isIteratingDictItems()) {
+      return false;
+   }
+   const Type element = getElementType();
+   return element.is(BuiltinType::Tuple) && element.getParameters().size() == 2;
+}
+
 Type ForStatementNode::getValueVariableType() const {
+   if (isUnpackingPairs()) {
+      return getElementType().getParameters().back();
+   }
    if (!isIteratingDictItems()) {
       return {};
    }
@@ -184,6 +202,10 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
    //over what it holds or it walks the optional
    std::unique_ptr<ir::ExpressionNode> walked
       = myExpression->getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(*myExpression) : myExpression->cloneAsIr();
+   if (isUnpackingPairs()) {
+      return markedReadOnlyByAsserts(std::make_unique<ir::ForStatementNode>(
+         myLoopVariable, myValueVariable, std::move(walked), myStatements->cloneAsIr()));
+   }
    return markedReadOnlyByAsserts(
       std::make_unique<ir::ForStatementNode>(myLoopVariable, std::move(walked), myStatements->cloneAsIr()));
 }
@@ -220,15 +242,10 @@ Type ForStatementNode::getLoopVariableType() const {
       const Type dict = method->getLeftExpression()->getType();
       return dict.getParameters().size() == 2 ? dict.getParameters().front() : Type();
    }
-   const Type iterated = heldByAnOptional(myExpression->getType());
-   if (iterated.is(BuiltinType::File)) {
-      return BuiltinType::Str; //each turn reads one line
+   if (isUnpackingPairs()) {
+      return getElementType().getParameters().front();
    }
-   if (iterated.is(BuiltinType::Str)) {
-      return BuiltinType::Str; //a character of a string is a string in python
-   }
-   //the element of a list or a set, when that is known
-   return iterated.getParameters().empty() ? Type() : iterated.getParameters().front();
+   return getElementType();
 }
 
 const ExpressionNode* ForStatementNode::getExpression() const {

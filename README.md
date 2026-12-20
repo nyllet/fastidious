@@ -368,7 +368,8 @@ lambda held in a local and captures by reference what it uses of the function
 around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
-as well as over strings, `range` and an open file, `**`, `/`, `//` and `%` (rounding as
+as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
+tuples of two, which becomes a structured binding, `**`, `/`, `//` and `%` (rounding as
 python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented assignment of
 every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
