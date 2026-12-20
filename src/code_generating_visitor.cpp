@@ -46,6 +46,7 @@
 #include "ast/tuple_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/unary_expr.hpp"
+#include "ast/unpacking_assignment.hpp"
 #include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
@@ -1096,6 +1097,19 @@ void CodeGeneratingVisitor::visit(const ir::FastModuleNode* fmn) {
                     << main_file_name << " SHARED ${SOURCES})" << '\n';
    }
    myCmakeStream.close();
+}
+
+void CodeGeneratingVisitor::visit(const ir::UnpackingAssignment* ua) {
+   //a leading underscore says that part is there to be ignored, as it does in a for loop
+   const bool isIgnored = std::ranges::any_of(ua->getNames(), [](const auto& name) { return name.starts_with('_'); });
+   *currentStream.top() << (isIgnored ? "[[maybe_unused]] " : "") << "auto [";
+   std::string separator;
+   for (const std::string& name : ua->getNames()) {
+      *currentStream.top() << separator << name;
+      separator = ", ";
+   }
+   *currentStream.top() << "] = ";
+   ua->getValue()->accept(this);
 }
 
 void CodeGeneratingVisitor::visit(const ir::DelStatement* ds) {

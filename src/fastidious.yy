@@ -43,6 +43,7 @@
     #include "ast/argument_list_node.hpp"
     #include "ast/assert_statement.hpp"
     #include "ast/assign_statement_node.hpp"
+    #include "ast/unpacking_assignment.hpp"
     #include "ast/binary_expr.hpp"
     #include "ast/bool_expr.hpp"
     #include "ast/call_expr.hpp"
@@ -244,6 +245,7 @@
 
 %type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
 %type <std::unique_ptr<AssignStatementNode>> assign_statement
+%type <std::vector<UnpackedName>> unpacked_names
 %type <Type> type_hint optional_type_hint
 %type <std::vector<Type>> type_hint_list optional_type_hint_list
 %type <std::unique_ptr<ClassDef>> class_def
@@ -420,6 +422,10 @@ program_statement:
     }
     | NONLOCAL names end_of_line {
        error(@1, "nonlocal declaration not allowed at module level");
+       $$ = nullptr;
+    }
+    | unpacked_names EQUAL expression end_of_line {
+       error(@1, "a module level tuple is not unpacked into names yet: give each constant a line of its own");
        $$ = nullptr;
     }
 ;
@@ -893,6 +899,11 @@ statement:
      assign_statement end_of_line {
         $$ = std::move($1);
         $$->add_comment(std::move($2));
+     }
+    | unpacked_names EQUAL expression end_of_line {
+        $$ = std::make_unique<UnpackingAssignment>(this, driver.getCurrentSymbolTable(), @1, std::move($1),
+                                                   std::move($3));
+        $$->add_comment(std::move($4));
      }
     | function_def {
         $$ = std::move($1);
@@ -1381,6 +1392,17 @@ optional_parameter_list:
     | parameter_list COMMA {
        $$ = std::move($1);
     }
+;
+
+unpacked_names:
+   NAME COMMA NAME {
+      $$.push_back(UnpackedName {.name = std::move($1), .location = @1});
+      $$.push_back(UnpackedName {.name = std::move($3), .location = @3});
+   }
+   | unpacked_names COMMA NAME {
+      $$ = std::move($1);
+      $$.push_back(UnpackedName {.name = std::move($3), .location = @3});
+   }
 ;
 
 assign_statement:

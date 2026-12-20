@@ -1,0 +1,1 @@
+tests/negative/datatypes/unpacking_into_one_name_twice.py:18.12-16 [ERROR] Redeclared variable 'value' in assignment: c++ binds a name once

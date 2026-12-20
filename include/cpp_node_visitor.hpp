@@ -31,6 +31,7 @@ namespace ir {
    class ConstructStatement;
    class PushedListStatement;
    class DelStatement;
+   class UnpackingAssignment;
    class CountedForStatement;
    class DictExpr;
    class ExpressionNode;
@@ -92,6 +93,7 @@ protected:
    virtual void visit(const ir::ConstructStatement*) = 0;
    virtual void visit(const ir::PushedListStatement*) = 0;
    virtual void visit(const ir::DelStatement*) = 0;
+   virtual void visit(const ir::UnpackingAssignment*) = 0;
    virtual void visit(const ir::CountedForStatement*) = 0;
    virtual void visit(const ir::DictExpr*) = 0;
    virtual void visit(const ir::ExpressionStatement*) = 0;

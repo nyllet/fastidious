@@ -54,6 +54,7 @@
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
+#include "ast/unpacking_assignment.hpp"
 #include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
@@ -4089,35 +4090,72 @@ void TypeInferenceVisitor::refuseWideRangeArgument(const ExpressionNode& iterabl
    }
 }
 
-/**
- * @brief Refuses two loop variables given something other than a pair each turn.
- *
- * c++ unpacks with a structured binding, which has to know while compiling how many
- * parts there are: a dict entry or a tuple of two. A list, whose length only a run
- * knows, cannot be bound.
- */
+namespace {
+
+   /**
+    * @brief What is wrong with unpacking a value into this many names, in mypy's words.
+    *
+    * c++ unpacks with a structured binding, which has to know while compiling how many
+    * parts there are, so only a tuple of exactly that many is unpacked. Where mypy has
+    * nothing to say - a list, whose length only a run knows - the caller's words are used.
+    */
+   std::string unpackingComplaint(const Type& value, std::size_t names, const std::string& otherwise) {
+      const std::size_t parts = value.getParameters().size();
+      const std::string expected = std::to_string(names) + " expected";
+      if (value.is(BuiltinType::Tuple) && parts == names) {
+         return "";
+      }
+      if (value.is(BuiltinType::Tuple) && parts > names) {
+         return "Too many values to unpack (" + expected + ", " + std::to_string(parts) + " provided)";
+      }
+      if (value.is(BuiltinType::Tuple)) {
+         return "Need more than " + std::to_string(parts) + (parts == 1 ? " value" : " values") + " to unpack ("
+              + expected + ")";
+      }
+      if (value.is(BuiltinType::Str)) {
+         return "Unpacking a string is disallowed";
+      }
+      if (value.is(BuiltinType::Int) || value.is(BuiltinType::Float) || value.is(BuiltinType::Bool)) {
+         return "\"" + describe(value) + "\" object is not iterable";
+      }
+      return otherwise;
+   }
+
+}
+
+/** Refuses two loop variables given something other than a pair each turn. */
 void TypeInferenceVisitor::refuseUnpackingWhatIsNoPair(const ForStatementNode& loop) {
-   if (loop.isIteratingDictItems() || loop.isUnpackingPairs()) {
+   if (loop.isIteratingDictItems()) {
       return;
    }
-   const Type element = loop.getElementType();
-   const std::size_t parts = element.getParameters().size();
-   std::string complaint;
-   if (element.is(BuiltinType::Tuple) && parts > 2) {
-      complaint = "Too many values to unpack (2 expected, " + std::to_string(parts) + " provided)";
-   } else if (element.is(BuiltinType::Tuple)) {
-      complaint = "Need more than " + std::to_string(parts) + " value to unpack (2 expected)";
-   } else if (element.is(BuiltinType::Str)) {
-      complaint = "Unpacking a string is disallowed";
-   } else if (element.is(BuiltinType::Int) || element.is(BuiltinType::Float) || element.is(BuiltinType::Bool)) {
-      complaint = "\"" + describe(element) + "\" object is not iterable";
-   } else {
-      complaint = "'for " + loop.getLoopVariableName() + ", " + loop.getValueVariableName()
-                + " in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or "
-                  "tuples of two. c++ binds the names while compiling, so it has to know how many "
-                  "parts there are";
+   const std::string complaint = unpackingComplaint(
+      loop.getElementType(), 2,
+      "'for " + loop.getLoopVariableName() + ", " + loop.getValueVariableName()
+         + " in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or tuples of two. c++ binds "
+           "the names while compiling, so it has to know how many parts there are");
+   if (!complaint.empty()) {
+      report_error(loop.getLocation(), complaint);
    }
-   report_error(loop.getLocation(), complaint);
+}
+
+void TypeInferenceVisitor::visit(const UnpackingAssignment* ua) {
+   ua->getValue()->accept(this);
+   const Type value = ua->getValue()->getType();
+   const std::vector<UnpackedName>& targets = ua->getTargets();
+   const std::string complaint
+      = unpackingComplaint(value, targets.size(),
+                           "only a tuple is unpacked into names: c++ binds them while compiling, so it has to know "
+                           "how many parts there are");
+   if (!complaint.empty()) {
+      report_error(ua->getLocation(), complaint);
+      return;
+   }
+   for (std::size_t position = 0; position < targets.size(); ++position) {
+      Symbol* const symbol = current_symbol_table->lookup(targets[position].name);
+      if (symbol != nullptr && symbol->getType().is(BuiltinType::Unknown)) {
+         symbol->setType(value.getParameters()[position]);
+      }
+   }
 }
 
 void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {

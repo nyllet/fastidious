@@ -1,0 +1,2 @@
+tests/negative/datatypes/unpacking_into_a_name_that_has_a_value.py:20.5-7 [ERROR] 'low' already has a value, and unpacking gives only new names a value yet
+tests/negative/datatypes/unpacking_into_a_name_that_has_a_value.py:20.10-13 [ERROR] 'high' already has a value, and unpacking gives only new names a value yet

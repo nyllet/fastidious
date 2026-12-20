@@ -369,7 +369,8 @@ around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `wh
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
-tuples of two, which becomes a structured binding, `**`, `/`, `//` and `%` (rounding as
+tuples of two, and `a, b = pair` into new names, both of which become a structured
+binding, `**`, `/`, `//` and `%` (rounding as
 python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented assignment of
 every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
@@ -417,8 +418,8 @@ a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
-slicing, ordering lists, tuples
-and objects, joining two lists or two tuples, repeating a
+slicing, unpacking into names that already hold a value (a swap among them), ordering
+lists, tuples and objects, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —

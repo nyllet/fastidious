@@ -55,6 +55,7 @@
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
+#include "ast/unpacking_assignment.hpp"
 #include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
@@ -73,6 +74,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <numeric>
@@ -1098,6 +1100,12 @@ namespace {
 
    /** The name an assignment declares, where it declares a plain local. */
    void collectFromStatement(const StatementNode* statement, std::vector<AttributeAssignment>& found) {
+      if (const auto* const unpacking = dynamic_cast<const UnpackingAssignment*>(statement); unpacking != nullptr) {
+         std::ranges::transform(unpacking->getTargets(), std::back_inserter(found), [](const UnpackedName& target) {
+            return AttributeAssignment {target.name, target.location};
+         });
+         return;
+      }
       if (const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement); assignment != nullptr) {
          //a subscripted target sets an element, and 'self.x' sets an attribute; neither
          //declares a local
@@ -1152,6 +1160,14 @@ namespace {
    void collectDeclarationsInThisBlock(const StatementList& block,
                                        std::vector<SemanticValidator::DeclaredName>& found) {
       for (const auto& statement : block.getStatements()) {
+         if (const auto* const unpacking = dynamic_cast<const UnpackingAssignment*>(statement.get())) {
+            for (const UnpackedName& target : unpacking->getTargets()) {
+               if (unpacking->declares(target)) {
+                  found.emplace_back(target.name, target.location, false);
+               }
+            }
+            continue;
+         }
          const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement.get());
          if (assignment == nullptr || !assignment->declaresTarget()) {
             continue;
@@ -1789,6 +1805,25 @@ void SemanticValidator::refuseUnusedImports(const StatementList& statements) {
          report_error(import->getLocation(), "'" + bound + "' is imported and never used: drop the import");
       }
    }
+}
+
+void SemanticValidator::visit(const UnpackingAssignment* ua) {
+   validateTrailingComment(*ua);
+   refuseSuperfluousParens(ua->getValue(), "=");
+   noteNothingFollows(ua->getValue());
+   std::set<std::string> seen;
+   for (const UnpackedName& target : ua->getTargets()) {
+      noteMentionInFinally(target.name);
+      if (!seen.insert(target.name).second) {
+         report_error(target.location,
+                      "Redeclared variable '" + target.name + "' in assignment: c++ binds a name once");
+      } else if (!ua->declares(target)) {
+         //a new value for a name that has one is std::tie in c++, which is not written yet
+         report_error(target.location,
+                      "'" + target.name + "' already has a value, and unpacking gives only new names a value yet");
+      }
+   }
+   ua->getValue()->accept(this);
 }
 
 void SemanticValidator::visit(const DelStatement* ds) {
