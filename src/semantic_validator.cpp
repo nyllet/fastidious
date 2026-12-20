@@ -601,7 +601,7 @@ void SemanticValidator::welcomeGenerator(const CallExpr& call) {
    static const std::set<std::string> consumers {"all", "any", "max", "min", "sum"};
    const bool consumes = callee != nullptr && consumers.contains(callee->getName())
                       && current_symbol_table->lookup(callee->getName()) == nullptr;
-   if (generator->isAList()) {
+   if (generator->getKind() == Comprehension::List) {
       //**pylint says the same** - R1729 use-a-generator and R1728 consider-using-generator.
       //A list is built only to be walked once
       if (consumes) {
@@ -611,25 +611,32 @@ void SemanticValidator::welcomeGenerator(const CallExpr& call) {
                                                      "handed to "
                                                    + callee->getName() + "()");
       }
-   } else if (consumes || (method != nullptr && method->getName() == "join")) {
+   } else if (!generator->isAComprehension() && (consumes || (method != nullptr && method->getName() == "join"))) {
       welcomedGenerators.insert(generator);
    }
 }
 
 /**
- * @brief Refuses a list comprehension that copies what it walks.
+ * @brief Refuses a list or set comprehension that hands back what it walks, as it is.
  *
  * **pylint says the same** - R1721 unnecessary-comprehension - and points at list(),
- * which has no c++ meaning yet, where a list's copy() does.
+ * which has no c++ meaning yet, where a list's copy() does, or at set(), which has.
  */
 void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comprehension) {
    const auto* const element = dynamic_cast<const NameExpr*>(comprehension.getElement());
-   if (!comprehension.isAList() || comprehension.getCondition() != nullptr || element == nullptr
+   const bool builds = comprehension.getKind() == Comprehension::List || comprehension.getKind() == Comprehension::Set;
+   if (!builds || comprehension.getCondition() != nullptr || element == nullptr
        || element->getName() != comprehension.getVariable() || element->getSubscript() != nullptr) {
       return;
    }
    const auto* const walked = dynamic_cast<const NameExpr*>(comprehension.getWalked());
    const bool named = walked != nullptr && walked->getSubscript() == nullptr;
+   if (comprehension.getKind() == Comprehension::Set) {
+      report_error(comprehension.getLocation(),
+                   named ? "Unnecessary use of a comprehension, use set(" + walked->getName() + ") instead."
+                         : "Unnecessary use of a comprehension, use set() instead.");
+      return;
+   }
    report_error(comprehension.getLocation(),
                 named ? "Unnecessary use of a comprehension, use " + walked->getName() + ".copy() instead."
                       : "Unnecessary use of a comprehension: it copies what it walks");
@@ -638,27 +645,29 @@ void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comp
 void SemanticValidator::visit(const GeneratorExpr* ge) {
    if (walkingAGenerator) {
       //its scopes sit beside the enclosing one's rather than inside them, so it is not walked
-      report_error(ge->getLocation(), std::string(ge->isAList() ? "a list comprehension" : "a generator expression")
-                                         + " inside another is not supported yet");
+      report_error(ge->getLocation(), ge->describe() + " inside another is not supported yet");
       return;
    }
    refuseUnnecessaryComprehension(*ge);
-   if (!ge->isAList() && !welcomedGenerators.contains(ge)) {
+   if (!ge->isAComprehension() && !welcomedGenerators.contains(ge)) {
       report_error(ge->getLocation(),
                    "a generator expression is understood only as what sum(), any(), all(), "
                    "min(), max() or str.join() is handed so far");
    }
-   refuseHidingAnOuterName(ge->getVariable(), ge->getLocation(), ge->isAList() ? "comprehension" : "generator");
+   refuseHidingAnOuterName(ge->getVariable(), ge->getLocation(),
+                           ge->isAComprehension() ? "comprehension" : "generator");
    //range() is lowered as what is walked, as a for loop lowers it
    const bool enclosingFor = std::exchange(walkingWhatAForWalks, true);
    ge->getWalked()->accept(this);
    walkingWhatAForWalks = enclosingFor;
    const bool enclosing = std::exchange(walkingAGenerator, true);
    //the element and the 'if' each become a lambda, which captures what it reads as a
-   //nested function does
-   for (const auto& [scope, part] : {std::pair {ge->getConditionScope(), ge->getCondition()},
-                                     std::pair {ge->getElementScope(), ge->getElement()}}) {
-      if (part == nullptr) {
+   //nested function does. A dict's key and value are the one lambda's
+   for (const auto& [scope, parts] :
+        {std::pair {ge->getConditionScope(),
+                    std::array {ge->getCondition(), static_cast<const ExpressionNode*>(nullptr)}},
+         std::pair {ge->getElementScope(), std::array {ge->getElement(), ge->getValue()}}}) {
+      if (parts.front() == nullptr) {
          continue;
       }
       nestedFunctions.push_back(NestedFunction {.scope = scope,
@@ -667,7 +676,11 @@ void SemanticValidator::visit(const GeneratorExpr* ge) {
                                                 .where = ge->getLocation(),
                                                 .nonlocals = {}});
       SymbolTable* const around = std::exchange(current_symbol_table, scope);
-      part->accept(this);
+      for (const ExpressionNode* const part : parts) {
+         if (part != nullptr) {
+            part->accept(this);
+         }
+      }
       current_symbol_table = around;
       leaveNestedFunction();
    }

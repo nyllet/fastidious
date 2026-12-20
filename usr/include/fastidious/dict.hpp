@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <iterator>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -100,6 +101,18 @@ namespace fastidious {
       dict(std::initializer_list<std::pair<K, V>> entries) {
          for (const auto& given : entries) {
             (*this)[given.first] = given.second;
+         }
+      }
+
+      /**
+       * @brief A dict of the pairs a range hands over, as c++23 builds a container from a range.
+       *
+       * The same way as from a literal, so that a key met twice by a dict comprehension
+       * keeps its first position and its last value, as python's does.
+       */
+      template <std::ranges::input_range Entries> dict(std::from_range_t, Entries&& entries) {
+         for (auto&& [key, value] : entries) {
+            (*this)[key] = value;
          }
       }
 

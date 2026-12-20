@@ -328,6 +328,7 @@
 %type <std::unique_ptr<ParameterNode>> parameter
 %type <std::unique_ptr<ParameterList>> parameter_list optional_parameter_list
 %type <std::unique_ptr<SetExpr>> set_literal
+%type <std::unique_ptr<ExpressionNode>> braced_comprehension
 %type <std::unique_ptr<StatementNode>> statement assert_statement
 %type <std::unique_ptr<StatementNode>> for_statement if_statement with_statement program_statement while_statement try_statement
 %type <std::unique_ptr<ExceptClause>> except_clause
@@ -713,7 +714,7 @@ postfix_expression:
          yy::location written = @3;
          written.end = @9.end;
          auto generator = std::make_unique<GeneratorExpr>(written, std::move($3), std::move($7), std::move($9),
-                                                          std::move(scopes), false);
+                                                          std::move(scopes), Comprehension::Generator);
          $$ = std::make_unique<CallExpr>(@1, std::move($1), std::make_unique<ArgumentListNode>(
             @3, std::make_unique<PositionalArgument>(@3, std::move(generator))));
       }
@@ -844,6 +845,9 @@ primary_expression:
     | dict_literal {
          $$ = std::move($1);
       }
+    | braced_comprehension {
+         $$ = std::move($1);
+    }
     | set_literal {
          $$ = std::move($1);
      }
@@ -898,7 +902,8 @@ list_literal:
          requireSpaceAround(*this, @4, @5, "in", @6);
          GeneratorScopes scopes = $7;
          driver.setCurrentSymbolTable(scopes.condition->getParent());
-         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($6), std::move($8), std::move(scopes), true);
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($6), std::move($8), std::move(scopes),
+                                              Comprehension::List);
       }
 ;
 
@@ -962,6 +967,31 @@ dict_literal:
     LBRACE optional_dict_entry_list RBRACE {
        $$ = std::make_unique<DictExpr>(@$, std::move($2));
     }
+;
+
+braced_comprehension:
+    LBRACE expression FOR NAME IN or_expression <GeneratorScopes>{
+         $$ = openedGenerator(driver.getCurrentSymbolTable(), $4, @3, @4, @2);
+         driver.setCurrentSymbolTable($$.condition);
+      } generator_condition RBRACE {
+         requireSpaceAround(*this, @4, @5, "in", @6);
+         GeneratorScopes scopes = $7;
+         driver.setCurrentSymbolTable(scopes.condition->getParent());
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($6), std::move($8), std::move(scopes),
+                                              Comprehension::Set);
+      }
+    | LBRACE expression COLON expression FOR NAME IN or_expression <GeneratorScopes>{
+         yy::location entry = @2;
+         entry.end = @4.end;
+         $$ = openedGenerator(driver.getCurrentSymbolTable(), $6, @5, @6, entry);
+         driver.setCurrentSymbolTable($$.condition);
+      } generator_condition RBRACE {
+         requireSpaceAround(*this, @6, @7, "in", @8);
+         GeneratorScopes scopes = $9;
+         driver.setCurrentSymbolTable(scopes.condition->getParent());
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($8), std::move($10), std::move(scopes),
+                                              Comprehension::Dict, std::move($4));
+      }
 ;
 
 set_literal:

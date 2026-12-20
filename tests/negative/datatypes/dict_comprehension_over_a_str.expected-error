@@ -1,0 +1,1 @@
+tests/negative/datatypes/dict_comprehension_over_a_str.py:12.53-56 [ERROR] a dict comprehension walks a list, a set or a range so far, and this is a 'str'

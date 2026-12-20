@@ -4737,9 +4737,9 @@ void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
       if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
          report_error(ge->getWalked()->getLocation(), notIterable(walked));
       } else if (!walked.is(BuiltinType::Unknown) && !understood) {
-         report_error(ge->getWalked()->getLocation(),
-                      std::string(ge->isAList() ? "a list comprehension" : "a generator expression")
-                         + " walks a list, a set or a range so far, and this is " + describeWithArticle(walked));
+         report_error(
+            ge->getWalked()->getLocation(),
+            ge->describe() + " walks a list, a set or a range so far, and this is " + describeWithArticle(walked));
       }
       //what was refused says nothing more about the elements
       setGeneratorVariableType(*ge, understood ? elementTypeOf(walked) : Type());
@@ -4753,6 +4753,9 @@ void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
    }
    current_symbol_table = ge->getElementScope();
    ge->getElement()->accept(this);
+   if (ge->getValue() != nullptr) {
+      ge->getValue()->accept(this);
+   }
    current_symbol_table = around;
    keyedCallBeingWalked = enclosingKeyed;
 }

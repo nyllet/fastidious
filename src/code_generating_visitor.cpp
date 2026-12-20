@@ -1474,9 +1474,14 @@ void CodeGeneratingVisitor::visit(const ir::GeneratorExpr* ge) {
          out << ", ";
          transformed();
          break;
-      case ir::Consumer::List:
-         //the type is named, as a str literal is a const char* to c++ and the list holds std::string
-         out << "std::ranges::to<" << type_to_string(ge->getType()) << ">(";
+      case ir::Consumer::Collect:
+         //the type is named, as a str literal is a const char* to c++ and the list holds std::string.
+         //A dict is a range of its own entries, which std::ranges::to would build one of each from
+         if (ge->getType().is(BuiltinType::Dict)) {
+            out << type_to_string(ge->getType()) << "(std::from_range, ";
+         } else {
+            out << "std::ranges::to<" << type_to_string(ge->getType()) << ">(";
+         }
          transformed();
          break;
    }

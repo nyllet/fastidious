@@ -38,9 +38,9 @@
 
 GeneratorExpr::GeneratorExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> element,
                              std::unique_ptr<ExpressionNode> walked, std::unique_ptr<ExpressionNode> condition,
-                             GeneratorScopes scopes, bool aList)
+                             GeneratorScopes scopes, Comprehension kind, std::unique_ptr<ExpressionNode> value)
    : ExpressionNode(loc), myElement(std::move(element)), myWalked(std::move(walked)), myCondition(std::move(condition)),
-     myScopes(std::move(scopes)), myList(aList) {
+     myScopes(std::move(scopes)), myKind(kind), myValue(std::move(value)) {
 }
 
 void GeneratorExpr::accept(SemanticValidator* sv) const {
@@ -52,8 +52,8 @@ void GeneratorExpr::accept(TypeInferenceVisitor* tiv) const {
 }
 
 std::unique_ptr<ir::ExpressionNode> GeneratorExpr::cloneAsIr() const {
-   if (myList) {
-      return loweredFor(ir::Consumer::List, nullptr, getType());
+   if (isAComprehension()) {
+      return loweredFor(ir::Consumer::Collect, nullptr, getType());
    }
    //SemanticValidator lets one stand only as what a builtin is handed, which lowers it
    throw std::logic_error("a generator expression is lowered by the builtin it is handed to");
@@ -71,10 +71,18 @@ std::unique_ptr<ir::ExpressionNode> GeneratorExpr::loweredFor(ir::Consumer consu
    const bool asksTruth = consumer == ir::Consumer::Any || consumer == ir::Consumer::All;
    //an element that is the value walked needs no view to say so
    const auto* const named = dynamic_cast<const NameExpr*>(myElement.get());
-   const bool walkedAsItIs
-      = named != nullptr && named->getName() == myScopes.variable && named->getSubscript() == nullptr;
+   const bool walkedAsItIs = named != nullptr && named->getName() == myScopes.variable
+                          && named->getSubscript() == nullptr && myValue == nullptr;
    std::unique_ptr<ir::LambdaExpr> element;
-   if (consumer != ir::Consumer::Count && (asksTruth || !walkedAsItIs)) {
+   if (myValue != nullptr) {
+      //an entry, which the dict stores through operator[] so that a later one wins as in python
+      auto pair = std::make_unique<ir::NameExpr>("std::pair", Type());
+      pair->setRuntimeHeader("<utility>");
+      auto halves = std::make_unique<ir::ArgumentListNode>();
+      halves->append(myElement->cloneAsIr());
+      halves->append(myValue->cloneAsIr());
+      element = lambda(myScopes.element, std::make_unique<ir::CallExpr>(std::move(pair), std::move(halves)));
+   } else if (consumer != ir::Consumer::Count && (asksTruth || !walkedAsItIs)) {
       element = lambda(myScopes.element, asksTruth ? cloneAsIrCondition(*myElement) : myElement->cloneAsIr());
    }
    std::unique_ptr<ir::LambdaExpr> condition;
@@ -105,6 +113,10 @@ const ExpressionNode* GeneratorExpr::getElement() const {
    return myElement.get();
 }
 
+const ExpressionNode* GeneratorExpr::getValue() const {
+   return myValue.get();
+}
+
 const std::string& GeneratorExpr::getVariable() const {
    return myScopes.variable;
 }
@@ -125,21 +137,51 @@ SymbolTable* GeneratorExpr::getConditionScope() const {
    return myScopes.condition;
 }
 
-bool GeneratorExpr::isAList() const {
-   return myList;
+Comprehension GeneratorExpr::getKind() const {
+   return myKind;
+}
+
+bool GeneratorExpr::isAComprehension() const {
+   return myKind != Comprehension::Generator;
+}
+
+std::string GeneratorExpr::describe() const {
+   switch (myKind) {
+      case Comprehension::Generator:
+         return "a generator expression";
+      case Comprehension::List:
+         return "a list comprehension";
+      case Comprehension::Set:
+         return "a set comprehension";
+      case Comprehension::Dict:
+         return "a dict comprehension";
+   }
+   return "";
 }
 
 void GeneratorExpr::noteDeclaredType(const Type& declared) const {
-   if (myList && declared.is(BuiltinType::List)) {
+   if (isAComprehension() && declared.getKind() == built().getKind()) {
       myDeclaredType = declared;
    }
 }
 
-Type GeneratorExpr::getType() const {
-   if (!myList) {
-      return Type::iteratorOf(myElement->getType());
+/** The container a comprehension builds of what its parts answer. */
+Type GeneratorExpr::built() const {
+   switch (myKind) {
+      case Comprehension::Generator:
+         return Type::iteratorOf(myElement->getType());
+      case Comprehension::List:
+         return Type::listOf(myElement->getType());
+      case Comprehension::Set:
+         return Type::setOf(myElement->getType());
+      case Comprehension::Dict:
+         return Type::dictOf(myElement->getType(), myValue->getType());
    }
-   return myDeclaredType.is(BuiltinType::Unknown) ? Type::listOf(myElement->getType()) : myDeclaredType;
+   return {};
+}
+
+Type GeneratorExpr::getType() const {
+   return myDeclaredType.is(BuiltinType::Unknown) ? built() : myDeclaredType;
 }
 
 namespace ir {
@@ -205,7 +247,7 @@ namespace ir {
          case Consumer::Join:
             includes.insert("\"fastidious/str.hpp\"");
             break;
-         case Consumer::List: {
+         case Consumer::Collect: {
             const std::set<std::string> stored = myType.getSourceIncludes();
             includes.insert(stored.begin(), stored.end());
             includes.insert("<ranges>");

@@ -1250,7 +1250,7 @@ namespace {
       const ExpressionNode* const only
          = arguments == nullptr || arguments->getArguments().size() != 1 ? nullptr : walkedArgumentOf(arguments);
       const auto* const generator = dynamic_cast<const GeneratorExpr*>(only);
-      if (generator == nullptr || generator->isAList()) {
+      if (generator == nullptr || generator->isAComprehension()) {
          return nullptr;
       }
       const auto* const method = dynamic_cast<const MemberAccessExpr*>(&callee);
