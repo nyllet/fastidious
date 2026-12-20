@@ -627,7 +627,7 @@ void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comp
    const bool builds = comprehension.getKind() == Comprehension::List || comprehension.getKind() == Comprehension::Set;
    const std::vector<ForClause>& clauses = comprehension.getClauses();
    if (!builds || clauses.size() != 1 || clauses.front().condition != nullptr || element == nullptr
-       || element->getName() != clauses.front().variable || element->getSubscript() != nullptr) {
+       || clauses.front().names != std::vector {element->getName()} || element->getSubscript() != nullptr) {
       return;
    }
    const auto* const walked = dynamic_cast<const NameExpr*>(clauses.front().walked.get());
@@ -666,7 +666,9 @@ void SemanticValidator::visit(const GeneratorExpr* ge) {
  */
 void SemanticValidator::validateForClause(const GeneratorExpr& ge, std::size_t at) {
    const ForClause& clause = ge.getClauses()[at];
-   refuseHidingAnOuterName(clause.variable, ge.getLocation(), ge.isAComprehension() ? "comprehension" : "generator");
+   for (const std::string& name : clause.names) {
+      refuseHidingAnOuterName(name, ge.getLocation(), ge.isAComprehension() ? "comprehension" : "generator");
+   }
    //range() is lowered as what is walked, as a for loop lowers it
    const bool enclosingFor = std::exchange(walkingWhatAForWalks, true);
    clause.walked->accept(this);

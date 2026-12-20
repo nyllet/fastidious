@@ -1,0 +1,1 @@
+tests/negative/datatypes/comprehension_walking_items_into_one_name.py:12.34-43 [ERROR] a list comprehension walks '.items()' only into two names so far, as in 'for key, value in d.items()'

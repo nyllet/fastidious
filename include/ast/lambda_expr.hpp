@@ -40,6 +40,10 @@ namespace ir {
       const std::vector<Type>& getParameterTypes() const;
       const ExpressionNode* getBody() const;
       const SymbolTable* getSymbolTable() const;
+      /** Has the body bind these names to the parts of its one parameter first. */
+      void unpackParameter(std::vector<std::string> names);
+      /** The names the parameter is unpacked into, none where it is not. */
+      const std::vector<std::string>& getUnpackedNames() const;
       std::set<std::string> getSourceIncludes() const override;
       Type getType() const override;
       static constexpr const char* ownSymbol = "lambda";
@@ -49,6 +53,7 @@ namespace ir {
       std::vector<Type> myParameterTypes;
       std::unique_ptr<ExpressionNode> myBody;
       const SymbolTable* myScope;
+      std::vector<std::string> myUnpacked;
    };
 }
 

@@ -4690,10 +4690,13 @@ void TypeInferenceVisitor::visit(const LambdaExpr* le) {
 
 namespace {
 
-   void setGeneratorVariableType(const ForClause& clause, const Type& element) {
-      for (SymbolTable* const scope : {clause.conditionScope, clause.body}) {
-         if (Symbol* const symbol = scope->lookupInThisScope(clause.variable); symbol != nullptr) {
-            symbol->setType(element);
+   /** Gives each name a clause walks with its type, in both the scopes that hold it. */
+   void setGeneratorVariableTypes(const ForClause& clause, const std::vector<Type>& types) {
+      for (std::size_t place = 0; place < clause.names.size(); ++place) {
+         for (SymbolTable* const scope : {clause.conditionScope, clause.body}) {
+            if (Symbol* const symbol = scope->lookupInThisScope(clause.names[place]); symbol != nullptr) {
+               symbol->setType(place < types.size() ? types[place] : Type());
+            }
          }
       }
    }
@@ -4722,10 +4725,10 @@ std::optional<Type> TypeInferenceVisitor::rangeCounterType(const ExpressionNode&
 }
 
 /**
- * @brief Gives the name a generator expression walks with the type of what it walks.
+ * @brief Gives the names a generator expression walks with the types of what it walks.
  *
- * A str is walked as chars and a dict as pairs in c++, where python hands over a str
- * and a key, so those wait for a translation of their own.
+ * A str is walked as chars in c++, where python hands over a str of one, so that waits
+ * for a translation of its own.
  */
 void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
    //a keyed call inside it is a call of its own
@@ -4734,24 +4737,60 @@ void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
    keyedCallBeingWalked = enclosingKeyed;
 }
 
-/** A 'for' of a generator expression, then everything after it, in the scopes that hold its name. */
+/**
+ * @brief What each element of what a 'for' walks is, a dict's items() being pairs.
+ *
+ * Something refused says nothing more about the elements.
+ */
+Type TypeInferenceVisitor::walkedElementType(const GeneratorExpr& ge, const ExpressionNode& walked) {
+   if (const ExpressionNode* const dict = GeneratorExpr::itemsOf(walked); dict != nullptr) {
+      const std::vector<Type> sides = dict->getType().getParameters();
+      return sides.size() == 2 ? Type::tupleOf(sides) : Type();
+   }
+   if (const std::optional<Type> counter = rangeCounterType(walked)) {
+      return *counter;
+   }
+   const Type type = walked.getType();
+   if (type.is(BuiltinType::List) || type.is(BuiltinType::Set) || type.is(BuiltinType::Dict)) {
+      return elementTypeOf(type);
+   }
+   if (!type.is(BuiltinType::Unknown) && !notIterable(type).empty()) {
+      report_error(walked.getLocation(), notIterable(type));
+   } else if (!type.is(BuiltinType::Unknown)) {
+      report_error(walked.getLocation(), ge.describe() + " walks a list, a set, a dict or a range so far, and this is "
+                                            + describeWithArticle(type));
+   }
+   return {};
+}
+
+/** A 'for' of a generator expression, then everything after it, in the scopes that hold its names. */
 void TypeInferenceVisitor::inferForClause(const GeneratorExpr& ge, std::size_t at) {
    const ForClause& clause = ge.getClauses()[at];
+   const ExpressionNode* const enclosingWalk = std::exchange(walkedByAFor, clause.walked.get());
    clause.walked->accept(this);
-   const Type walked = clause.walked->getType();
-   const bool understood = walked.is(BuiltinType::List) || walked.is(BuiltinType::Set);
-   if (const std::optional<Type> counter = rangeCounterType(*clause.walked)) {
-      setGeneratorVariableType(clause, *counter);
-   } else {
-      if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
-         report_error(clause.walked->getLocation(), notIterable(walked));
-      } else if (!walked.is(BuiltinType::Unknown) && !understood) {
-         report_error(
-            clause.walked->getLocation(),
-            ge.describe() + " walks a list, a set or a range so far, and this is " + describeWithArticle(walked));
+   walkedByAFor = enclosingWalk;
+   const Type element = walkedElementType(ge, *clause.walked);
+   if (clause.names.size() == 1) {
+      if (GeneratorExpr::itemsOf(*clause.walked) != nullptr) {
+         report_error(clause.walked->getLocation(), ge.describe()
+                                                       + " walks '.items()' only into two names so far, as in 'for "
+                                                         "key, value in d.items()'");
       }
-      //what was refused says nothing more about the elements
-      setGeneratorVariableType(clause, understood ? elementTypeOf(walked) : Type());
+      setGeneratorVariableTypes(clause, {element});
+   } else {
+      std::string written;
+      for (const std::string& name : clause.names) {
+         written += (written.empty() ? "" : ", ") + name;
+      }
+      const std::string complaint = unpackingComplaint(
+         element, clause.names.size(),
+         "'for " + written
+            + " in ...' unpacks a dict's items(), as in 'for key, value in d.items()', or tuples. c++ binds the "
+              "names while compiling, so it has to know how many parts there are");
+      if (!element.is(BuiltinType::Unknown) && !complaint.empty()) {
+         report_error(clause.walked->getLocation(), complaint);
+      }
+      setGeneratorVariableTypes(clause, complaint.empty() ? element.getParameters() : std::vector<Type> {});
    }
    SymbolTable* const around = current_symbol_table;
    if (clause.condition != nullptr) {

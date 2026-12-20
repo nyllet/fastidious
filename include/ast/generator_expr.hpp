@@ -84,7 +84,8 @@ namespace ir {
 
 /** One 'for' of a generator expression, with its 'if'. */
 struct ForClause {
-   std::string variable;
+   /** The name it walks with, or the names each element is unpacked into. */
+   std::vector<std::string> names;
    std::unique_ptr<ExpressionNode> walked;
    std::unique_ptr<ExpressionNode> condition;
    /** The scope of what comes after it, the next 'for' or the element, which holds the name. */
@@ -125,6 +126,8 @@ public:
    /** A dict comprehension's value, nothing for anything else. */
    const ExpressionNode* getValue() const;
    const std::vector<ForClause>& getClauses() const;
+   /** The dict whose items() this walks, or nothing where it walks anything else. */
+   static const ExpressionNode* itemsOf(const ExpressionNode& walked);
    Comprehension getKind() const;
    /** Whether this builds a list, a set or a dict, rather than being a generator expression. */
    bool isAComprehension() const;

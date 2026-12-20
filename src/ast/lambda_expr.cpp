@@ -101,6 +101,14 @@ namespace ir {
       return myScope;
    }
 
+   void LambdaExpr::unpackParameter(std::vector<std::string> names) {
+      myUnpacked = std::move(names);
+   }
+
+   const std::vector<std::string>& LambdaExpr::getUnpackedNames() const {
+      return myUnpacked;
+   }
+
    std::set<std::string> LambdaExpr::getSourceIncludes() const {
       return myBody->getSourceIncludes();
    }

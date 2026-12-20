@@ -21,6 +21,7 @@
 #include "ast/argument_list_node.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/lambda_expr.hpp"
+#include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
@@ -66,8 +67,16 @@ std::unique_ptr<ir::ExpressionNode> GeneratorExpr::loweredFor(ir::Consumer consu
 
 namespace {
 
-   /** What is walked, a range() being the runtime header's view of the numbers it counts. */
+   /**
+    * What is walked, a range() being the runtime header's view of the numbers it counts,
+    * and a dict's items() the entries fastidious::dict keeps.
+    */
    std::unique_ptr<ir::ExpressionNode> loweredWalked(const ExpressionNode& walked) {
+      if (const ExpressionNode* const dict = GeneratorExpr::itemsOf(walked); dict != nullptr) {
+         auto entries = std::make_unique<ir::MemberAccessExpr>(
+            dict->cloneAsIr(), std::make_unique<ir::NameExpr>("entries", Type()), Type());
+         return std::make_unique<ir::CallExpr>(std::move(entries), std::make_unique<ir::ArgumentListNode>());
+      }
       const auto* const call = dynamic_cast<const CallExpr*>(&walked);
       const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
       if (callee == nullptr || callee->getName() != "range" || callee->getSymbol() != nullptr) {
@@ -82,9 +91,11 @@ namespace {
       return std::make_unique<ir::CallExpr>(std::move(counter), std::move(arguments));
    }
 
-   bool isTheName(const ExpressionNode* expression, const std::string& name) {
+   /** Whether this is the one name the 'for' walks with, as it is. */
+   bool isTheName(const ExpressionNode* expression, const ForClause& clause) {
       const auto* const named = dynamic_cast<const NameExpr*>(expression);
-      return named != nullptr && named->getName() == name && named->getSubscript() == nullptr;
+      return named != nullptr && clause.names.size() == 1 && named->getName() == clause.names.front()
+          && named->getSubscript() == nullptr;
    }
 
 }
@@ -100,11 +111,18 @@ namespace {
 std::unique_ptr<ir::GeneratorExpr> GeneratorExpr::loweredClause(std::size_t at, ir::Consumer consumer,
                                                                 const ExpressionNode* separator, Type type) const {
    const ForClause& clause = myClauses[at];
+   //several names are a structured binding of the one parameter, whatever it is called
    const auto lambda = [&clause](SymbolTable* scope, std::unique_ptr<ir::ExpressionNode> body) {
-      const Symbol* const walking = scope->lookupInThisScope(clause.variable);
-      return std::make_unique<ir::LambdaExpr>(std::vector<std::string> {clause.variable},
-                                              std::vector<Type> {walking == nullptr ? Type() : walking->getType()},
-                                              std::move(body), scope);
+      if (clause.names.size() > 1) {
+         auto unpacking = std::make_unique<ir::LambdaExpr>(
+            std::vector<std::string> {scope->nameNoScopeDeclares("entry")},
+            std::vector<Type> {Type::named(BuiltinType::Tuple, "auto")}, std::move(body), scope);
+         unpacking->unpackParameter(clause.names);
+         return unpacking;
+      }
+      const Symbol* const walking = scope->lookupInThisScope(clause.names.front());
+      return std::make_unique<ir::LambdaExpr>(
+         clause.names, std::vector<Type> {walking == nullptr ? Type() : walking->getType()}, std::move(body), scope);
    };
    //any() and all() ask each element for its truth, which c++ asks of a bool alone
    const bool asksTruth = consumer == ir::Consumer::Any || consumer == ir::Consumer::All;
@@ -113,7 +131,7 @@ std::unique_ptr<ir::GeneratorExpr> GeneratorExpr::loweredClause(std::size_t at, 
    if (flattens) {
       std::unique_ptr<ir::GeneratorExpr> inner = loweredClause(at + 1, consumer, nullptr, Type());
       const bool asItIs = inner->getCondition() == nullptr && inner->getElement() == nullptr && !inner->flattens();
-      if (!asItIs || !isTheName(myClauses[at + 1].walked.get(), clause.variable)) {
+      if (!asItIs || !isTheName(myClauses[at + 1].walked.get(), clause)) {
          element = lambda(clause.body, std::move(inner));
       }
    } else if (myValue != nullptr) {
@@ -124,7 +142,7 @@ std::unique_ptr<ir::GeneratorExpr> GeneratorExpr::loweredClause(std::size_t at, 
       halves->append(myElement->cloneAsIr());
       halves->append(myValue->cloneAsIr());
       element = lambda(clause.body, std::make_unique<ir::CallExpr>(std::move(pair), std::move(halves)));
-   } else if (consumer != ir::Consumer::Count && (asksTruth || !isTheName(myElement.get(), clause.variable))) {
+   } else if (consumer != ir::Consumer::Count && (asksTruth || !isTheName(myElement.get(), clause))) {
       //an element that is the value walked needs no view to say so
       element = lambda(clause.body, asksTruth ? cloneAsIrCondition(*myElement) : myElement->cloneAsIr());
    }
@@ -147,6 +165,18 @@ const ExpressionNode* GeneratorExpr::getValue() const {
 
 const std::vector<ForClause>& GeneratorExpr::getClauses() const {
    return myClauses;
+}
+
+const ExpressionNode* GeneratorExpr::itemsOf(const ExpressionNode& walked) {
+   const auto* const call = dynamic_cast<const CallExpr*>(&walked);
+   const auto* const method = call == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(call->getExpression());
+   if (method == nullptr) {
+      return nullptr;
+   }
+   const auto* const name = dynamic_cast<const NameExpr*>(method->getRightExpression());
+   const bool walksItems
+      = name != nullptr && name->getName() == "items" && method->getLeftExpression()->getType().is(BuiltinType::Dict);
+   return walksItems ? method->getLeftExpression() : nullptr;
 }
 
 Comprehension GeneratorExpr::getKind() const {

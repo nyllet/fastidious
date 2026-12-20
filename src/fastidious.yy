@@ -249,24 +249,35 @@
          return assignment;
       }
 
-      /** A 'for' of a generator expression or a comprehension, with the scopes that hold its name. */
-      ForClause openedClause(SymbolTable* around, std::string variable, const yy::location& keyword,
-                             const yy::location& name) {
-         const auto opened = [&](const std::string& walking) {
+      /** A 'for' of a generator expression or a comprehension, with the scopes that hold its names. */
+      ForClause openedClause(SymbolTable* around, const std::vector<UnpackedName>& names, const yy::location& keyword) {
+         const auto opened = [&] {
             auto own = std::make_unique<SymbolTable>("", around);
             SymbolTable* const scope = own.get();
             around->addChild(std::move(own));
             scope->insert(keyword, LambdaExpr::ownSymbol);
-            scope->insert(name, walking)->markWalkedByAComprehension();
+            for (const UnpackedName& name : names) {
+               scope->insert(name.location, name.name)->markWalkedByAComprehension();
+            }
             return scope;
          };
-         SymbolTable* const body = opened(variable);
-         SymbolTable* const conditionScope = opened(variable);
-         return ForClause {.variable = std::move(variable),
+         SymbolTable* const body = opened();
+         SymbolTable* const conditionScope = opened();
+         std::vector<std::string> spelled(names.size());
+         std::ranges::transform(names, spelled.begin(), &UnpackedName::name);
+         return ForClause {.names = std::move(spelled),
                            .walked = nullptr,
                            .condition = nullptr,
                            .body = body,
                            .conditionScope = conditionScope};
+      }
+
+      /** The 'for' once what it walks and its 'if' are read. */
+      ForClause walking(ForClause opened, std::unique_ptr<ExpressionNode> walked,
+                        std::unique_ptr<ExpressionNode> condition) {
+         opened.walked = std::move(walked);
+         opened.condition = std::move(condition);
+         return opened;
       }
 
       /**
@@ -577,14 +588,20 @@ expression:
 
 for_clause:
      FOR NAME IN or_expression <ForClause>{
-        $$ = openedClause(driver.getCurrentSymbolTable(), $2, @1, @2);
+        $$ = openedClause(driver.getCurrentSymbolTable(), {UnpackedName {.name = $2, .location = @2}}, @1);
         driver.setCurrentSymbolTable($$.conditionScope);
      } generator_condition {
         requireSpaceAround(*this, @2, @3, "in", @4);
-        $$ = $5;
-        $$.walked = $4;
-        $$.condition = $6;
+        $$ = walking($5, $4, $6);
         //a later 'for' walks inside the lambda this one becomes
+        driver.setCurrentSymbolTable($$.body);
+     }
+   | FOR unpacked_names IN or_expression <ForClause>{
+        $$ = openedClause(driver.getCurrentSymbolTable(), $2, @1);
+        driver.setCurrentSymbolTable($$.conditionScope);
+     } generator_condition {
+        requireSpaceAround(*this, @2, @3, "in", @4);
+        $$ = walking($5, $4, $6);
         driver.setCurrentSymbolTable($$.body);
      }
 ;

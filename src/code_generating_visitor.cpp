@@ -1404,12 +1404,27 @@ void CodeGeneratingVisitor::visit(const ir::LambdaExpr* le) {
                            << (parameterPassedByValue(type) ? type_to_string(type)
                                                             : "const " + type_to_string(type) + "&");
       const Symbol* const parameter = scope->lookupInThisScope(le->getParameterNames()[i]);
-      if (parameter != nullptr && parameter->wasRead()) {
+      if (!le->getUnpackedNames().empty() || (parameter != nullptr && parameter->wasRead())) {
          *currentStream.top() << " " << le->getParameterNames()[i];
       }
       separator = ", ";
    }
-   *currentStream.top() << ") { return ";
+   *currentStream.top() << ") { ";
+   if (!le->getUnpackedNames().empty()) {
+      //a structured binding warns only where none of its names is read
+      const bool unread = std::ranges::none_of(le->getUnpackedNames(), [scope](const std::string& name) {
+         const Symbol* const part = scope->lookupInThisScope(name);
+         return part != nullptr && part->wasRead();
+      });
+      *currentStream.top() << (unread ? "[[maybe_unused]] " : "") << "const auto& [";
+      separator = "";
+      for (const std::string& name : le->getUnpackedNames()) {
+         *currentStream.top() << separator << name;
+         separator = ", ";
+      }
+      *currentStream.top() << "] = " << le->getParameterNames().front() << "; ";
+   }
+   *currentStream.top() << "return ";
    le->getBody()->accept(this);
    *currentStream.top() << "; }";
 }
