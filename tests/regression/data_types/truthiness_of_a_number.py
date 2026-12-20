@@ -16,21 +16,19 @@ rather than a number standing in for one.
 answer the same for every value - so truthiness_of_a_number.expected-cpp is what shows
 which one was written.
 
-The counts come back from a function rather than being written here, because cppcheck
-runs over the generated c++ with `--enable=all` and folds a condition it can work out
-into `knownConditionTrueFalse`, which fails the suite.
+Nothing here may be a constant: cppcheck runs over the generated c++ with
+`--enable=all`, follows a call into the function it calls, and folds a condition it can
+work out into `knownConditionTrueFalse`, which fails the suite. The numbers are derived
+from the argument count instead, which nothing can work out before the program runs.
 """
 
-
-def size_of(text: str) -> int:
-    """Answer how many bytes the text holds"""
-    return len(text)
+import sys
 
 
 def main() -> None:
     """Ask two numbers whether they are zero, both ways round"""
-    empty = size_of("")
-    filled = size_of("abc")
+    empty = len(sys.argv) - 1
+    filled = len(sys.argv) + 2
     if not empty:
         print("empty is zero")
     if not filled:

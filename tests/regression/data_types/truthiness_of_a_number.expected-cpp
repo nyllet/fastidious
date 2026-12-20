@@ -20,22 +20,12 @@ add_executable(truthiness_of_a_number ${SOURCES})
 
 ==== src/truthiness_of_a_number.cpp
 #include <iostream>
-#include <iterator>
-#include <string>
 /** @brief A number is false when it is zero ... */
-int size_of(const std::string& text);
-
-/** @brief Answer how many bytes the text holds ... */
-int size_of(const std::string& text) {
-return static_cast<int>(std::ssize(text));
-
-}
-
 
 /** @brief Ask two numbers whether they are zero, both ways round ... */
-int main() {
-auto empty = size_of("");
-auto filled = size_of("abc");
+int main(int argc, [[maybe_unused]] char** argv) {
+auto empty = argc - 1;
+auto filled = argc + 2;
 if (empty == 0) {
 std::cout << "empty is zero" << '\n';
 }
