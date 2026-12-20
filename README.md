@@ -369,9 +369,9 @@ around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `wh
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
-tuples of two, and `a, b = pair` into new names, both of which become a structured
-binding, `**`, `/`, `//` and `%` (rounding as
-python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented assignment of
+tuples of two, and `a, b = pair`, which becomes a structured binding for new names and
+`std::tie` for names that hold a value already - `a, b = b, a` being `std::swap` -
+`**`, `/`, `//` and `%` (rounding as python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented assignment of
 every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
@@ -418,7 +418,7 @@ a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
-slicing, unpacking into names that already hold a value (a swap among them), ordering
+slicing, new names given the values of a tuple written out (`a, b = 0, 1`), ordering
 lists, tuples and objects, joining two lists or two tuples, repeating a
 tuple, the difference of two sets, and most of the standard library.
 

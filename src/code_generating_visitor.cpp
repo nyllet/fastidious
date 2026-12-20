@@ -1100,15 +1100,22 @@ void CodeGeneratingVisitor::visit(const ir::FastModuleNode* fmn) {
 }
 
 void CodeGeneratingVisitor::visit(const ir::UnpackingAssignment* ua) {
-   //a leading underscore says that part is there to be ignored, as it does in a for loop
-   const bool isIgnored = std::ranges::any_of(ua->getNames(), [](const auto& name) { return name.starts_with('_'); });
-   *currentStream.top() << (isIgnored ? "[[maybe_unused]] " : "") << "auto [";
-   std::string separator;
+   std::string names;
    for (const std::string& name : ua->getNames()) {
-      *currentStream.top() << separator << name;
-      separator = ", ";
+      names += (names.empty() ? "" : ", ") + name;
    }
-   *currentStream.top() << "] = ";
+   if (ua->getHow() == ir::Unpacking::Swap) {
+      *currentStream.top() << "std::swap(" << names << ')';
+      return;
+   }
+   if (ua->getHow() == ir::Unpacking::Tie) {
+      *currentStream.top() << "std::tie(" << names << ") = ";
+   } else {
+      //a leading underscore says that part is there to be ignored, as it does in a for loop
+      const bool isIgnored
+         = std::ranges::any_of(ua->getNames(), [](const auto& name) { return name.starts_with('_'); });
+      *currentStream.top() << (isIgnored ? "[[maybe_unused]] " : "") << "auto [" << names << "] = ";
+   }
    ua->getValue()->accept(this);
 }
 

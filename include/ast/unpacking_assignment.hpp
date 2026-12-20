@@ -34,19 +34,29 @@ namespace yy {
 
 namespace ir {
 
-   /** Names declared together from the parts of one value: `auto [low, high] = bounds();` */
+   /** How c++ spells giving names the parts of one value. */
+   enum class Unpacking {
+      Declare, //auto [low, high] = bounds();
+      Tie,     //std::tie(low, high) = bounds();
+      Swap,    //std::swap(low, high);
+   };
+
+   /** Names given the parts of one value, declared together or given new values together. */
    class UnpackingAssignment : public StatementNode {
    public:
-      UnpackingAssignment(std::vector<std::string> names, std::unique_ptr<ExpressionNode> value);
+      UnpackingAssignment(std::vector<std::string> names, std::unique_ptr<ExpressionNode> value, Unpacking how);
       void accept(CodeGeneratingVisitor*) const override;
       const std::vector<std::string>& getNames() const;
+      /** What is unpacked, nothing for a swap, which reads only the names. */
       const ExpressionNode* getValue() const;
+      Unpacking getHow() const;
       std::set<std::string> getSourceIncludes() const override;
       bool isUsingCommandLineArguments() const override;
 
    private:
       std::vector<std::string> myNames;
       std::unique_ptr<ExpressionNode> myValue;
+      Unpacking myHow;
    };
 
 }
@@ -69,6 +79,8 @@ public:
    const ExpressionNode* getValue() const;
    /** Whether this is where the name is declared, rather than given a new value. */
    bool declares(const UnpackedName& target) const;
+   /** Whether this is 'first, second = second, first'. */
+   bool isSwap() const;
 
 private:
    SymbolTable* myScope;

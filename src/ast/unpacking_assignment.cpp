@@ -17,7 +17,10 @@
  */
 
 #include "ast/unpacking_assignment.hpp"
+#include "ast/expression_list.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/name_expr.hpp"
+#include "ast/tuple_expr.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
 #include "parser.patched.hpp"
@@ -26,6 +29,7 @@
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <string>
@@ -53,7 +57,11 @@ void UnpackingAssignment::accept(TypeInferenceVisitor* tiv) const {
 std::unique_ptr<ir::StatementNode> UnpackingAssignment::cloneAsIr() const {
    std::vector<std::string> names(myTargets.size());
    std::ranges::transform(myTargets, names.begin(), &UnpackedName::name);
-   return std::make_unique<ir::UnpackingAssignment>(std::move(names), myValue->cloneAsIr());
+   if (isSwap()) {
+      return std::make_unique<ir::UnpackingAssignment>(std::move(names), nullptr, ir::Unpacking::Swap);
+   }
+   const ir::Unpacking how = declares(myTargets.front()) ? ir::Unpacking::Declare : ir::Unpacking::Tie;
+   return std::make_unique<ir::UnpackingAssignment>(std::move(names), myValue->cloneAsIr(), how);
 }
 
 const std::vector<UnpackedName>& UnpackingAssignment::getTargets() const {
@@ -69,9 +77,28 @@ bool UnpackingAssignment::declares(const UnpackedName& target) const {
    return symbol != nullptr && symbol->getFirstLocation().begin.line == target.location.begin.line;
 }
 
+bool UnpackingAssignment::isSwap() const {
+   const auto* const tuple = dynamic_cast<const TupleExpr*>(myValue.get());
+   if (myTargets.size() != 2 || tuple == nullptr || std::ranges::distance(*tuple->getElements()) != 2
+       || declares(myTargets.front())) {
+      return false;
+   }
+   const auto named = [](const std::unique_ptr<ExpressionNode>& element, const UnpackedName& target) {
+      const auto* const name = dynamic_cast<const NameExpr*>(element.get());
+      return name != nullptr && name->getSubscript() == nullptr && name->getName() == target.name;
+   };
+   const auto first = tuple->getElements()->begin();
+   return named(*first, myTargets.back()) && named(*std::next(first), myTargets.front());
+}
+
 namespace ir {
-   UnpackingAssignment::UnpackingAssignment(std::vector<std::string> names, std::unique_ptr<ExpressionNode> value)
-      : myNames(std::move(names)), myValue(std::move(value)) {
+   UnpackingAssignment::UnpackingAssignment(std::vector<std::string> names, std::unique_ptr<ExpressionNode> value,
+                                            Unpacking how)
+      : myNames(std::move(names)), myValue(std::move(value)), myHow(how) {
+   }
+
+   Unpacking UnpackingAssignment::getHow() const {
+      return myHow;
    }
 
    void UnpackingAssignment::accept(CodeGeneratingVisitor* cv) const {
@@ -87,10 +114,16 @@ namespace ir {
    }
 
    std::set<std::string> UnpackingAssignment::getSourceIncludes() const {
-      return myValue->getSourceIncludes();
+      std::set<std::string> includes = myValue == nullptr ? std::set<std::string>() : myValue->getSourceIncludes();
+      if (myHow == Unpacking::Tie) {
+         includes.insert("<tuple>");
+      } else if (myHow == Unpacking::Swap) {
+         includes.insert("<utility>");
+      }
+      return includes;
    }
 
    bool UnpackingAssignment::isUsingCommandLineArguments() const {
-      return myValue->isUsingCommandLineArguments();
+      return myValue != nullptr && myValue->isUsingCommandLineArguments();
    }
 }

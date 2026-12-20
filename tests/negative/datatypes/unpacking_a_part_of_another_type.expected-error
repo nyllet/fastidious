@@ -1,0 +1,1 @@
+tests/negative/datatypes/unpacking_a_part_of_another_type.py:21.5-9 [ERROR] incompatible types in assignment: 'int' cannot be assigned to 'label', which is a 'str'

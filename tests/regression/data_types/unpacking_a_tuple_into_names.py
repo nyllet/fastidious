@@ -5,8 +5,8 @@ binding: `auto [first, second] = pair;`. The tuple may be a name, the answer of 
 or a conditional expression choosing between two tuples, and a name with a leading
 underscore says that part is ignored.
 
-Each name has to be a new one. Giving names that already hold a value a new one is
-`std::tie` in c++, which is waiting in tests/backlog/data_types/swapping_two_names.py.
+Names that already hold a value are given new ones with `std::tie` instead, in
+tests/regression/data_types/new_values_from_a_tuple.py.
 """
 
 

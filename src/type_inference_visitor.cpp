@@ -4152,8 +4152,20 @@ void TypeInferenceVisitor::visit(const UnpackingAssignment* ua) {
    }
    for (std::size_t position = 0; position < targets.size(); ++position) {
       Symbol* const symbol = current_symbol_table->lookup(targets[position].name);
-      if (symbol != nullptr && symbol->getType().is(BuiltinType::Unknown)) {
-         symbol->setType(value.getParameters()[position]);
+      const Type& part = value.getParameters()[position];
+      if (symbol == nullptr) {
+         continue;
+      }
+      if (symbol->getType().is(BuiltinType::Unknown)) {
+         symbol->setType(part);
+      } else if (symbol->isParameter() && !parameterPassedByValue(symbol->getType())) {
+         report_error(targets[position].location, describeWithArticle(symbol->getType())
+                                                     + " parameter cannot be given a new value: copy it into a "
+                                                       "local and change that instead");
+      } else if (!fitsDeclaredType(symbol->getType(), part)) {
+         report_error(targets[position].location, "incompatible types in assignment: '" + describe(part)
+                                                     + "' cannot be assigned to '" + targets[position].name
+                                                     + "', which is " + describeWithArticle(symbol->getType()));
       }
    }
 }

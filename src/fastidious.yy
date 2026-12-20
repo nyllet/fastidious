@@ -428,6 +428,10 @@ program_statement:
        error(@1, "a module level tuple is not unpacked into names yet: give each constant a line of its own");
        $$ = nullptr;
     }
+    | unpacked_names EQUAL expression COMMA expression_list end_of_line {
+       error(@1, "a module level tuple is not unpacked into names yet: give each constant a line of its own");
+       $$ = nullptr;
+    }
 ;
 
 
@@ -904,6 +908,18 @@ statement:
         $$ = std::make_unique<UnpackingAssignment>(this, driver.getCurrentSymbolTable(), @1, std::move($1),
                                                    std::move($3));
         $$->add_comment(std::move($4));
+     }
+    | unpacked_names EQUAL expression COMMA expression_list end_of_line {
+        std::unique_ptr<ExpressionList> elements = std::make_unique<ExpressionList>();
+        elements->append(std::move($3));
+        for (auto& element : *$5) {
+           elements->append(std::move(element));
+        }
+        yy::location written = @3;
+        written.end = @5.end;
+        $$ = std::make_unique<UnpackingAssignment>(this, driver.getCurrentSymbolTable(), @1, std::move($1),
+                                                   std::make_unique<TupleExpr>(written, std::move(elements)));
+        $$->add_comment(std::move($6));
      }
     | function_def {
         $$ = std::move($1);

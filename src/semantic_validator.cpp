@@ -1811,17 +1811,30 @@ void SemanticValidator::visit(const UnpackingAssignment* ua) {
    validateTrailingComment(*ua);
    refuseSuperfluousParens(ua->getValue(), "=");
    noteNothingFollows(ua->getValue());
+   const std::vector<UnpackedName>& targets = ua->getTargets();
+   const bool declaring = ua->declares(targets.front());
    std::set<std::string> seen;
-   for (const UnpackedName& target : ua->getTargets()) {
+   for (const UnpackedName& target : targets) {
       noteMentionInFinally(target.name);
       if (!seen.insert(target.name).second) {
          report_error(target.location,
                       "Redeclared variable '" + target.name + "' in assignment: c++ binds a name once");
-      } else if (!ua->declares(target)) {
-         //a new value for a name that has one is std::tie in c++, which is not written yet
-         report_error(target.location,
-                      "'" + target.name + "' already has a value, and unpacking gives only new names a value yet");
+      } else if (ua->declares(target) != declaring) {
+         //c++ declares names together with a structured binding, or gives them new values
+         //together with std::tie, and has no statement that does both
+         const std::string& fresh = declaring ? targets.front().name : target.name;
+         const std::string& held = declaring ? target.name : targets.front().name;
+         report_error(target.location, "'" + fresh + "' is a new name and '" + held
+                                          + "' already has a value, and c++ unpacks into one kind or the other: "
+                                            "declare '" + fresh + "' first");
+      } else if (!declaring) {
+         captureNameOfTheEnclosingFunction(target.name, target.location, true);
       }
+   }
+   if (declaring && dynamic_cast<const TupleExpr*>(ua->getValue()) != nullptr) {
+      report_error(ua->getValue()->getLocation(),
+                   "new names given the values of a tuple written out are not "
+                   "supported yet: give each name a line of its own");
    }
    ua->getValue()->accept(this);
 }
