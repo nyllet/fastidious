@@ -1374,10 +1374,14 @@ void CodeGeneratingVisitor::writeCaptures(const Symbol* owner, const SymbolTable
       const std::string by = owner->outlivesItsFunction() ? "" : "&";
       const char* separator = "";
       for (const std::string& captured : owner->getCaptures()) {
-         if (staticConstants.contains(around->lookup(captured))) {
+         const Symbol* const symbol = around->lookup(captured);
+         if (staticConstants.contains(symbol)) {
             continue;
          }
-         *currentStream.top() << separator << (captured == "self" ? "this" : by + captured);
+         //a view a comprehension's lambda returns outlives the parameter it was handed
+         const bool copied
+            = symbol != nullptr && symbol->isWalkedByAComprehension() && parameterPassedByValue(symbol->getType());
+         *currentStream.top() << separator << (captured == "self" ? "this" : (copied ? "" : by) + captured);
          separator = ", ";
       }
    }
@@ -1416,7 +1420,8 @@ void CodeGeneratingVisitor::visit(const ir::LambdaExpr* le) {
  * any(), all() and a counting sum() are given the element as what they ask of each
  * value, where the rest walk a view of the elements. min() and max() go through the
  * runtime header's, which raises where std::ranges::min of an empty range has no answer,
- * and so does a sum of floats, which python adds with a compensation.
+ * and so does a sum of floats, which python adds with a compensation. Several 'for's
+ * flatten the views of the later ones.
  */
 void CodeGeneratingVisitor::visit(const ir::GeneratorExpr* ge) {
    std::ostream& out = *currentStream.top();
@@ -1436,11 +1441,20 @@ void CodeGeneratingVisitor::visit(const ir::GeneratorExpr* ge) {
          ge->getElement()->accept(this);
          out << ")";
       }
+      if (ge->flattens()) {
+         out << " | std::views::join";
+      }
    };
    switch (consumer) {
       case ir::Consumer::Any:
       case ir::Consumer::All:
          out << (consumer == ir::Consumer::Any ? "std::ranges::any_of(" : "std::ranges::all_of(");
+         if (ge->flattens()) {
+            //the last 'for' answers the truth, which the flattened view hands on
+            transformed();
+            out << ", std::identity {}";
+            break;
+         }
          walked(true);
          out << ", ";
          ge->getElement()->accept(this);
@@ -1484,6 +1498,15 @@ void CodeGeneratingVisitor::visit(const ir::GeneratorExpr* ge) {
          }
          transformed();
          break;
+      case ir::Consumer::View:
+         if (ge->getCondition() == nullptr && ge->getElement() == nullptr && !ge->flattens()) {
+            //a range the lambda hands back as it is would be copied
+            out << "std::views::all(";
+            ge->getWalked()->accept(this);
+            break;
+         }
+         transformed();
+         return;
    }
    out << ")";
 }

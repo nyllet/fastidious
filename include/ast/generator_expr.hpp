@@ -18,9 +18,11 @@
 
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 #include "ast/expression_node.hpp"
 #include "builtin_types.hpp"
 #include "location.hh"
@@ -41,13 +43,15 @@ namespace ir {
       Max,
       Join,  //fastidious::join over a transform
       Collect, //a comprehension: std::ranges::to of a filter and a transform, as the list, set or dict it builds
+      View,    //a later 'for': the view the lambda of the one before returns, for std::views::join to flatten
    };
 
    /** A generator expression, as the builtin it is handed to reads it. */
    class GeneratorExpr : public ExpressionNode {
    public:
       GeneratorExpr(Consumer consumer, std::unique_ptr<ExpressionNode> walked, std::unique_ptr<LambdaExpr> element,
-                    std::unique_ptr<LambdaExpr> condition, std::unique_ptr<ExpressionNode> separator, Type type);
+                    std::unique_ptr<LambdaExpr> condition, std::unique_ptr<ExpressionNode> separator, Type type,
+                    bool flattens = false);
       ~GeneratorExpr() override;
       GeneratorExpr(const GeneratorExpr&) = delete;
       GeneratorExpr& operator=(const GeneratorExpr&) = delete;
@@ -60,6 +64,8 @@ namespace ir {
       const LambdaExpr* getCondition() const;
       /** What join() puts between two elements. */
       const ExpressionNode* getSeparator() const;
+      /** Whether each element is a range of its own, a later 'for''s, which is flattened. */
+      bool flattens() const;
       std::set<std::string> getSourceIncludes() const override;
       Type getType() const override;
       bool isUsingCommandLineArguments() const override;
@@ -71,15 +77,20 @@ namespace ir {
       std::unique_ptr<LambdaExpr> myCondition;
       std::unique_ptr<ExpressionNode> mySeparator;
       Type myType;
+      bool myFlattens;
    };
 
 }
 
-/** The name a generator expression walks with, and the scopes of its element and its 'if', which both hold it. */
-struct GeneratorScopes {
+/** One 'for' of a generator expression, with its 'if'. */
+struct ForClause {
    std::string variable;
-   SymbolTable* element;
-   SymbolTable* condition;
+   std::unique_ptr<ExpressionNode> walked;
+   std::unique_ptr<ExpressionNode> condition;
+   /** The scope of what comes after it, the next 'for' or the element, which holds the name. */
+   SymbolTable* body;
+   /** The scope of the 'if', which holds the name too. */
+   SymbolTable* conditionScope;
 };
 
 /** What a generator expression's brackets make of it. */
@@ -94,15 +105,15 @@ enum class Comprehension {
  * python's `(f(x) for x in values if c(x))`, or a list, set or dict comprehension.
  *
  * A generator expression is lowered by the builtin it is handed to, which is the only
- * place it may stand, so cloneAsIr() is asked only of a comprehension. The element and
- * the condition each become a lambda, so each has a scope of its own holding the name,
- * and what each captures is what it reads. A dict's key and value share the element's.
+ * place it may stand, so cloneAsIr() is asked only of a comprehension. What comes after
+ * a 'for' and its 'if' each become a lambda, so each has a scope of its own holding the
+ * name, and what each captures is what it reads. A dict's key and value share the
+ * element's. A later 'for' is the range the lambda of the one before returns.
  */
 class GeneratorExpr : public ExpressionNode {
 public:
-   GeneratorExpr(const yy::location&, std::unique_ptr<ExpressionNode> element, std::unique_ptr<ExpressionNode> walked,
-                 std::unique_ptr<ExpressionNode> condition, GeneratorScopes scopes, Comprehension kind,
-                 std::unique_ptr<ExpressionNode> value = nullptr);
+   GeneratorExpr(const yy::location&, std::unique_ptr<ExpressionNode> element, std::vector<ForClause> clauses,
+                 Comprehension kind, std::unique_ptr<ExpressionNode> value = nullptr);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
@@ -113,11 +124,7 @@ public:
    const ExpressionNode* getElement() const;
    /** A dict comprehension's value, nothing for anything else. */
    const ExpressionNode* getValue() const;
-   const std::string& getVariable() const;
-   const ExpressionNode* getWalked() const;
-   const ExpressionNode* getCondition() const;
-   SymbolTable* getElementScope() const;
-   SymbolTable* getConditionScope() const;
+   const std::vector<ForClause>& getClauses() const;
    Comprehension getKind() const;
    /** Whether this builds a list, a set or a dict, rather than being a generator expression. */
    bool isAComprehension() const;
@@ -129,12 +136,11 @@ public:
    Type getType() const override;
 
 private:
-   std::unique_ptr<ir::ExpressionNode> loweredWalked() const;
+   std::unique_ptr<ir::GeneratorExpr> loweredClause(std::size_t at, ir::Consumer consumer,
+                                                    const ExpressionNode* separator, Type type) const;
    Type built() const;
    std::unique_ptr<ExpressionNode> myElement;
-   std::unique_ptr<ExpressionNode> myWalked;
-   std::unique_ptr<ExpressionNode> myCondition;
-   GeneratorScopes myScopes;
+   std::vector<ForClause> myClauses;
    Comprehension myKind;
    std::unique_ptr<ExpressionNode> myValue;
    mutable Type myDeclaredType;

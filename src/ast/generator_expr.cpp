@@ -29,6 +29,7 @@
 #include "symbol.hpp"
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
+#include <cstddef>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -37,10 +38,9 @@
 #include <vector>
 
 GeneratorExpr::GeneratorExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> element,
-                             std::unique_ptr<ExpressionNode> walked, std::unique_ptr<ExpressionNode> condition,
-                             GeneratorScopes scopes, Comprehension kind, std::unique_ptr<ExpressionNode> value)
-   : ExpressionNode(loc), myElement(std::move(element)), myWalked(std::move(walked)), myCondition(std::move(condition)),
-     myScopes(std::move(scopes)), myKind(kind), myValue(std::move(value)) {
+                             std::vector<ForClause> clauses, Comprehension kind, std::unique_ptr<ExpressionNode> value)
+   : ExpressionNode(loc), myElement(std::move(element)), myClauses(std::move(clauses)), myKind(kind),
+     myValue(std::move(value)) {
 }
 
 void GeneratorExpr::accept(SemanticValidator* sv) const {
@@ -61,52 +61,80 @@ std::unique_ptr<ir::ExpressionNode> GeneratorExpr::cloneAsIr() const {
 
 std::unique_ptr<ir::ExpressionNode> GeneratorExpr::loweredFor(ir::Consumer consumer, const ExpressionNode* separator,
                                                               Type type) const {
-   const auto lambda = [this](SymbolTable* scope, std::unique_ptr<ir::ExpressionNode> body) {
-      const Symbol* const walking = scope->lookupInThisScope(myScopes.variable);
-      return std::make_unique<ir::LambdaExpr>(std::vector<std::string> {myScopes.variable},
+   return loweredClause(0, consumer, separator, std::move(type));
+}
+
+namespace {
+
+   /** What is walked, a range() being the runtime header's view of the numbers it counts. */
+   std::unique_ptr<ir::ExpressionNode> loweredWalked(const ExpressionNode& walked) {
+      const auto* const call = dynamic_cast<const CallExpr*>(&walked);
+      const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+      if (callee == nullptr || callee->getName() != "range" || callee->getSymbol() != nullptr) {
+         return walked.cloneAsIr();
+      }
+      auto counter = std::make_unique<ir::NameExpr>("fastidious::range", Type(BuiltinType::Int));
+      counter->setRuntimeHeader("fastidious/arithmetic.hpp");
+      auto arguments = std::make_unique<ir::ArgumentListNode>();
+      for (const auto& argument : call->getArguments()->getArguments()) {
+         arguments->append(argument->cloneAsIr());
+      }
+      return std::make_unique<ir::CallExpr>(std::move(counter), std::move(arguments));
+   }
+
+   bool isTheName(const ExpressionNode* expression, const std::string& name) {
+      const auto* const named = dynamic_cast<const NameExpr*>(expression);
+      return named != nullptr && named->getName() == name && named->getSubscript() == nullptr;
+   }
+
+}
+
+/**
+ * @brief A 'for' and everything after it, the consumer being the builtin's.
+ *
+ * A 'for' with another after it is transformed into the view that one walks, which
+ * is flattened. A later 'for' walking the very name, with nothing more to say, is
+ * flattened without the lambda. Two joins in a row read to cppcheck as an operand
+ * on both sides of a bitwise or, so that is done once.
+ */
+std::unique_ptr<ir::GeneratorExpr> GeneratorExpr::loweredClause(std::size_t at, ir::Consumer consumer,
+                                                                const ExpressionNode* separator, Type type) const {
+   const ForClause& clause = myClauses[at];
+   const auto lambda = [&clause](SymbolTable* scope, std::unique_ptr<ir::ExpressionNode> body) {
+      const Symbol* const walking = scope->lookupInThisScope(clause.variable);
+      return std::make_unique<ir::LambdaExpr>(std::vector<std::string> {clause.variable},
                                               std::vector<Type> {walking == nullptr ? Type() : walking->getType()},
                                               std::move(body), scope);
    };
    //any() and all() ask each element for its truth, which c++ asks of a bool alone
    const bool asksTruth = consumer == ir::Consumer::Any || consumer == ir::Consumer::All;
-   //an element that is the value walked needs no view to say so
-   const auto* const named = dynamic_cast<const NameExpr*>(myElement.get());
-   const bool walkedAsItIs = named != nullptr && named->getName() == myScopes.variable
-                          && named->getSubscript() == nullptr && myValue == nullptr;
    std::unique_ptr<ir::LambdaExpr> element;
-   if (myValue != nullptr) {
+   const bool flattens = at + 1 < myClauses.size();
+   if (flattens) {
+      std::unique_ptr<ir::GeneratorExpr> inner = loweredClause(at + 1, consumer, nullptr, Type());
+      const bool asItIs = inner->getCondition() == nullptr && inner->getElement() == nullptr && !inner->flattens();
+      if (!asItIs || !isTheName(myClauses[at + 1].walked.get(), clause.variable)) {
+         element = lambda(clause.body, std::move(inner));
+      }
+   } else if (myValue != nullptr) {
       //an entry, which the dict stores through operator[] so that a later one wins as in python
       auto pair = std::make_unique<ir::NameExpr>("std::pair", Type());
       pair->setRuntimeHeader("<utility>");
       auto halves = std::make_unique<ir::ArgumentListNode>();
       halves->append(myElement->cloneAsIr());
       halves->append(myValue->cloneAsIr());
-      element = lambda(myScopes.element, std::make_unique<ir::CallExpr>(std::move(pair), std::move(halves)));
-   } else if (consumer != ir::Consumer::Count && (asksTruth || !walkedAsItIs)) {
-      element = lambda(myScopes.element, asksTruth ? cloneAsIrCondition(*myElement) : myElement->cloneAsIr());
+      element = lambda(clause.body, std::make_unique<ir::CallExpr>(std::move(pair), std::move(halves)));
+   } else if (consumer != ir::Consumer::Count && (asksTruth || !isTheName(myElement.get(), clause.variable))) {
+      //an element that is the value walked needs no view to say so
+      element = lambda(clause.body, asksTruth ? cloneAsIrCondition(*myElement) : myElement->cloneAsIr());
    }
    std::unique_ptr<ir::LambdaExpr> condition;
-   if (myCondition != nullptr) {
-      condition = lambda(myScopes.condition, cloneAsIrCondition(*myCondition));
+   if (clause.condition != nullptr) {
+      condition = lambda(clause.conditionScope, cloneAsIrCondition(*clause.condition));
    }
-   return std::make_unique<ir::GeneratorExpr>(consumer, loweredWalked(), std::move(element), std::move(condition),
-                                              separator == nullptr ? nullptr : separator->cloneAsIr(), std::move(type));
-}
-
-/** What is walked, a range() being the runtime header's view of the numbers it counts. */
-std::unique_ptr<ir::ExpressionNode> GeneratorExpr::loweredWalked() const {
-   const auto* const call = dynamic_cast<const CallExpr*>(myWalked.get());
-   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
-   if (callee == nullptr || callee->getName() != "range" || callee->getSymbol() != nullptr) {
-      return myWalked->cloneAsIr();
-   }
-   auto counter = std::make_unique<ir::NameExpr>("fastidious::range", Type(BuiltinType::Int));
-   counter->setRuntimeHeader("fastidious/arithmetic.hpp");
-   auto arguments = std::make_unique<ir::ArgumentListNode>();
-   for (const auto& argument : call->getArguments()->getArguments()) {
-      arguments->append(argument->cloneAsIr());
-   }
-   return std::make_unique<ir::CallExpr>(std::move(counter), std::move(arguments));
+   return std::make_unique<ir::GeneratorExpr>(
+      at == 0 ? consumer : ir::Consumer::View, loweredWalked(*clause.walked), std::move(element), std::move(condition),
+      separator == nullptr ? nullptr : separator->cloneAsIr(), std::move(type), flattens);
 }
 
 const ExpressionNode* GeneratorExpr::getElement() const {
@@ -117,24 +145,8 @@ const ExpressionNode* GeneratorExpr::getValue() const {
    return myValue.get();
 }
 
-const std::string& GeneratorExpr::getVariable() const {
-   return myScopes.variable;
-}
-
-const ExpressionNode* GeneratorExpr::getWalked() const {
-   return myWalked.get();
-}
-
-const ExpressionNode* GeneratorExpr::getCondition() const {
-   return myCondition.get();
-}
-
-SymbolTable* GeneratorExpr::getElementScope() const {
-   return myScopes.element;
-}
-
-SymbolTable* GeneratorExpr::getConditionScope() const {
-   return myScopes.condition;
+const std::vector<ForClause>& GeneratorExpr::getClauses() const {
+   return myClauses;
 }
 
 Comprehension GeneratorExpr::getKind() const {
@@ -187,9 +199,10 @@ Type GeneratorExpr::getType() const {
 namespace ir {
    GeneratorExpr::GeneratorExpr(Consumer consumer, std::unique_ptr<ExpressionNode> walked,
                                 std::unique_ptr<LambdaExpr> element, std::unique_ptr<LambdaExpr> condition,
-                                std::unique_ptr<ExpressionNode> separator, Type type)
+                                std::unique_ptr<ExpressionNode> separator, Type type, bool flattens)
       : myConsumer(consumer), myWalked(std::move(walked)), myElement(std::move(element)),
-        myCondition(std::move(condition)), mySeparator(std::move(separator)), myType(std::move(type)) {
+        myCondition(std::move(condition)), mySeparator(std::move(separator)), myType(std::move(type)),
+        myFlattens(flattens) {
    }
 
    GeneratorExpr::~GeneratorExpr() = default;
@@ -218,6 +231,10 @@ namespace ir {
       return mySeparator.get();
    }
 
+   bool GeneratorExpr::flattens() const {
+      return myFlattens;
+   }
+
    std::set<std::string> GeneratorExpr::getSourceIncludes() const {
       std::set<std::string> includes = myWalked->getSourceIncludes();
       const std::vector<const ExpressionNode*> parts {myElement.get(), myCondition.get(), mySeparator.get()};
@@ -230,6 +247,11 @@ namespace ir {
       switch (myConsumer) {
          case Consumer::Any:
          case Consumer::All:
+            includes.insert("<algorithm>");
+            if (myFlattens) {
+               includes.insert("<functional>");
+            }
+            break;
          case Consumer::Count:
             includes.insert("<algorithm>");
             break;
@@ -253,10 +275,14 @@ namespace ir {
             includes.insert("<ranges>");
             break;
          }
+         case Consumer::View:
+            includes.insert("<ranges>");
+            break;
       }
       const bool filters = myCondition != nullptr && myConsumer != Consumer::Count;
-      const bool transforms = myElement != nullptr && myConsumer != Consumer::Any && myConsumer != Consumer::All;
-      if (filters || transforms) {
+      const bool transforms
+         = myElement != nullptr && (myFlattens || (myConsumer != Consumer::Any && myConsumer != Consumer::All));
+      if (filters || transforms || myFlattens) {
          includes.insert("<ranges>");
       }
       return includes;

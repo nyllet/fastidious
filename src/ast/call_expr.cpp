@@ -1235,8 +1235,10 @@ namespace {
       const std::string& name = named->getName();
       const auto* const number = dynamic_cast<const NumberExpr*>(generator.getElement());
       if (name == "sum") {
-         const bool countsOne = number != nullptr && number->wholeNumber() == 1;
-         return countsOne && generator.getCondition() != nullptr ? ir::Consumer::Count : ir::Consumer::Sum;
+         //a later 'for''s 'if' may read an earlier name, which a predicate of the flattened view cannot
+         const std::vector<ForClause>& clauses = generator.getClauses();
+         const bool countsOne = number != nullptr && number->wholeNumber() == 1 && clauses.size() == 1;
+         return countsOne && clauses.front().condition != nullptr ? ir::Consumer::Count : ir::Consumer::Sum;
       }
       static const std::map<std::string, ir::Consumer> consumers {{"all", ir::Consumer::All},
                                                                   {"any", ir::Consumer::Any},

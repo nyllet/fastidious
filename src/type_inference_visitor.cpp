@@ -4690,9 +4690,9 @@ void TypeInferenceVisitor::visit(const LambdaExpr* le) {
 
 namespace {
 
-   void setGeneratorVariableType(const GeneratorExpr& generator, const Type& element) {
-      for (SymbolTable* const scope : {generator.getConditionScope(), generator.getElementScope()}) {
-         if (Symbol* const symbol = scope->lookupInThisScope(generator.getVariable()); symbol != nullptr) {
+   void setGeneratorVariableType(const ForClause& clause, const Type& element) {
+      for (SymbolTable* const scope : {clause.conditionScope, clause.body}) {
+         if (Symbol* const symbol = scope->lookupInThisScope(clause.variable); symbol != nullptr) {
             symbol->setType(element);
          }
       }
@@ -4728,36 +4728,46 @@ std::optional<Type> TypeInferenceVisitor::rangeCounterType(const ExpressionNode&
  * and a key, so those wait for a translation of their own.
  */
 void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
-   ge->getWalked()->accept(this);
-   const Type walked = ge->getWalked()->getType();
-   const bool understood = walked.is(BuiltinType::List) || walked.is(BuiltinType::Set);
-   if (const std::optional<Type> counter = rangeCounterType(*ge->getWalked())) {
-      setGeneratorVariableType(*ge, *counter);
-   } else {
-      if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
-         report_error(ge->getWalked()->getLocation(), notIterable(walked));
-      } else if (!walked.is(BuiltinType::Unknown) && !understood) {
-         report_error(
-            ge->getWalked()->getLocation(),
-            ge->describe() + " walks a list, a set or a range so far, and this is " + describeWithArticle(walked));
-      }
-      //what was refused says nothing more about the elements
-      setGeneratorVariableType(*ge, understood ? elementTypeOf(walked) : Type());
-   }
    //a keyed call inside it is a call of its own
    const CallExpr* const enclosingKeyed = std::exchange(keyedCallBeingWalked, nullptr);
-   SymbolTable* const around = current_symbol_table;
-   if (ge->getCondition() != nullptr) {
-      current_symbol_table = ge->getConditionScope();
-      ge->getCondition()->accept(this);
+   inferForClause(*ge, 0);
+   keyedCallBeingWalked = enclosingKeyed;
+}
+
+/** A 'for' of a generator expression, then everything after it, in the scopes that hold its name. */
+void TypeInferenceVisitor::inferForClause(const GeneratorExpr& ge, std::size_t at) {
+   const ForClause& clause = ge.getClauses()[at];
+   clause.walked->accept(this);
+   const Type walked = clause.walked->getType();
+   const bool understood = walked.is(BuiltinType::List) || walked.is(BuiltinType::Set);
+   if (const std::optional<Type> counter = rangeCounterType(*clause.walked)) {
+      setGeneratorVariableType(clause, *counter);
+   } else {
+      if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
+         report_error(clause.walked->getLocation(), notIterable(walked));
+      } else if (!walked.is(BuiltinType::Unknown) && !understood) {
+         report_error(
+            clause.walked->getLocation(),
+            ge.describe() + " walks a list, a set or a range so far, and this is " + describeWithArticle(walked));
+      }
+      //what was refused says nothing more about the elements
+      setGeneratorVariableType(clause, understood ? elementTypeOf(walked) : Type());
    }
-   current_symbol_table = ge->getElementScope();
-   ge->getElement()->accept(this);
-   if (ge->getValue() != nullptr) {
-      ge->getValue()->accept(this);
+   SymbolTable* const around = current_symbol_table;
+   if (clause.condition != nullptr) {
+      current_symbol_table = clause.conditionScope;
+      clause.condition->accept(this);
+   }
+   current_symbol_table = clause.body;
+   if (at + 1 < ge.getClauses().size()) {
+      inferForClause(ge, at + 1);
+   } else {
+      ge.getElement()->accept(this);
+      if (ge.getValue() != nullptr) {
+         ge.getValue()->accept(this);
+      }
    }
    current_symbol_table = around;
-   keyedCallBeingWalked = enclosingKeyed;
 }
 
 void TypeInferenceVisitor::visit(const KeywordArgument* ka) {

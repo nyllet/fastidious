@@ -30,7 +30,6 @@
 #include <cstddef> // for std::size_t
 #include <iostream>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility> // for std::move
@@ -276,19 +275,24 @@ namespace {
 
 [[nodiscard]] Symbol* SymbolTable::lookupAt(const std::string& name, const yy::position& at) const {
    //the covering scope written closest round the place, should one stand inside another
-   const SymbolTable* closest = nullptr;
-   for (const auto& child : children_) {
-      const std::optional<yy::location>& span = child->covered_;
-      if (span && notAfter(span->begin, at) && notAfter(at, span->end) && child->lookupInThisScope(name) != nullptr
-          && (closest == nullptr || notAfter(closest->covered_->begin, span->begin))) {
-         closest = child.get();
+   const std::pair<yy::location, const SymbolTable*>* closest = nullptr;
+   for (const auto& covering : coverings_) {
+      const auto& [span, inner] = covering;
+      bool declares = false;
+      for (const SymbolTable* scope = inner; scope != this && scope != nullptr && !declares;
+           scope = scope->getParent()) {
+         declares = scope->lookupInThisScope(name) != nullptr;
+      }
+      if (declares && notAfter(span.begin, at) && notAfter(at, span.end)
+          && (closest == nullptr || notAfter(closest->first.begin, span.begin))) {
+         closest = &covering;
       }
    }
-   return closest != nullptr ? closest->lookupInThisScope(name) : lookup(name);
+   return closest != nullptr ? closest->second->lookup(name) : lookup(name);
 }
 
-void SymbolTable::cover(const yy::location& written) {
-   covered_ = written;
+void SymbolTable::cover(const SymbolTable* inner, const yy::location& written) {
+   coverings_.emplace_back(written, inner);
 }
 
 [[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {

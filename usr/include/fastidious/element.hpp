@@ -199,6 +199,34 @@ namespace fastidious {
       container.erase(found);
    }
 
+   namespace detail {
+      /** The first element no later one is better than. */
+      template <typename Values, typename Key, typename Better>
+      std::ranges::range_value_t<Values> firstBest(Values& values, Key& key, Better better, const char* empty) {
+         if constexpr (std::ranges::forward_range<Values>) {
+            if (std::ranges::empty(values)) {
+               throw std::invalid_argument(empty);
+            }
+            return *std::ranges::min_element(values, better, key);
+         } else {
+            //each element can be read only once, so the best is kept as a copy
+            auto at = std::ranges::begin(values);
+            const auto end = std::ranges::end(values);
+            if (at == end) {
+               throw std::invalid_argument(empty);
+            }
+            std::ranges::range_value_t<Values> best = *at;
+            for (++at; at != end; ++at) {
+               std::ranges::range_value_t<Values> value = *at;
+               if (better(std::invoke(key, value), std::invoke(key, best))) {
+                  best = std::move(value);
+               }
+            }
+            return best;
+         }
+      }
+   }
+
    /**
     * @brief python's min() of a container: its smallest element, the first of equals.
     *
@@ -206,23 +234,17 @@ namespace fastidious {
     * ValueError, so this throws what an `except ValueError` catches instead. A filter
     * view is walked only where it is not const, so the range is taken as it is given.
     */
-   template <std::ranges::forward_range Container, typename Key = std::identity>
+   template <std::ranges::input_range Container, typename Key = std::identity>
       requires(!std::same_as<std::remove_cvref_t<Container>, std::string>)
    std::ranges::range_value_t<Container> min(Container&& values, Key key = {}) {
-      if (std::ranges::empty(values)) {
-         throw std::invalid_argument("min() iterable argument is empty");
-      }
-      return *std::ranges::min_element(values, std::ranges::less {}, key);
+      return detail::firstBest(values, key, std::ranges::less {}, "min() iterable argument is empty");
    }
 
    /** The same of python's max(), which answers the first of equals as well. */
-   template <std::ranges::forward_range Container, typename Key = std::identity>
+   template <std::ranges::input_range Container, typename Key = std::identity>
       requires(!std::same_as<std::remove_cvref_t<Container>, std::string>)
    std::ranges::range_value_t<Container> max(Container&& values, Key key = {}) {
-      if (std::ranges::empty(values)) {
-         throw std::invalid_argument("max() iterable argument is empty");
-      }
-      return *std::ranges::max_element(values, std::ranges::less {}, key);
+      return detail::firstBest(values, key, std::ranges::greater {}, "max() iterable argument is empty");
    }
 
    /** min() of a str, whose elements python calls strings of one character. */

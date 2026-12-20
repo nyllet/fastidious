@@ -249,26 +249,36 @@
          return assignment;
       }
 
-      /**
-       * The scopes of a generator expression or a comprehension, each holding the name.
-       *
-       * The element is read before the name it walks with is declared, so the element's
-       * scope covers where it was written and answers for the names read there.
-       */
-      GeneratorScopes openedGenerator(SymbolTable* around, std::string variable, const yy::location& keyword,
-                                      const yy::location& name, const yy::location& element) {
+      /** A 'for' of a generator expression or a comprehension, with the scopes that hold its name. */
+      ForClause openedClause(SymbolTable* around, std::string variable, const yy::location& keyword,
+                             const yy::location& name) {
          const auto opened = [&](const std::string& walking) {
             auto own = std::make_unique<SymbolTable>("", around);
             SymbolTable* const scope = own.get();
             around->addChild(std::move(own));
             scope->insert(keyword, LambdaExpr::ownSymbol);
-            scope->insert(name, walking);
+            scope->insert(name, walking)->markWalkedByAComprehension();
             return scope;
          };
-         SymbolTable* const elementScope = opened(variable);
+         SymbolTable* const body = opened(variable);
          SymbolTable* const conditionScope = opened(variable);
-         elementScope->cover(element);
-         return GeneratorScopes {.variable = std::move(variable), .element = elementScope, .condition = conditionScope};
+         return ForClause {.variable = std::move(variable),
+                           .walked = nullptr,
+                           .condition = nullptr,
+                           .body = body,
+                           .conditionScope = conditionScope};
+      }
+
+      /**
+       * The scope around a generator expression, current again once its last 'for' is read.
+       *
+       * The element is read before the names it is in the scope of are declared, so the
+       * scope of what comes after the last 'for' covers where it was written.
+       */
+      void closedClauses(Driver& driver, const std::vector<ForClause>& clauses, const yy::location& element) {
+         SymbolTable* const around = clauses.front().body->getParent();
+         around->cover(clauses.back().body, element);
+         driver.setCurrentSymbolTable(around);
       }
    }
 }
@@ -317,6 +327,8 @@
 %type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression bitwise_or_expression bitwise_xor_expression bitwise_and_expression shift_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
 %type <std::unique_ptr<ExpressionNode>> fstring_expression generator_condition
+%type <ForClause> for_clause
+%type <std::vector<ForClause>> for_clauses
 %type <std::unique_ptr<FstringMiddleNode>> fstring_middle
 %type <std::unique_ptr<FstringMiddleList>> fstring_middles
 %type <ClassBody> class_body
@@ -563,6 +575,30 @@ expression:
      }
 ;
 
+for_clause:
+     FOR NAME IN or_expression <ForClause>{
+        $$ = openedClause(driver.getCurrentSymbolTable(), $2, @1, @2);
+        driver.setCurrentSymbolTable($$.conditionScope);
+     } generator_condition {
+        requireSpaceAround(*this, @2, @3, "in", @4);
+        $$ = $5;
+        $$.walked = $4;
+        $$.condition = $6;
+        //a later 'for' walks inside the lambda this one becomes
+        driver.setCurrentSymbolTable($$.body);
+     }
+;
+
+for_clauses:
+     for_clause {
+        $$.push_back($1);
+     }
+   | for_clauses for_clause {
+        $$ = $1;
+        $$.push_back($2);
+     }
+;
+
 generator_condition:
      %empty {
         $$ = nullptr;
@@ -704,17 +740,13 @@ postfix_expression:
     | postfix_expression LPAR optional_argument_list RPAR {
          $$ = std::make_unique<CallExpr>(@1, std::move($1), std::move($3));
       }
-    | postfix_expression LPAR expression FOR NAME IN or_expression <GeneratorScopes>{
-         $$ = openedGenerator(driver.getCurrentSymbolTable(), $5, @4, @5, @3);
-         driver.setCurrentSymbolTable($$.condition);
-      } generator_condition RPAR {
-         requireSpaceAround(*this, @5, @6, "in", @7);
-         GeneratorScopes scopes = $8;
-         driver.setCurrentSymbolTable(scopes.condition->getParent());
+    | postfix_expression LPAR expression for_clauses RPAR {
+         std::vector<ForClause> clauses = $4;
+         closedClauses(driver, clauses, @3);
          yy::location written = @3;
-         written.end = @9.end;
-         auto generator = std::make_unique<GeneratorExpr>(written, std::move($3), std::move($7), std::move($9),
-                                                          std::move(scopes), Comprehension::Generator);
+         written.end = @4.end;
+         auto generator = std::make_unique<GeneratorExpr>(written, std::move($3), std::move(clauses),
+                                                          Comprehension::Generator);
          $$ = std::make_unique<CallExpr>(@1, std::move($1), std::make_unique<ArgumentListNode>(
             @3, std::make_unique<PositionalArgument>(@3, std::move(generator))));
       }
@@ -895,15 +927,10 @@ list_literal:
        //spreads over several lines
        $$ = std::make_unique<ListExpr>(@$, std::move($2));
       }
-    | LSQB expression FOR NAME IN or_expression <GeneratorScopes>{
-         $$ = openedGenerator(driver.getCurrentSymbolTable(), $4, @3, @4, @2);
-         driver.setCurrentSymbolTable($$.condition);
-      } generator_condition RSQB {
-         requireSpaceAround(*this, @4, @5, "in", @6);
-         GeneratorScopes scopes = $7;
-         driver.setCurrentSymbolTable(scopes.condition->getParent());
-         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($6), std::move($8), std::move(scopes),
-                                              Comprehension::List);
+    | LSQB expression for_clauses RSQB {
+         std::vector<ForClause> clauses = $3;
+         closedClauses(driver, clauses, @2);
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move(clauses), Comprehension::List);
       }
 ;
 
@@ -970,27 +997,18 @@ dict_literal:
 ;
 
 braced_comprehension:
-    LBRACE expression FOR NAME IN or_expression <GeneratorScopes>{
-         $$ = openedGenerator(driver.getCurrentSymbolTable(), $4, @3, @4, @2);
-         driver.setCurrentSymbolTable($$.condition);
-      } generator_condition RBRACE {
-         requireSpaceAround(*this, @4, @5, "in", @6);
-         GeneratorScopes scopes = $7;
-         driver.setCurrentSymbolTable(scopes.condition->getParent());
-         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($6), std::move($8), std::move(scopes),
-                                              Comprehension::Set);
+    LBRACE expression for_clauses RBRACE {
+         std::vector<ForClause> clauses = $3;
+         closedClauses(driver, clauses, @2);
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move(clauses), Comprehension::Set);
       }
-    | LBRACE expression COLON expression FOR NAME IN or_expression <GeneratorScopes>{
+    | LBRACE expression COLON expression for_clauses RBRACE {
+         std::vector<ForClause> clauses = $5;
          yy::location entry = @2;
          entry.end = @4.end;
-         $$ = openedGenerator(driver.getCurrentSymbolTable(), $6, @5, @6, entry);
-         driver.setCurrentSymbolTable($$.condition);
-      } generator_condition RBRACE {
-         requireSpaceAround(*this, @6, @7, "in", @8);
-         GeneratorScopes scopes = $9;
-         driver.setCurrentSymbolTable(scopes.condition->getParent());
-         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move($8), std::move($10), std::move(scopes),
-                                              Comprehension::Dict, std::move($4));
+         closedClauses(driver, clauses, entry);
+         $$ = std::make_unique<GeneratorExpr>(@$, std::move($2), std::move(clauses), Comprehension::Dict,
+                                              std::move($4));
       }
 ;
 

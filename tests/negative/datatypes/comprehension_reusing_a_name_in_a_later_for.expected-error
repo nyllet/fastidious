@@ -1,0 +1,1 @@
+tests/negative/datatypes/comprehension_reusing_a_name_in_a_later_for.py:14.11-46 [ERROR] Redefining name 'row' from outer scope (line 14): c++ would have the comprehension's hide it

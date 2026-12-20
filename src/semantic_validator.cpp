@@ -625,11 +625,12 @@ void SemanticValidator::welcomeGenerator(const CallExpr& call) {
 void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comprehension) {
    const auto* const element = dynamic_cast<const NameExpr*>(comprehension.getElement());
    const bool builds = comprehension.getKind() == Comprehension::List || comprehension.getKind() == Comprehension::Set;
-   if (!builds || comprehension.getCondition() != nullptr || element == nullptr
-       || element->getName() != comprehension.getVariable() || element->getSubscript() != nullptr) {
+   const std::vector<ForClause>& clauses = comprehension.getClauses();
+   if (!builds || clauses.size() != 1 || clauses.front().condition != nullptr || element == nullptr
+       || element->getName() != clauses.front().variable || element->getSubscript() != nullptr) {
       return;
    }
-   const auto* const walked = dynamic_cast<const NameExpr*>(comprehension.getWalked());
+   const auto* const walked = dynamic_cast<const NameExpr*>(clauses.front().walked.get());
    const bool named = walked != nullptr && walked->getSubscript() == nullptr;
    if (comprehension.getKind() == Comprehension::Set) {
       report_error(comprehension.getLocation(),
@@ -654,36 +655,48 @@ void SemanticValidator::visit(const GeneratorExpr* ge) {
                    "a generator expression is understood only as what sum(), any(), all(), "
                    "min(), max() or str.join() is handed so far");
    }
-   refuseHidingAnOuterName(ge->getVariable(), ge->getLocation(),
-                           ge->isAComprehension() ? "comprehension" : "generator");
+   validateForClause(*ge, 0);
+}
+
+/**
+ * @brief A 'for' of a generator expression, and everything after it.
+ *
+ * What comes after it and its 'if' each become a lambda, which captures what it reads
+ * as a nested function does, so a later 'for' is inside the lambda of the one before.
+ */
+void SemanticValidator::validateForClause(const GeneratorExpr& ge, std::size_t at) {
+   const ForClause& clause = ge.getClauses()[at];
+   refuseHidingAnOuterName(clause.variable, ge.getLocation(), ge.isAComprehension() ? "comprehension" : "generator");
    //range() is lowered as what is walked, as a for loop lowers it
    const bool enclosingFor = std::exchange(walkingWhatAForWalks, true);
-   ge->getWalked()->accept(this);
+   clause.walked->accept(this);
    walkingWhatAForWalks = enclosingFor;
    const bool enclosing = std::exchange(walkingAGenerator, true);
-   //the element and the 'if' each become a lambda, which captures what it reads as a
-   //nested function does. A dict's key and value are the one lambda's
-   for (const auto& [scope, parts] :
-        {std::pair {ge->getConditionScope(),
-                    std::array {ge->getCondition(), static_cast<const ExpressionNode*>(nullptr)}},
-         std::pair {ge->getElementScope(), std::array {ge->getElement(), ge->getValue()}}}) {
-      if (parts.front() == nullptr) {
-         continue;
-      }
+   SymbolTable* const around = current_symbol_table;
+   const auto inside = [this, &ge, around](SymbolTable* scope, const auto& walk) {
       nestedFunctions.push_back(NestedFunction {.scope = scope,
                                                 .symbol = scope->lookupInThisScope(LambdaExpr::ownSymbol),
                                                 .name = LambdaExpr::ownSymbol,
-                                                .where = ge->getLocation(),
+                                                .where = ge.getLocation(),
                                                 .nonlocals = {}});
-      SymbolTable* const around = std::exchange(current_symbol_table, scope);
-      for (const ExpressionNode* const part : parts) {
-         if (part != nullptr) {
-            part->accept(this);
-         }
-      }
+      current_symbol_table = scope;
+      walk();
       current_symbol_table = around;
       leaveNestedFunction();
+   };
+   if (clause.condition != nullptr) {
+      inside(clause.conditionScope, [this, &clause] { clause.condition->accept(this); });
    }
+   inside(clause.body, [this, &ge, at] {
+      if (at + 1 < ge.getClauses().size()) {
+         validateForClause(ge, at + 1);
+         return;
+      }
+      ge.getElement()->accept(this);
+      if (ge.getValue() != nullptr) {
+         ge.getValue()->accept(this);
+      }
+   });
    walkingAGenerator = enclosing;
 }
 
@@ -3531,12 +3544,14 @@ namespace {
  *
  * A function is exempt, being callable above its definition, and so is everything the
  * module declares: python resolves one of those when the function runs rather than
- * where it is written, so a constant may be declared below its reader.
+ * where it is written, so a constant may be declared below its reader. A comprehension's
+ * element is written before the 'for' that declares what it reads.
  */
 void SemanticValidator::refuseReadBeforeAssignment(const NameExpr& name, const Symbol& symbol) {
    const SymbolTable* const declaring = scopeDeclaring(current_symbol_table, name.getName());
    const bool isALocal = declaring != nullptr && declaring->getParent() != nullptr;
-   if (isALocal && !symbol.isFunction() && symbol.getFirstLocation().begin.line > name.getLocation().begin.line) {
+   if (isALocal && !symbol.isFunction() && !symbol.isWalkedByAComprehension()
+       && symbol.getFirstLocation().begin.line > name.getLocation().begin.line) {
       report_error(name.getLocation(), "'" + name.getName()
                                           + "' is used before it is assigned: move the assignment above the "
                                             "line that reads it");

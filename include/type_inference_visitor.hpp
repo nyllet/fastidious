@@ -242,6 +242,7 @@ private:
    void refuseWrongArity(const CallExpr& call);
    void refuseWideRangeArgument(const ExpressionNode& iterable);
    std::optional<Type> rangeCounterType(const ExpressionNode& walked);
+   void inferForClause(const GeneratorExpr& ge, std::size_t at);
    void refuseUnpackingWhatIsNoTuple(const ForStatementNode& loop);
    void refuseUncheckedWalk(const CallExpr& call);
    void refuseCallingAValue(const CallExpr& call);

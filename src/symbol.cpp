@@ -237,6 +237,14 @@ void Symbol::markAsCaptured() {
    myIsCaptured = true;
 }
 
+bool Symbol::isWalkedByAComprehension() const {
+   return myIsWalkedByAComprehension;
+}
+
+void Symbol::markWalkedByAComprehension() {
+   myIsWalkedByAComprehension = true;
+}
+
 bool Symbol::outlivesItsFunction() const {
    return myOutlivesItsFunction;
 }

@@ -19,10 +19,10 @@
 #pragma once
 
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "builtin_types.hpp"
 #include "symbol.hpp"
@@ -68,13 +68,14 @@ public:
    /**
     * The name as read at a place in the source, which a scope inside this one may cover.
     *
-    * A generator expression's element is written before the name it is in the scope of:
+    * A generator expression's element is written before the names it is in the scope of:
     * in `x * x for x in values` the first two names are read while the scope around is
-    * still the current one. Its scope covers the element, and answers for it here.
+    * still the current one. The innermost of its scopes covers the element, and answers
+    * for it here.
     */
    [[nodiscard]] Symbol* lookupAt(const std::string& name, const yy::position& at) const;
-   /** Makes this scope answer for the names written in a stretch of the scope around it. */
-   void cover(const yy::location& written);
+   /** Makes a scope inside this one answer for the names written in a stretch of this one. */
+   void cover(const SymbolTable* inner, const yy::location& written);
    [[nodiscard]] Symbol* lookupInThisScope(const std::string& name) const;
    /** A member of this class or of a class it derives from, the nearest one first. */
    [[nodiscard]] Symbol* lookupMember(const std::string& name) const;
@@ -153,7 +154,7 @@ private:
    const SymbolTable* base_class_ {};
    std::string base_class_name_;
    std::vector<std::unique_ptr<SymbolTable>> children_;
-   std::optional<yy::location> covered_;
+   std::vector<std::pair<yy::location, const SymbolTable*>> coverings_;
    std::string table_name_;
    std::string module_name_;
    std::unordered_map<std::string, std::unique_ptr<Symbol> > symbols_;

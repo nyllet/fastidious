@@ -217,6 +217,12 @@ public:
    bool outlivesItsFunction() const;
    void markAsOutlivingItsFunction();
    /**
+    * Whether a comprehension walks with this name. The view a later 'for' builds
+    * outlives the call that binds it, so a lambda there copies it when it is cheap to.
+    */
+   bool isWalkedByAComprehension() const;
+   void markWalkedByAComprehension();
+   /**
     * Whether '@staticmethod' declared this method.
     *
     * It is reached through the class name, where a method is reached through an
@@ -276,6 +282,7 @@ private:
    std::vector<std::string> myCaptures;
    bool myIsCaptured {false};
    bool myOutlivesItsFunction {false};
+   bool myIsWalkedByAComprehension {false};
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};
