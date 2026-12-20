@@ -181,13 +181,15 @@ namespace {
       }
    }
 
-   /** The name this statement declares, or nothing where it declares none. */
-   std::string nameDeclaredBy(const AssignStatementNode& assignment) {
+   /** The names this statement declares, its own and those of the line it was unpacked from. */
+   std::set<std::string> namesDeclaredBy(const AssignStatementNode& assignment) {
       const auto* const target = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
       if (target == nullptr || target->getSubscript() != nullptr || !assignment.declaresTarget()) {
          return {};
       }
-      return target->getName();
+      std::set<std::string> declared = assignment.getNamesUnpackedAlongside();
+      declared.insert(target->getName());
+      return declared;
    }
 
    /** How the deprecated comment on this statement would be written as an annotation. */
@@ -421,10 +423,10 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    //against this statement's type would report a mismatch that is not one
    const Type enclosingDeclared = declaredForTheLiteral;
    declaredForTheLiteral = isAContainerLiteral(asn->getRightExpression()) ? annotation : Type();
-   const std::string enclosingDeclaredName = nameBeingDeclared;
-   nameBeingDeclared = nameDeclaredBy(*asn);
+   std::set<std::string> enclosingDeclaredNames = namesBeingDeclared;
+   namesBeingDeclared = namesDeclaredBy(*asn);
    asn->getRightExpression()->accept(this);
-   nameBeingDeclared = enclosingDeclaredName;
+   namesBeingDeclared = std::move(enclosingDeclaredNames);
    declaredForTheLiteral = enclosingDeclared;
    validateSubscriptedTarget(*asn);
    //'self.x = ...' is a use of the instance, and the left of an assignment is never
@@ -1830,11 +1832,6 @@ void SemanticValidator::visit(const UnpackingAssignment* ua) {
       } else if (!declaring) {
          captureNameOfTheEnclosingFunction(target.name, target.location, true);
       }
-   }
-   if (declaring && dynamic_cast<const TupleExpr*>(ua->getValue()) != nullptr) {
-      report_error(ua->getValue()->getLocation(),
-                   "new names given the values of a tuple written out are not "
-                   "supported yet: give each name a line of its own");
    }
    ua->getValue()->accept(this);
 }
@@ -3423,7 +3420,7 @@ void SemanticValidator::refuseReadBeforeAssignment(const NameExpr& name, const S
    }
    //the same name read by the statement that declares it - 'count = count + 1' with
    //nothing above it. Both stand on one line, so only the walk can tell them apart
-   if (name.getName() == nameBeingDeclared) {
+   if (namesBeingDeclared.contains(name.getName())) {
       report_error(name.getLocation(),
                    "'" + name.getName() + "' is read by the statement that declares it, so it has no value yet");
    }

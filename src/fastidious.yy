@@ -105,6 +105,10 @@
 {
    #include "builtins.hpp" //to tell a stdlib module from one of our own
    #include <version> //for __cpp_lib_generator
+   #include <algorithm>
+   #include <iterator>
+   #include <set>
+   #include <vector>
    #include "diagnostic_colour.hpp" //a parse error is coloured only on a terminal
 
    namespace {
@@ -192,6 +196,39 @@
       }
 
       /** 'target += value' as the assignment of 'target + value' it is, marked as augmented. */
+      /**
+       * 'width, height = 16, 9': new names given the values written out beside them,
+       * which c++ declares one to a line. Anything else is one UnpackingAssignment -
+       * names that hold a value already are given new ones together, since the whole
+       * tuple has to be built before any of them changes.
+       */
+      std::vector<std::unique_ptr<StatementNode>> unpackedWrittenOut(yy::parser& parser, SymbolTable* const table,
+                                                                     const yy::location& loc,
+                                                                     std::vector<UnpackedName> names,
+                                                                     const yy::location& written,
+                                                                     std::unique_ptr<ExpressionList> values) {
+         std::set<std::string> distinct;
+         const bool everyNameIsNew = std::ranges::all_of(names, [&](const UnpackedName& target) {
+            return table->lookup(target.name) == nullptr && distinct.insert(target.name).second;
+         });
+         std::vector<std::unique_ptr<StatementNode>> statements;
+         if (!everyNameIsNew || std::ranges::distance(*values) != std::ranges::ssize(names)) {
+            statements.push_back(std::make_unique<UnpackingAssignment>(
+               &parser, table, loc, std::move(names), std::make_unique<TupleExpr>(written, std::move(values))));
+            return statements;
+         }
+         auto value = values->begin();
+         for (UnpackedName& target : names) {
+            auto declaration = std::make_unique<AssignStatementNode>(
+               &parser, table, target.location,
+               std::make_unique<NameExpr>(target.location, table, std::move(target.name)), std::move(*value));
+            declaration->setNamesUnpackedAlongside(distinct);
+            statements.push_back(std::move(declaration));
+            ++value;
+         }
+         return statements;
+      }
+
       std::unique_ptr<AssignStatementNode> augmented(yy::parser& parser, SymbolTable* const table,
                                                      const yy::location& loc, std::unique_ptr<ExpressionNode> target,
                                                      BinaryOperation operation, std::unique_ptr<ExpressionNode> value) {
@@ -246,6 +283,7 @@
 %type <std::unique_ptr<ArgumentListNode>> argument_list optional_argument_list
 %type <std::unique_ptr<AssignStatementNode>> assign_statement
 %type <std::vector<UnpackedName>> unpacked_names
+%type <std::vector<std::unique_ptr<StatementNode>>> unpacking
 %type <Type> type_hint optional_type_hint
 %type <std::vector<Type>> type_hint_list optional_type_hint_list
 %type <std::unique_ptr<ClassDef>> class_def
@@ -888,6 +926,39 @@ statements:
         $$ = std::move($1);
         $$->append(std::move($2));
      }
+    | unpacking {
+        std::vector<std::unique_ptr<StatementNode>> unpacked = $1;
+        $$ = std::make_unique<StatementList>(@1, std::move(unpacked.front()));
+        for (auto each = std::next(unpacked.begin()); each != unpacked.end(); ++each) {
+           $$->append(std::move(*each));
+        }
+     }
+    | statements unpacking {
+        $$ = std::move($1);
+        for (auto& each : $2) {
+           $$->append(std::move(each));
+        }
+     }
+;
+
+unpacking:
+     unpacked_names EQUAL expression end_of_line {
+        $$.push_back(std::make_unique<UnpackingAssignment>(this, driver.getCurrentSymbolTable(), @1, std::move($1),
+                                                           std::move($3)));
+        $$.back()->add_comment(std::move($4));
+     }
+    | unpacked_names EQUAL expression COMMA expression_list end_of_line {
+        std::unique_ptr<ExpressionList> elements = std::make_unique<ExpressionList>();
+        elements->append(std::move($3));
+        for (auto& element : *$5) {
+           elements->append(std::move(element));
+        }
+        yy::location written = @3;
+        written.end = @5.end;
+        $$ = unpackedWrittenOut(*this, driver.getCurrentSymbolTable(), @1, std::move($1), written,
+                                std::move(elements));
+        $$.back()->add_comment(std::move($6));
+     }
 ;
 
 end_of_line:
@@ -903,23 +974,6 @@ statement:
      assign_statement end_of_line {
         $$ = std::move($1);
         $$->add_comment(std::move($2));
-     }
-    | unpacked_names EQUAL expression end_of_line {
-        $$ = std::make_unique<UnpackingAssignment>(this, driver.getCurrentSymbolTable(), @1, std::move($1),
-                                                   std::move($3));
-        $$->add_comment(std::move($4));
-     }
-    | unpacked_names EQUAL expression COMMA expression_list end_of_line {
-        std::unique_ptr<ExpressionList> elements = std::make_unique<ExpressionList>();
-        elements->append(std::move($3));
-        for (auto& element : *$5) {
-           elements->append(std::move(element));
-        }
-        yy::location written = @3;
-        written.end = @5.end;
-        $$ = std::make_unique<UnpackingAssignment>(this, driver.getCurrentSymbolTable(), @1, std::move($1),
-                                                   std::make_unique<TupleExpr>(written, std::move(elements)));
-        $$->add_comment(std::move($6));
      }
     | function_def {
         $$ = std::move($1);

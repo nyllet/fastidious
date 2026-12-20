@@ -346,11 +346,11 @@ private:
    //the instance everywhere in python and 'this->' only in front of a member here, so
    //the two positions have to be told apart at the one node
    const NameExpr* receiverBeingWalked {nullptr};
-   //the name an assignment declares, while its own right hand side is walked. The
-   //value is worked out before the name exists, so a mention of it there is a read of
+   //the names an assignment declares, while its own right hand side is walked. The
+   //value is worked out before the names exist, so a mention of one there is a read of
    //nothing - and it is on the same line as the declaration, where a comparison of
    //lines cannot tell the two apart
-   std::string nameBeingDeclared;
+   std::set<std::string> namesBeingDeclared;
    //whether the method being walked is __enter__, whose 'return self' lowering drops -
    //a constructor has nothing to return, the object being self
    bool insideTheEnterMethod {false};

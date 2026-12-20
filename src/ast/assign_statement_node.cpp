@@ -60,6 +60,14 @@ const Type& AssignStatementNode::getAnnotation() const {
    return myAnnotation;
 }
 
+const std::set<std::string>& AssignStatementNode::getNamesUnpackedAlongside() const {
+   return myNamesUnpackedAlongside;
+}
+
+void AssignStatementNode::setNamesUnpackedAlongside(std::set<std::string> names) {
+   myNamesUnpackedAlongside = std::move(names);
+}
+
 AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable* const st, const yy::location& loc,
                                          std::unique_ptr<ExpressionNode> lhs, std::unique_ptr<ExpressionNode> en)
    : StatementNode(loc), leftExpression(std::move(lhs)), rightExpression(std::move(en)) {

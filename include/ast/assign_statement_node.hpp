@@ -60,12 +60,16 @@ public:
    /** Whether this was written '+=' or '-=', its value being the sum or difference. */
    bool isAugmented() const;
    void markAugmented();
+   /** The other names of 'width, height = 16, 9', which this one was split from. */
+   const std::set<std::string>& getNamesUnpackedAlongside() const;
+   void setNamesUnpackedAlongside(std::set<std::string> names);
 
 private:
    std::unique_ptr<ExpressionNode> leftExpression;
    std::unique_ptr<ExpressionNode> rightExpression;
    Type myAnnotation;
    bool myIsAugmented {false};
+   std::set<std::string> myNamesUnpackedAlongside;
 };
 
 namespace ir {
