@@ -1,0 +1,1 @@
+tests/negative/datatypes/joining_a_generator_of_ints.py:11.11-19 [ERROR] Generator has incompatible item type "int"; expected "str"

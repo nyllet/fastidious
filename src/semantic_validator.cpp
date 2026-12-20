@@ -56,6 +56,7 @@
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "ast/unpacking_assignment.hpp"
+#include "ast/generator_expr.hpp"
 #include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
@@ -257,7 +258,7 @@ namespace {
    /** Whether this call is os.remove, written either as the import or through the module. */
    bool namesOsRemove(const CallExpr& call, const NameExpr* callee) {
       if (callee != nullptr && callee->getName() == "remove" && callee->getSymbolTable() != nullptr) {
-         const Symbol* const symbol = callee->getSymbolTable()->lookup(callee->getName());
+         const Symbol* const symbol = callee->getSymbol();
          return symbol != nullptr && symbol->getImportedFrom() == "os";
       }
       //'import os' declares no symbol, the name standing for the module itself, so the
@@ -562,8 +563,69 @@ void SemanticValidator::visit(const CallExpr* ce) {
    calleeBeingWalked = nullptr;
    if (ce->getArguments() != nullptr) {
       validateCall(*ce);
+      welcomeGenerator(*ce);
       ce->getArguments()->accept(this);
    }
+}
+
+/** Notes a generator expression handed to a builtin that lowers one, the only place one may stand. */
+void SemanticValidator::welcomeGenerator(const CallExpr& call) {
+   const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
+   const auto* const positional
+      = arguments.size() == 1 ? dynamic_cast<const PositionalArgument*>(arguments.front().get()) : nullptr;
+   const auto* const generator
+      = positional == nullptr ? nullptr : dynamic_cast<const GeneratorExpr*>(positional->getArgument());
+   if (generator == nullptr) {
+      return;
+   }
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   const auto* const access = dynamic_cast<const MemberAccessExpr*>(call.getExpression());
+   const auto* const method = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getRightExpression());
+   static const std::set<std::string> consumers {"all", "any", "max", "min", "sum"};
+   if ((callee != nullptr && consumers.contains(callee->getName())
+        && current_symbol_table->lookup(callee->getName()) == nullptr)
+       || (method != nullptr && method->getName() == "join")) {
+      welcomedGenerators.insert(generator);
+   }
+}
+
+void SemanticValidator::visit(const GeneratorExpr* ge) {
+   if (!welcomedGenerators.contains(ge)) {
+      report_error(ge->getLocation(),
+                   "a generator expression is understood only as what sum(), any(), all(), "
+                   "min(), max() or str.join() is handed so far");
+   } else if (walkingAGenerator) {
+      report_error(ge->getLocation(), "a generator expression inside another is not supported yet");
+   }
+   //python gives the generator a scope of its own, where c++ has its lambda's parameter
+   //hide the name, which -Wshadow refuses
+   const Symbol* const outer = current_symbol_table->lookup(ge->getVariable());
+   if (outer != nullptr && !outer->isFunction() && outer->getFirstLocation().begin.line <= ge->getLocation().begin.line
+       && current_symbol_table->findClass(ge->getVariable()) == nullptr) {
+      report_error(ge->getLocation(), "Redefining name '" + ge->getVariable() + "' from outer scope (line "
+                                         + std::to_string(outer->getFirstLocation().begin.line)
+                                         + "): c++ would have the generator's hide it");
+   }
+   ge->getWalked()->accept(this);
+   const bool enclosing = std::exchange(walkingAGenerator, true);
+   //the element and the 'if' each become a lambda, which captures what it reads as a
+   //nested function does
+   for (const auto& [scope, part] : {std::pair {ge->getConditionScope(), ge->getCondition()},
+                                     std::pair {ge->getElementScope(), ge->getElement()}}) {
+      if (part == nullptr) {
+         continue;
+      }
+      nestedFunctions.push_back(NestedFunction {.scope = scope,
+                                                .symbol = scope->lookupInThisScope(LambdaExpr::ownSymbol),
+                                                .name = LambdaExpr::ownSymbol,
+                                                .where = ge->getLocation(),
+                                                .nonlocals = {}});
+      SymbolTable* const around = std::exchange(current_symbol_table, scope);
+      part->accept(this);
+      current_symbol_table = around;
+      leaveNestedFunction();
+   }
+   walkingAGenerator = enclosing;
 }
 
 /**

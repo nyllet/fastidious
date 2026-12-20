@@ -51,6 +51,7 @@ namespace ir {
    class PushedListStatement;
    class DelStatement;
    class UnpackingAssignment;
+   class GeneratorExpr;
    class CountedForStatement;
    class DictExpr;
    class ExpressionNode;
@@ -117,6 +118,7 @@ public:
    void visit(const ir::PushedListStatement*) override;
    void visit(const ir::DelStatement*) override;
    void visit(const ir::UnpackingAssignment*) override;
+   void visit(const ir::GeneratorExpr*) override;
    void visit(const ir::CountedForStatement*) override;
    void visit(const ir::DictExpr*) override;
    void visit(const ir::ExpressionStatement*) override;

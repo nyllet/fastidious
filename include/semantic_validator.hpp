@@ -38,6 +38,7 @@ class CommentNode;
 class ConditionalExpr;
 class DelStatement;
 class UnpackingAssignment;
+class GeneratorExpr;
 class DictExpr;
 class ExpressionList;
 class ExpressionStatement;
@@ -112,6 +113,7 @@ public:
    void visit(const ConditionalExpr*) override;
    void visit(const DelStatement*) override;
    void visit(const UnpackingAssignment*) override;
+   void visit(const GeneratorExpr*) override;
    void visit(const DictExpr*) override;
    void visit(const ExpressionList*) override;
    void visit(const ExpressionStatement*) override;
@@ -224,6 +226,10 @@ public:
    std::map<const ExpressionNode*, std::string> welcomedLambdas;
    //a lambda refused already, in pylint's words for where it stands
    std::set<const ExpressionNode*> lambdasRefusedWhereTheyStand;
+   //the generator expressions handed to a builtin that lowers one, and whether one is being walked
+   std::set<const GeneratorExpr*> welcomedGenerators;
+   bool walkingAGenerator {false};
+   void welcomeGenerator(const CallExpr& call);
    //what nothing but a closing bracket, a colon or the end of the line follows, which
    //is where pylint calls brackets right after 'not' superfluous
    std::set<const ExpressionNode*> nothingFollows;

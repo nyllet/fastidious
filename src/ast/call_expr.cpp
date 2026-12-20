@@ -22,6 +22,7 @@
 #include "ast/expression_list.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/fstring_middle_node.hpp"
+#include "ast/generator_expr.hpp"
 #include "ast/joined_string_expr.hpp"
 #include "ast/keyword_argument.hpp"
 #include "ast/lambda_expr.hpp"
@@ -44,6 +45,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <memory>
 #include <ranges>
@@ -1191,7 +1193,7 @@ bool callsSysExit(const ExpressionNode* expression) {
    if (named == nullptr || named->getName() != "exit" || named->getSymbolTable() == nullptr) {
       return false;
    }
-   const Symbol* const symbol = named->getSymbolTable()->lookup(named->getName());
+   const Symbol* const symbol = named->getSymbol();
    return symbol != nullptr && symbol->getImportedFrom() == "sys";
 }
 
@@ -1219,7 +1221,49 @@ bool isLoweredMethod(const Type& receiver, const std::string& method) {
    return receiver.is(BuiltinType::File) || receiver.isWritableFile();
 }
 
+namespace {
+
+   /**
+    * The builtin a generator expression is handed to, which SemanticValidator lets it
+    * stand nowhere else than. `sum(1 for x in values if c)` counts, which c++ says itself.
+    */
+   ir::Consumer consumerOf(const ExpressionNode& callee, const GeneratorExpr& generator) {
+      const auto* const named = dynamic_cast<const NameExpr*>(&callee);
+      if (named == nullptr) {
+         return ir::Consumer::Join;
+      }
+      const std::string& name = named->getName();
+      const auto* const number = dynamic_cast<const NumberExpr*>(generator.getElement());
+      if (name == "sum") {
+         const bool countsOne = number != nullptr && number->wholeNumber() == 1;
+         return countsOne && generator.getCondition() != nullptr ? ir::Consumer::Count : ir::Consumer::Sum;
+      }
+      static const std::map<std::string, ir::Consumer> consumers {{"all", ir::Consumer::All},
+                                                                  {"any", ir::Consumer::Any},
+                                                                  {"max", ir::Consumer::Max},
+                                                                  {"min", ir::Consumer::Min}};
+      return consumers.at(name);
+   }
+
+   std::unique_ptr<ir::ExpressionNode> loweredGenerator(const ExpressionNode& callee, const ArgumentListNode* arguments,
+                                                        const Type& callType) {
+      const ExpressionNode* const only
+         = arguments == nullptr || arguments->getArguments().size() != 1 ? nullptr : walkedArgumentOf(arguments);
+      const auto* const generator = dynamic_cast<const GeneratorExpr*>(only);
+      if (generator == nullptr) {
+         return nullptr;
+      }
+      const auto* const method = dynamic_cast<const MemberAccessExpr*>(&callee);
+      return generator->loweredFor(consumerOf(callee, *generator),
+                                   method == nullptr ? nullptr : method->getLeftExpression(), callType);
+   }
+
+}
+
 std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
+   if (std::unique_ptr<ir::ExpressionNode> generator = loweredGenerator(*myExpression, myArguments.get(), getType())) {
+      return generator;
+   }
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
    if (method != nullptr && isListSort(*method)) {
       return loweredListSort(*method, myArguments.get());

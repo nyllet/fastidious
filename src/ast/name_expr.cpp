@@ -184,7 +184,7 @@ bool NameExpr::isAttribute() const {
 }
 
 const Symbol* NameExpr::getSymbol() const {
-   return mySymbolTable->lookup(myName);
+   return mySymbolTable->lookupAt(myName, getLocation().begin);
 }
 
 const SymbolTable* NameExpr::getSymbolTable() const {
@@ -252,14 +252,14 @@ std::optional<std::size_t> tuplePositionOf(const ExpressionNode* index, std::siz
 
 /** Whether this is python's `__name__`, rather than a name the program declares. */
 bool NameExpr::isTheModuleName() const {
-   return myName == "__name__" && mySubscription == nullptr && mySymbolTable->lookup(myName) == nullptr;
+   return myName == "__name__" && mySubscription == nullptr && getSymbol() == nullptr;
 }
 
 Type NameExpr::getType() const {
    if (isTheModuleName()) {
       return BuiltinType::Str;
    }
-   const Symbol* sym = mySymbolTable->lookup(myName);
+   const Symbol* sym = getSymbol();
    if (sym == nullptr) {
       //names that never enter the symbol table, such as builtins
       return BuiltinType::Unknown;

@@ -33,6 +33,7 @@
 #include "ast/fast_module_node.hpp"
 #include "ast/for_statement_node.hpp"
 #include "ast/function_def_node.hpp"
+#include "ast/generator_expr.hpp"
 #include "ast/joined_string_expr.hpp"
 #include "ast/lambda_expr.hpp"
 #include "ast/list_expr.hpp"
@@ -1407,6 +1408,74 @@ void CodeGeneratingVisitor::visit(const ir::LambdaExpr* le) {
    *currentStream.top() << ") { return ";
    le->getBody()->accept(this);
    *currentStream.top() << "; }";
+}
+
+/**
+ * @brief A generator expression, as the algorithm the builtin it is handed to is in c++.
+ *
+ * any(), all() and a counting sum() are given the element as what they ask of each
+ * value, where the rest walk a view of the elements. min() and max() go through the
+ * runtime header's, which raises where std::ranges::min of an empty range has no answer,
+ * and so does a sum of floats, which python adds with a compensation.
+ */
+void CodeGeneratingVisitor::visit(const ir::GeneratorExpr* ge) {
+   std::ostream& out = *currentStream.top();
+   const ir::Consumer consumer = ge->getConsumer();
+   const auto walked = [this, ge, &out](bool filtered) {
+      ge->getWalked()->accept(this);
+      if (filtered && ge->getCondition() != nullptr) {
+         out << " | std::views::filter(";
+         ge->getCondition()->accept(this);
+         out << ")";
+      }
+   };
+   const auto transformed = [this, ge, &out, &walked] {
+      walked(true);
+      if (ge->getElement() != nullptr) {
+         out << " | std::views::transform(";
+         ge->getElement()->accept(this);
+         out << ")";
+      }
+   };
+   switch (consumer) {
+      case ir::Consumer::Any:
+      case ir::Consumer::All:
+         out << (consumer == ir::Consumer::Any ? "std::ranges::any_of(" : "std::ranges::all_of(");
+         walked(true);
+         out << ", ";
+         ge->getElement()->accept(this);
+         break;
+      case ir::Consumer::Count:
+         out << "static_cast<" << type_to_string(ge->getType()) << ">(std::ranges::count_if(";
+         walked(false);
+         out << ", ";
+         ge->getCondition()->accept(this);
+         out << ")";
+         break;
+      case ir::Consumer::Sum:
+         if (ge->getType().is(BuiltinType::Float)) {
+            //python carries the error of each float addition to the end, as the runtime's does
+            out << "fastidious::sum(";
+            transformed();
+            break;
+         }
+         out << "std::ranges::fold_left(";
+         transformed();
+         out << ", 0, std::plus())";
+         return;
+      case ir::Consumer::Min:
+      case ir::Consumer::Max:
+         out << (consumer == ir::Consumer::Min ? "fastidious::min(" : "fastidious::max(");
+         transformed();
+         break;
+      case ir::Consumer::Join:
+         out << "fastidious::join(";
+         ge->getSeparator()->accept(this);
+         out << ", ";
+         transformed();
+         break;
+   }
+   out << ")";
 }
 
 /**

@@ -386,7 +386,7 @@ namespace fastidious {
    }
 
    /** @brief python's separator.join(values): the values with the separator between each two. */
-   template <std::ranges::input_range Values> std::string join(std::string_view separator, const Values& values) {
+   template <std::ranges::input_range Values> std::string join(std::string_view separator, Values&& values) {
       std::string retval;
       for (bool first = true; const auto& value : values) {
          if (!first) {

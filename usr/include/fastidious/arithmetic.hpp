@@ -197,7 +197,7 @@ namespace fastidious {
     * Floats are added with Neumaier's compensation, as python's sum() adds them, so that
     * the error of each addition is carried to the end rather than lost on the way.
     */
-   template <std::ranges::input_range Values, typename Start = int> auto sum(const Values& values, Start start = 0) {
+   template <std::ranges::input_range Values, typename Start = int> auto sum(Values&& values, Start start = 0) {
       using Answer = decltype(start + std::ranges::range_value_t<Values> {});
       Answer total = start;
       if constexpr (std::floating_point<Answer>) {

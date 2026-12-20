@@ -1,0 +1,1 @@
+tests/negative/datatypes/generator_expression_hiding_a_name.py:14.15-43 [ERROR] Redefining name 'value' from outer scope (line 13): c++ would have the generator's hide it

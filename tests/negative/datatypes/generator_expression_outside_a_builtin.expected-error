@@ -1,0 +1,2 @@
+tests/negative/datatypes/generator_expression_outside_a_builtin.py:13.11-35 [ERROR] a generator expression is understood only as what sum(), any(), all(), min(), max() or str.join() is handed so far
+tests/negative/datatypes/generator_expression_outside_a_builtin.py:14.18-46 [ERROR] a generator expression is understood only as what sum(), any(), all(), min(), max() or str.join() is handed so far

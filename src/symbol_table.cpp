@@ -30,6 +30,7 @@
 #include <cstddef> // for std::size_t
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility> // for std::move
@@ -263,6 +264,31 @@ std::string SymbolTable::baseHeader() const {
    return base_class_ == nullptr && python_exceptions::isUnderstood(base_class_name_)
            ? "<stdexcept>"
            : '"' + base_class_name_ + ".hpp\"";
+}
+
+namespace {
+
+   bool notAfter(const yy::position& first, const yy::position& second) {
+      return first.line < second.line || (first.line == second.line && first.column <= second.column);
+   }
+
+}
+
+[[nodiscard]] Symbol* SymbolTable::lookupAt(const std::string& name, const yy::position& at) const {
+   //the covering scope written closest round the place, should one stand inside another
+   const SymbolTable* closest = nullptr;
+   for (const auto& child : children_) {
+      const std::optional<yy::location>& span = child->covered_;
+      if (span && notAfter(span->begin, at) && notAfter(at, span->end) && child->lookupInThisScope(name) != nullptr
+          && (closest == nullptr || notAfter(closest->covered_->begin, span->begin))) {
+         closest = child.get();
+      }
+   }
+   return closest != nullptr ? closest->lookupInThisScope(name) : lookup(name);
+}
+
+void SymbolTable::cover(const yy::location& written) {
+   covered_ = written;
 }
 
 [[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {

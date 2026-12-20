@@ -37,6 +37,7 @@ class CommentNode;
 class ConditionalExpr;
 class DelStatement;
 class UnpackingAssignment;
+class GeneratorExpr;
 class DictExpr;
 class ExpressionList;
 class ExpressionStatement;
@@ -96,6 +97,7 @@ public:
    void visit(const ConditionalExpr*) override;
    void visit(const DelStatement*) override;
    void visit(const UnpackingAssignment*) override;
+   void visit(const GeneratorExpr*) override;
    void visit(const DictExpr*) override;
    void visit(const ExpressionList*) override;
    void visit(const ExpressionStatement*) override;

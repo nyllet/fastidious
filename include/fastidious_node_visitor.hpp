@@ -28,6 +28,7 @@ class CommentNode;
 class ConditionalExpr;
 class DelStatement;
 class UnpackingAssignment;
+class GeneratorExpr;
 class DictExpr;
 class ExpressionList;
 class ExpressionNode;
@@ -79,6 +80,7 @@ protected:
    virtual void visit(const ConditionalExpr*) = 0;
    virtual void visit(const DelStatement*) = 0;
    virtual void visit(const UnpackingAssignment*) = 0;
+   virtual void visit(const GeneratorExpr*) = 0;
    virtual void visit(const DictExpr*) = 0;
    virtual void visit(const ExpressionList*) = 0;
    virtual void visit(const ExpressionStatement*) = 0;

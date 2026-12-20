@@ -1,0 +1,3 @@
+tests/negative/datatypes/generator_expression_over_a_str.py:14.36-39 [ERROR] a generator expression walks a list or a set so far, and this is a 'str'
+tests/negative/datatypes/generator_expression_over_a_str.py:15.32-35 [ERROR] a generator expression walks a list or a set so far, and this is a 'dict'
+tests/negative/datatypes/generator_expression_over_a_str.py:16.32-49 [ERROR] a generator expression walks a list or a set so far, and this is a 'tuple'

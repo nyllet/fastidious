@@ -55,6 +55,7 @@
 #include "ast/tuple_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "ast/unpacking_assignment.hpp"
+#include "ast/generator_expr.hpp"
 #include "ast/try_statement.hpp"
 #include "ast/while_statement.hpp"
 #include "ast/with_statement.hpp"
@@ -3196,7 +3197,7 @@ void TypeInferenceVisitor::refuseWhatCannotBeFolded(const CallExpr& call) {
    }
    if (!notIterable(values).empty()) {
       report_error(call.getLocation(), notIterable(values));
-   } else if (!values.is(BuiltinType::List) && !values.is(BuiltinType::Set)) {
+   } else if (!values.is(BuiltinType::List) && !values.is(BuiltinType::Set) && !values.is(BuiltinType::Iterator)) {
       report_error(call.getLocation(),
                    name + "() is understood for a list or a set so far, and this is " + describeWithArticle(values));
    } else if (name == "sum" && !isANumber(element) && !element.is(BuiltinType::Unknown)) {
@@ -3352,9 +3353,10 @@ void TypeInferenceVisitor::refuseUnwalkableArgument(const CallExpr& call) {
    if (walked == nullptr) {
       return;
    }
-   //an unchecked optional is refuseUncheckedWalk's; what it holds is what is walked
+   //an unchecked optional is refuseUncheckedWalk's; what it holds is what is walked.
+   //A generator expression answers for what it walks itself
    const Type held = heldByAnOptional(walked->getType());
-   if (held.is(BuiltinType::Unknown)) {
+   if (held.is(BuiltinType::Unknown) || held.is(BuiltinType::Iterator)) {
       return;
    }
    const Type element = elementTypeOf(held);
@@ -3637,13 +3639,15 @@ void TypeInferenceVisitor::refuseWrongJoinArguments(const CallExpr& call) {
    if (joined.is(BuiltinType::Unknown)) {
       return;
    }
-   if (!joined.is(BuiltinType::List)) {
+   if (!joined.is(BuiltinType::List) && !joined.is(BuiltinType::Iterator)) {
       report_error(call.getLocation(),
                    "join() is understood for a list of str so far, and this is " + describeWithArticle(joined));
    } else if (!joined.getParameters().empty() && !isAStrOrUnknown(joined.getParameters().front())) {
-      report_error(call.getLocation(), "Argument 1 to \"join\" of \"str\" has incompatible type \"list["
-                                          + describe(joined.getParameters().front())
-                                          + "]\"; expected \"Iterable[str]\"");
+      const std::string given = describe(joined.getParameters().front());
+      report_error(call.getLocation(), joined.is(BuiltinType::Iterator)
+                                          ? "Generator has incompatible item type \"" + given + "\"; expected \"str\""
+                                          : "Argument 1 to \"join\" of \"str\" has incompatible type \"list[" + given
+                                               + "]\"; expected \"Iterable[str]\"");
    }
 }
 
@@ -4676,6 +4680,42 @@ void TypeInferenceVisitor::visit(const LambdaExpr* le) {
    const CallExpr* const enclosingKeyed = std::exchange(keyedCallBeingWalked, nullptr);
    SymbolTable* const around = std::exchange(current_symbol_table, scope);
    le->getBody()->accept(this);
+   current_symbol_table = around;
+   keyedCallBeingWalked = enclosingKeyed;
+}
+
+/**
+ * @brief Gives the name a generator expression walks with the type of what it walks.
+ *
+ * A str is walked as chars and a dict as pairs in c++, where python hands over a str
+ * and a key, so those wait for a translation of their own.
+ */
+void TypeInferenceVisitor::visit(const GeneratorExpr* ge) {
+   ge->getWalked()->accept(this);
+   const Type walked = ge->getWalked()->getType();
+   const bool understood = walked.is(BuiltinType::List) || walked.is(BuiltinType::Set);
+   if (!walked.is(BuiltinType::Unknown) && !notIterable(walked).empty()) {
+      report_error(ge->getWalked()->getLocation(), notIterable(walked));
+   } else if (!walked.is(BuiltinType::Unknown) && !understood) {
+      report_error(ge->getWalked()->getLocation(),
+                   "a generator expression walks a list or a set so far, and this is " + describeWithArticle(walked));
+   }
+   //what was refused says nothing more about the elements
+   const Type element = understood ? elementTypeOf(walked) : Type();
+   for (SymbolTable* const scope : {ge->getConditionScope(), ge->getElementScope()}) {
+      if (Symbol* const symbol = scope->lookupInThisScope(ge->getVariable()); symbol != nullptr) {
+         symbol->setType(element);
+      }
+   }
+   //a keyed call inside it is a call of its own
+   const CallExpr* const enclosingKeyed = std::exchange(keyedCallBeingWalked, nullptr);
+   SymbolTable* const around = current_symbol_table;
+   if (ge->getCondition() != nullptr) {
+      current_symbol_table = ge->getConditionScope();
+      ge->getCondition()->accept(this);
+   }
+   current_symbol_table = ge->getElementScope();
+   ge->getElement()->accept(this);
    current_symbol_table = around;
    keyedCallBeingWalked = enclosingKeyed;
 }

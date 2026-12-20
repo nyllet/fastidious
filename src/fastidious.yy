@@ -74,6 +74,7 @@
     #include "ast/parameter_list.hpp"
     #include "ast/parameter_node.hpp"
     #include "ast/lambda_expr.hpp"
+    #include "ast/generator_expr.hpp"
     #include "ast/nonlocal_statement.hpp"
     #include "ast/pass_statement.hpp"
     #include "ast/positional_argument.hpp"
@@ -293,7 +294,7 @@
 %type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
 %type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression bitwise_or_expression bitwise_xor_expression bitwise_and_expression shift_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
-%type <std::unique_ptr<ExpressionNode>> fstring_expression
+%type <std::unique_ptr<ExpressionNode>> fstring_expression generator_condition
 %type <std::unique_ptr<FstringMiddleNode>> fstring_middle
 %type <std::unique_ptr<FstringMiddleList>> fstring_middles
 %type <ClassBody> class_body
@@ -539,6 +540,16 @@ expression:
      }
 ;
 
+generator_condition:
+     %empty {
+        $$ = nullptr;
+     }
+   | IF or_expression {
+        requireSpaceAround(*this, @1, @1, "if", @2);
+        $$ = std::move($2);
+     }
+;
+
 lambda_parameters:
      %empty {
         $$ = std::vector<std::string>();
@@ -669,6 +680,32 @@ postfix_expression:
       }
     | postfix_expression LPAR optional_argument_list RPAR {
          $$ = std::make_unique<CallExpr>(@1, std::move($1), std::move($3));
+      }
+    | postfix_expression LPAR expression FOR NAME IN or_expression <GeneratorScopes>{
+         //the element is read before the name it walks with is declared, so the element's
+         //scope covers where it was written and answers for the names read there
+         SymbolTable* const around = driver.getCurrentSymbolTable();
+         GeneratorScopes scopes {.variable = $5, .element = nullptr, .condition = nullptr};
+         for (SymbolTable** const scope : {&scopes.element, &scopes.condition}) {
+            auto own = std::make_unique<SymbolTable>("", around);
+            *scope = own.get();
+            around->addChild(std::move(own));
+            (*scope)->insert(@4, LambdaExpr::ownSymbol);
+            (*scope)->insert(@5, scopes.variable);
+         }
+         scopes.element->cover(@3);
+         driver.setCurrentSymbolTable(scopes.condition);
+         $$ = std::move(scopes);
+      } generator_condition RPAR {
+         requireSpaceAround(*this, @5, @6, "in", @7);
+         GeneratorScopes scopes = $8;
+         driver.setCurrentSymbolTable(scopes.condition->getParent());
+         yy::location written = @3;
+         written.end = @9.end;
+         auto generator = std::make_unique<GeneratorExpr>(written, std::move($3), std::move($7), std::move($9),
+                                                          std::move(scopes));
+         $$ = std::make_unique<CallExpr>(@1, std::move($1), std::make_unique<ArgumentListNode>(
+            @3, std::make_unique<PositionalArgument>(@3, std::move(generator))));
       }
     | postfix_expression DOT primary_expression {
          $$ = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move($3));

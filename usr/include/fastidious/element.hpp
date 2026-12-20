@@ -30,6 +30,7 @@
 #pragma once
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <functional>
 #include <iterator>
@@ -202,10 +203,12 @@ namespace fastidious {
     * @brief python's min() of a container: its smallest element, the first of equals.
     *
     * std::ranges::min of an empty range is undefined behaviour where python raises
-    * ValueError, so this throws what an `except ValueError` catches instead.
+    * ValueError, so this throws what an `except ValueError` catches instead. A filter
+    * view is walked only where it is not const, so the range is taken as it is given.
     */
-   template <typename Container, typename Key = std::identity>
-   std::ranges::range_value_t<Container> min(const Container& values, Key key = {}) {
+   template <std::ranges::forward_range Container, typename Key = std::identity>
+      requires(!std::same_as<std::remove_cvref_t<Container>, std::string>)
+   std::ranges::range_value_t<Container> min(Container&& values, Key key = {}) {
       if (std::ranges::empty(values)) {
          throw std::invalid_argument("min() iterable argument is empty");
       }
@@ -213,8 +216,9 @@ namespace fastidious {
    }
 
    /** The same of python's max(), which answers the first of equals as well. */
-   template <typename Container, typename Key = std::identity>
-   std::ranges::range_value_t<Container> max(const Container& values, Key key = {}) {
+   template <std::ranges::forward_range Container, typename Key = std::identity>
+      requires(!std::same_as<std::remove_cvref_t<Container>, std::string>)
+   std::ranges::range_value_t<Container> max(Container&& values, Key key = {}) {
       if (std::ranges::empty(values)) {
          throw std::invalid_argument("max() iterable argument is empty");
       }

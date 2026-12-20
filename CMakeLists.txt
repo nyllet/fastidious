@@ -276,6 +276,7 @@ add_library(
     src/ast/tuple_expr.cpp
     src/ast/unary_expr.cpp
     src/ast/unpacking_assignment.cpp
+    src/ast/generator_expr.cpp
     src/ast/try_statement.cpp
     src/ast/while_statement.cpp
     src/ast/with_statement.cpp
