@@ -568,6 +568,23 @@ void SemanticValidator::visit(const CallExpr* ce) {
    }
 }
 
+/**
+ * @brief Refuses a lambda's parameter spelled like a name declared before it.
+ *
+ * python gives a lambda and a generator expression a scope of their own, where c++ has
+ * the parameter hide the outer name, which -Wshadow refuses. A function is not hidden.
+ */
+void SemanticValidator::refuseHidingAnOuterName(const std::string& name, const yy::location& where,
+                                                const std::string& what) {
+   const Symbol* const outer = current_symbol_table->lookup(name);
+   if (outer != nullptr && !outer->isFunction() && outer->getFirstLocation().begin.line <= where.begin.line
+       && current_symbol_table->findClass(name) == nullptr) {
+      report_error(where, "Redefining name '" + name + "' from outer scope (line "
+                             + std::to_string(outer->getFirstLocation().begin.line) + "): c++ would have the " + what
+                             + "'s hide it");
+   }
+}
+
 /** Notes a generator expression handed to a builtin that lowers one, the only place one may stand. */
 void SemanticValidator::welcomeGenerator(const CallExpr& call) {
    const std::vector<std::unique_ptr<ExpressionNode>>& arguments = call.getArguments()->getArguments();
@@ -597,15 +614,7 @@ void SemanticValidator::visit(const GeneratorExpr* ge) {
    } else if (walkingAGenerator) {
       report_error(ge->getLocation(), "a generator expression inside another is not supported yet");
    }
-   //python gives the generator a scope of its own, where c++ has its lambda's parameter
-   //hide the name, which -Wshadow refuses
-   const Symbol* const outer = current_symbol_table->lookup(ge->getVariable());
-   if (outer != nullptr && !outer->isFunction() && outer->getFirstLocation().begin.line <= ge->getLocation().begin.line
-       && current_symbol_table->findClass(ge->getVariable()) == nullptr) {
-      report_error(ge->getLocation(), "Redefining name '" + ge->getVariable() + "' from outer scope (line "
-                                         + std::to_string(outer->getFirstLocation().begin.line)
-                                         + "): c++ would have the generator's hide it");
-   }
+   refuseHidingAnOuterName(ge->getVariable(), ge->getLocation(), "generator");
    ge->getWalked()->accept(this);
    const bool enclosing = std::exchange(walkingAGenerator, true);
    //the element and the 'if' each become a lambda, which captures what it reads as a
@@ -3278,6 +3287,9 @@ void SemanticValidator::visit(const LambdaExpr* le) {
                                          + "() is called with one element, so the lambda takes one parameter");
    } else {
       refuseUnnecessaryLambda(*le);
+   }
+   for (const std::string& parameter : le->getParameterNames()) {
+      refuseHidingAnOuterName(parameter, le->getLocation(), "lambda");
    }
    SymbolTable* const scope = le->getSymbolTable();
    nestedFunctions.push_back(NestedFunction {.scope = scope,

@@ -1,0 +1,1 @@
+tests/negative/functions/lambda_hiding_a_name.py:14.30-35 [ERROR] Redefining name 'value' from outer scope (line 13): c++ would have the lambda's hide it
