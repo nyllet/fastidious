@@ -1131,13 +1131,18 @@ void CodeGeneratingVisitor::visit(const ir::DelStatement* ds) {
 void CodeGeneratingVisitor::visit(const ir::ForStatementNode* fsn) {
    //a leading underscore says the name is there to be ignored, which is what it was
    //accepted on, so the declaration has to say the same
-   const bool isIgnored = fsn->getLoopVariableName().starts_with('_') || fsn->getValueVariableName().starts_with('_')
+   const std::vector<std::string>& unpacked = fsn->getUnpackedVariables();
+   const bool isIgnored = fsn->getLoopVariableName().starts_with('_')
+                       || std::ranges::any_of(unpacked, [](const auto& name) { return name.starts_with('_'); })
                        || fsn->areVariablesReadOnlyByAsserts();
    const std::string ignored = isIgnored ? "[[maybe_unused]] " : "";
-   //two names bind a pair each turn, which c++ writes as a structured binding
-   if (!fsn->getValueVariableName().empty()) {
-      *currentStream.top() << "for (" << ignored << "const auto& [" << fsn->getLoopVariableName() << ", "
-                           << fsn->getValueVariableName() << "] : ";
+   //names that unpack each element are a structured binding
+   if (!unpacked.empty()) {
+      std::string names;
+      for (const std::string& name : unpacked) {
+         names += (names.empty() ? "" : ", ") + name;
+      }
+      *currentStream.top() << "for (" << ignored << "const auto& [" << names << "] : ";
    } else {
       *currentStream.top() << "for (" << ignored << "const auto& " << fsn->getLoopVariableName() << " : ";
    }

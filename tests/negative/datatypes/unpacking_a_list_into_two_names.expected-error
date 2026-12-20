@@ -1,1 +1,1 @@
-tests/negative/datatypes/unpacking_a_list_into_two_names.py:16.5-7 [ERROR] 'for left, right in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or tuples of two. c++ binds the names while compiling, so it has to know how many parts there are
+tests/negative/datatypes/unpacking_a_list_into_two_names.py:16.5-7 [ERROR] 'for left, right in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or tuples. c++ binds the names while compiling, so it has to know how many parts there are

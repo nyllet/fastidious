@@ -34,13 +34,14 @@ namespace ir {
    public:
       ForStatementNode(std::string loopVariable, std::unique_ptr<ExpressionNode> iterable,
                        std::unique_ptr<StatementList> statements);
-      ForStatementNode(std::string loopVariable, std::string valueVariable, std::unique_ptr<ExpressionNode> iterable,
+      /** A loop unpacking each element into names: 'for key, value in ...'. */
+      ForStatementNode(std::vector<std::string> unpackedVariables, std::unique_ptr<ExpressionNode> iterable,
                        std::unique_ptr<StatementList> statements);
       void accept(CodeGeneratingVisitor*) const override;
       const ExpressionNode* getIterable() const;
       const std::string& getLoopVariableName() const;
-      /** The second name of 'for key, value in ...', empty when there is only one. */
-      const std::string& getValueVariableName() const;
+      /** Every name each element is unpacked into, empty when there is only one name. */
+      const std::vector<std::string>& getUnpackedVariables() const;
       std::set<std::string> getSourceIncludes() const override;
       bool isUsingCommandLineArguments() const override;
       const StatementList* getStatements() const;
@@ -51,7 +52,7 @@ namespace ir {
 
    private:
       std::string myLoopVariable;
-      std::string myValueVariable;
+      std::vector<std::string> myUnpackedVariables;
       std::unique_ptr<ExpressionNode> myIterable;
       std::unique_ptr<StatementList> myStatements;
       bool myVariablesAreReadOnlyByAsserts {false};
@@ -121,7 +122,7 @@ class ForStatementNode : public StatementNode {
 public:
    ForStatementNode(const yy::location&, const std::string&, std::unique_ptr<ExpressionNode>,
                     std::unique_ptr<StatementList>);
-   ForStatementNode(const yy::location&, const std::string&, const std::string&, std::unique_ptr<ExpressionNode>,
+   ForStatementNode(const yy::location&, std::vector<std::string> unpackedVariables, std::unique_ptr<ExpressionNode>,
                     std::unique_ptr<StatementList>);
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
@@ -131,22 +132,22 @@ public:
    const ExpressionNode* getExpression() const;
    const std::string& getLoopVariableName() const;
    const StatementList* getStatements() const;
-   /** The second name of 'for key, value in d.items()', empty when there is one. */
-   const std::string& getValueVariableName() const;
-   /** What that second name is bound to: the second half of each pair. */
-   Type getValueVariableType() const;
+   /** Every name of 'for key, value in d.items()', empty when there is only one. */
+   const std::vector<std::string>& getUnpackedVariables() const;
+   /** What the name at this place among them is bound to. */
+   Type getUnpackedVariableType(std::size_t place) const;
    /** Whether the iterable is a call to .items() on a dict. */
    bool isIteratingDictItems() const;
    /** What each turn is handed before any of it is unpacked, where that is known. */
    Type getElementType() const;
-   /** Whether two names unpack the elements, each a tuple of two. */
-   bool isUnpackingPairs() const;
+   /** Whether the names unpack the elements, each a tuple of as many parts as there are names. */
+   bool isUnpackingTuples() const;
 
 private:
    std::unique_ptr<ir::ForStatementNode> markedReadOnlyByAsserts(std::unique_ptr<ir::ForStatementNode>) const;
 
    std::string myLoopVariable;
-   std::string myValueVariable;
+   std::vector<std::string> myUnpackedVariables;
    std::unique_ptr<ExpressionNode> myExpression;
    std::unique_ptr<StatementList> myStatements;
 };

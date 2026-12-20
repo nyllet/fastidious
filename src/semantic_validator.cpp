@@ -2359,23 +2359,22 @@ void SemanticValidator::reportUnreadLocals() {
  * ways round, as it is for a local and for a parameter.
  */
 void SemanticValidator::refuseLoopVariablesNothingReads(const ForStatementNode& loop) {
-   const std::array<const std::string*, 2> bound {&loop.getLoopVariableName(), &loop.getValueVariableName()};
-   for (const std::string* const name : bound) {
-      if (name->empty()) {
-         continue;
-      }
-      if (name->starts_with('_')) {
-         if (namesUsed.contains(*name)) {
-            report_error(loop.getLocation(), "'" + *name
+   const std::vector<std::string> bound = loop.getUnpackedVariables().empty()
+                                           ? std::vector<std::string> {loop.getLoopVariableName()}
+                                           : loop.getUnpackedVariables();
+   for (const std::string& name : bound) {
+      if (name.starts_with('_')) {
+         if (namesUsed.contains(name)) {
+            report_error(loop.getLocation(), "'" + name
                                                 + "' says it is there to be ignored, and then the loop reads it: "
                                                   "drop the underscore");
          }
          continue;
       }
-      if (!namesUsed.contains(*name)) {
-         report_error(loop.getLocation(), "'" + *name
+      if (!namesUsed.contains(name)) {
+         report_error(loop.getLocation(), "'" + name
                                              + "' is the loop variable and nothing in the loop reads it: drop it, "
-                                               "or name it '_" + *name + "' to say it is there to be ignored");
+                                               "or name it '_" + name + "' to say it is there to be ignored");
       }
    }
 }

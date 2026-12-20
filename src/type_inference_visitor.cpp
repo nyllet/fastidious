@@ -4123,16 +4123,20 @@ namespace {
 
 }
 
-/** Refuses two loop variables given something other than a pair each turn. */
-void TypeInferenceVisitor::refuseUnpackingWhatIsNoPair(const ForStatementNode& loop) {
-   if (loop.isIteratingDictItems()) {
-      return;
+/** Refuses loop variables given something other than a tuple of as many parts each turn. */
+void TypeInferenceVisitor::refuseUnpackingWhatIsNoTuple(const ForStatementNode& loop) {
+   const std::vector<std::string>& names = loop.getUnpackedVariables();
+   std::string written;
+   for (const std::string& name : names) {
+      written += (written.empty() ? "" : ", ") + name;
    }
-   const std::string complaint = unpackingComplaint(
-      loop.getElementType(), 2,
-      "'for " + loop.getLoopVariableName() + ", " + loop.getValueVariableName()
-         + " in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or tuples of two. c++ binds "
-           "the names while compiling, so it has to know how many parts there are");
+   //a dict's entry is a key and its value, a pair
+   const Type element = loop.isIteratingDictItems() ? Type::tupleOf({Type(), Type()}) : loop.getElementType();
+   const std::string complaint
+      = unpackingComplaint(element, names.size(),
+                           "'for " + written
+                              + " in ...' unpacks a dict's entries, as in 'for key, value in d.items():', or tuples. "
+                                "c++ binds the names while compiling, so it has to know how many parts there are");
    if (!complaint.empty()) {
       report_error(loop.getLocation(), complaint);
    }
@@ -4187,12 +4191,15 @@ void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
          loopVariable->markHoldsACharacter();
       }
    }
-   if (!fsn->getValueVariableName().empty()) {
-      Symbol* const valueVariable = current_symbol_table->lookup(fsn->getValueVariableName());
-      if (valueVariable != nullptr && valueVariable->getType().is(BuiltinType::Unknown)) {
-         valueVariable->setType(fsn->getValueVariableType());
+   const std::vector<std::string>& unpacked = fsn->getUnpackedVariables();
+   for (std::size_t place = 1; place < unpacked.size(); ++place) {
+      Symbol* const part = current_symbol_table->lookup(unpacked[place]);
+      if (part != nullptr && part->getType().is(BuiltinType::Unknown)) {
+         part->setType(fsn->getUnpackedVariableType(place));
       }
-      refuseUnpackingWhatIsNoPair(*fsn);
+   }
+   if (!unpacked.empty()) {
+      refuseUnpackingWhatIsNoTuple(*fsn);
    }
    if (fsn->getExpression()->getType().isWritableFile()) {
       report_error(fsn->getLocation(),

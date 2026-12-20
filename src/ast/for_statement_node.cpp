@@ -31,7 +31,9 @@
 #include "symbol.hpp"
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
+#include <algorithm>
 #include <cstddef>
+#include <vector>
 #include <memory>
 #include <set>
 #include <string>
@@ -44,17 +46,18 @@ ForStatementNode::ForStatementNode(const yy::location& loc, const std::string& n
    st->insert(loc, myLoopVariable);
 }
 
-ForStatementNode::ForStatementNode(const yy::location& loc, const std::string& nm, const std::string& value,
+ForStatementNode::ForStatementNode(const yy::location& loc, std::vector<std::string> unpackedVariables,
                                    std::unique_ptr<ExpressionNode> en, std::unique_ptr<StatementList> sl)
-   : StatementNode(loc), myLoopVariable(nm), myValueVariable(value), myExpression(std::move(en)),
-     myStatements(std::move(sl)) {
+   : StatementNode(loc), myLoopVariable(unpackedVariables.front()), myUnpackedVariables(std::move(unpackedVariables)),
+     myExpression(std::move(en)), myStatements(std::move(sl)) {
    SymbolTable* st = myStatements->getSymbolTable();
-   st->insert(loc, myLoopVariable);
-   st->insert(loc, myValueVariable);
+   for (const std::string& name : myUnpackedVariables) {
+      st->insert(loc, name);
+   }
 }
 
-const std::string& ForStatementNode::getValueVariableName() const {
-   return myValueVariable;
+const std::vector<std::string>& ForStatementNode::getUnpackedVariables() const {
+   return myUnpackedVariables;
 }
 
 /**
@@ -83,25 +86,25 @@ Type ForStatementNode::getElementType() const {
    return iterated.getParameters().empty() ? Type() : iterated.getParameters().front();
 }
 
-bool ForStatementNode::isUnpackingPairs() const {
-   if (myValueVariable.empty() || isIteratingDictItems()) {
+bool ForStatementNode::isUnpackingTuples() const {
+   if (myUnpackedVariables.empty() || isIteratingDictItems()) {
       return false;
    }
    const Type element = getElementType();
-   return element.is(BuiltinType::Tuple) && element.getParameters().size() == 2;
+   return element.is(BuiltinType::Tuple) && element.getParameters().size() == myUnpackedVariables.size();
 }
 
-Type ForStatementNode::getValueVariableType() const {
-   if (isUnpackingPairs()) {
-      return getElementType().getParameters().back();
+Type ForStatementNode::getUnpackedVariableType(std::size_t place) const {
+   if (isUnpackingTuples()) {
+      return getElementType().getParameters().at(place);
    }
-   if (!isIteratingDictItems()) {
+   if (!isIteratingDictItems() || myUnpackedVariables.size() != 2) {
       return {};
    }
    const auto* const call = dynamic_cast<const CallExpr*>(myExpression.get());
    const auto* const method = dynamic_cast<const MemberAccessExpr*>(call->getExpression());
    const Type dict = method->getLeftExpression()->getType();
-   return dict.getParameters().size() == 2 ? dict.getParameters().back() : Type();
+   return dict.getParameters().size() == 2 ? dict.getParameters().at(place) : Type();
 }
 
 namespace ir {
@@ -194,7 +197,7 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
       std::unique_ptr<ir::ExpressionNode> entries = std::make_unique<ir::MemberAccessExpr>(
          method->getLeftExpression()->cloneAsIr(), std::make_unique<ir::NameExpr>("entries", Type()), Type());
       return markedReadOnlyByAsserts(std::make_unique<ir::ForStatementNode>(
-         myLoopVariable, myValueVariable,
+         myUnpackedVariables,
          std::make_unique<ir::CallExpr>(std::move(entries), std::make_unique<ir::ArgumentListNode>()),
          myStatements->cloneAsIr()));
    }
@@ -202,9 +205,9 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
    //over what it holds or it walks the optional
    std::unique_ptr<ir::ExpressionNode> walked
       = myExpression->getType().is(BuiltinType::Optional) ? cloneAsIrValueOf(*myExpression) : myExpression->cloneAsIr();
-   if (isUnpackingPairs()) {
-      return markedReadOnlyByAsserts(std::make_unique<ir::ForStatementNode>(
-         myLoopVariable, myValueVariable, std::move(walked), myStatements->cloneAsIr()));
+   if (isUnpackingTuples()) {
+      return markedReadOnlyByAsserts(
+         std::make_unique<ir::ForStatementNode>(myUnpackedVariables, std::move(walked), myStatements->cloneAsIr()));
    }
    return markedReadOnlyByAsserts(
       std::make_unique<ir::ForStatementNode>(myLoopVariable, std::move(walked), myStatements->cloneAsIr()));
@@ -213,7 +216,7 @@ std::unique_ptr<ir::StatementNode> ForStatementNode::cloneAsIr() const {
 /**
  * @brief The loop, told whether an assert() is all that reads its variables.
  *
- * A pair is declared together, so it may go unused only when neither is read elsewhere.
+ * Unpacked names are declared together, so they may go unused only when none is read elsewhere.
  */
 std::unique_ptr<ir::ForStatementNode> ForStatementNode::markedReadOnlyByAsserts(
    std::unique_ptr<ir::ForStatementNode> lowered) const {
@@ -223,9 +226,10 @@ std::unique_ptr<ir::ForStatementNode> ForStatementNode::markedReadOnlyByAsserts(
       return symbol != nullptr && symbol->isReadOnlyByAsserts();
    };
    const auto unreadOrAsserted
-      = [&](const std::string& name) { return name.empty() || name.starts_with('_') || onlyAnAssertReads(name); };
-   if ((onlyAnAssertReads(myLoopVariable) || onlyAnAssertReads(myValueVariable)) && unreadOrAsserted(myLoopVariable)
-       && unreadOrAsserted(myValueVariable)) {
+      = [&](const std::string& name) { return name.starts_with('_') || onlyAnAssertReads(name); };
+   const std::vector<std::string> names
+      = myUnpackedVariables.empty() ? std::vector<std::string> {myLoopVariable} : myUnpackedVariables;
+   if (std::ranges::any_of(names, onlyAnAssertReads) && std::ranges::all_of(names, unreadOrAsserted)) {
       lowered->setVariablesReadOnlyByAsserts();
    }
    return lowered;
@@ -242,8 +246,8 @@ Type ForStatementNode::getLoopVariableType() const {
       const Type dict = method->getLeftExpression()->getType();
       return dict.getParameters().size() == 2 ? dict.getParameters().front() : Type();
    }
-   if (isUnpackingPairs()) {
-      return getElementType().getParameters().front();
+   if (!myUnpackedVariables.empty()) {
+      return getUnpackedVariableType(0);
    }
    return getElementType();
 }
@@ -262,15 +266,15 @@ const StatementList* ForStatementNode::getStatements() const {
 
 namespace ir {
 
-   ForStatementNode::ForStatementNode(std::string loopVariable, std::string valueVariable,
+   ForStatementNode::ForStatementNode(std::vector<std::string> unpackedVariables,
                                       std::unique_ptr<ExpressionNode> iterable,
                                       std::unique_ptr<StatementList> statements)
-      : myLoopVariable(std::move(loopVariable)), myValueVariable(std::move(valueVariable)),
+      : myLoopVariable(unpackedVariables.front()), myUnpackedVariables(std::move(unpackedVariables)),
         myIterable(std::move(iterable)), myStatements(std::move(statements)) {
    }
 
-   const std::string& ForStatementNode::getValueVariableName() const {
-      return myValueVariable;
+   const std::vector<std::string>& ForStatementNode::getUnpackedVariables() const {
+      return myUnpackedVariables;
    }
 
    ForStatementNode::ForStatementNode(std::string loopVariable, std::unique_ptr<ExpressionNode> iterable,

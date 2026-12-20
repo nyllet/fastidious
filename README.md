@@ -369,11 +369,11 @@ around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `wh
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
-tuples of two, and `a, b = pair`, which becomes a structured binding for new names and
+tuples, a name to each part, and `a, b = pair`, which becomes a structured binding for new names and
 `std::tie` for names that hold a value already - `a, b = b, a` being `std::swap`, and
 new names given a tuple written out, `a, b = 0, 1`, a declaration each -
-`**`, `/`, `//` and `%` (rounding as python rounds), the bitwise `&`, `|`, `^`, `~`, `<<` and `>>`, the augmented assignment of
-every arithmetic and bitwise operator but `**`, `in` and
+`**`, `/`, `//` and `%` (rounding as python rounds), the bitwise `&`, `|`, `^`, `~`, `<<`
+and `>>`, the augmented assignment of every arithmetic and bitwise operator but `**`, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
 a chained comparison such as `0 <= x < 10`, as two comparisons joined by `&&` where

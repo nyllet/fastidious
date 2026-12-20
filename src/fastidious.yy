@@ -1526,14 +1526,17 @@ for_statement:
       $$ = std::make_unique<ForStatementNode>(@1, std::move($2), std::move($4), std::move(statements));
       $$->add_comment(std::move($6));
    }
-   | FOR NAME COMMA NAME IN expression COLON end_of_line INDENT statements DEDENT {
-      //two names unpack a pair each turn, and what the pair is made of is known only
+   | FOR unpacked_names IN expression COLON end_of_line INDENT statements DEDENT {
+      //the names unpack each element, and what an element is made of is known only
       //once there are types
-      requireSpaceAround(*this, @4, @5, "in", @6);
-      std::unique_ptr<StatementList> statements(std::move($10));
-      statements->setSymbolTable($9);
-      $$ = std::make_unique<ForStatementNode>(@1, std::move($2), std::move($4), std::move($6), std::move(statements));
-      $$->add_comment(std::move($8));
+      requireSpaceAround(*this, @2, @3, "in", @4);
+      std::unique_ptr<StatementList> statements(std::move($8));
+      statements->setSymbolTable($7);
+      std::vector<UnpackedName> unpacked = $2;
+      std::vector<std::string> names(unpacked.size());
+      std::ranges::transform(unpacked, names.begin(), &UnpackedName::name);
+      $$ = std::make_unique<ForStatementNode>(@1, std::move(names), std::move($4), std::move(statements));
+      $$->add_comment(std::move($6));
    }
    | FOR NAME IN expression COLON end_of_line INDENT statements DEDENT ELSE COLON NEWLINE INDENT statements DEDENT {
       requireSpaceAround(*this, @2, @3, "in", @4);
