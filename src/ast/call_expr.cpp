@@ -530,7 +530,10 @@ namespace {
    std::unique_ptr<ir::ExpressionNode> loweredRenamedMember(const MemberAccessExpr& method, const std::string& python,
                                                             const std::string& member,
                                                             const ArgumentListNode* arguments) {
-      const auto* const prefixes = dynamic_cast<const TupleExpr*>(singleArgumentOf(arguments));
+      //only these two take a tuple as any one of several; appended, a tuple is one element
+      const auto* const prefixes = python == "startswith" || python == "endswith"
+                                    ? dynamic_cast<const TupleExpr*>(singleArgumentOf(arguments))
+                                    : nullptr;
       if (prefixes != nullptr) {
          return loweredTestOfEachPrefix(*method.getLeftExpression(), member, *prefixes);
       }
