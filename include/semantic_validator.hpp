@@ -222,6 +222,13 @@ public:
    std::map<const ExpressionNode*, std::string> welcomedLambdas;
    //a lambda refused already, in pylint's words for where it stands
    std::set<const ExpressionNode*> lambdasRefusedWhereTheyStand;
+   //what nothing but a closing bracket, a colon or the end of the line follows, which
+   //is where pylint calls brackets right after 'not' superfluous
+   std::set<const ExpressionNode*> nothingFollows;
+   //the IfStatements that are an elif of the one before them
+   std::set<const IfStatement*> elifs;
+   void refuseSuperfluousParens(const ExpressionNode* bracketed, const std::string& keyword);
+   void noteNothingFollows(const ExpressionNode* expression);
    //a lambda handed to a Callable parameter, by the parameter's type
    std::map<const ExpressionNode*, Type> lambdasGivenToACallable;
    std::set<const ExpressionNode*> lambdasGivenToAMethod;

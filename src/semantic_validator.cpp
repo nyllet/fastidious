@@ -100,7 +100,54 @@ void SemanticValidator::report_error(const yy::location& loc, const std::string&
    hasErrors = true;
 }
 
+/**
+ * @brief pylint's C0325 superfluous-parens: brackets round the whole of what a keyword
+ * is followed by, which say nothing.
+ *
+ * Brackets over more than one line are how a long line is wrapped, and pylint leaves
+ * them alone too, as it does brackets round an 'and', an 'or' or a conditional
+ * expression, which after a 'not' are needed.
+ */
+void SemanticValidator::refuseSuperfluousParens(const ExpressionNode* bracketed, const std::string& keyword) {
+   if (bracketed == nullptr || !bracketed->isBracketed()
+       || dynamic_cast<const ConditionalExpr*>(bracketed) != nullptr) {
+      return;
+   }
+   if (const auto* const binary = dynamic_cast<const BinaryExpr*>(bracketed);
+       binary != nullptr
+       && (binary->getOperation() == BinaryOperation::And || binary->getOperation() == BinaryOperation::Or)) {
+      return;
+   }
+   const yy::location& at = bracketed->getLocation();
+   if (at.begin.line == at.end.line) {
+      report_error(at, "Unnecessary parens after '" + keyword + "' keyword");
+   }
+}
+
+/** Notes an expression nothing follows, and what it ends with, which nothing follows either. */
+void SemanticValidator::noteNothingFollows(const ExpressionNode* expression) {
+   while (expression != nullptr) {
+      nothingFollows.insert(expression);
+      if (const auto* const binary = dynamic_cast<const BinaryExpr*>(expression)) {
+         expression = binary->getRightExpression();
+      } else if (const auto* const unary = dynamic_cast<const UnaryExpr*>(expression)) {
+         expression = unary->getExpression();
+      } else if (const auto* const conditional = dynamic_cast<const ConditionalExpr*>(expression)) {
+         expression = conditional->getWhenFalse();
+      } else if (const auto* const positional = dynamic_cast<const PositionalArgument*>(expression)) {
+         expression = positional->getArgument();
+      } else if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(expression)) {
+         expression = keyword->getExpression();
+      } else {
+         return;
+      }
+   }
+}
+
 void SemanticValidator::visit(const ArgumentListNode* aln) {
+   if (!aln->getArguments().empty()) {
+      noteNothingFollows(aln->getArguments().back().get());
+   }
    for (const auto& item : aln->getArguments()) {
       item->accept(this);
    }
@@ -309,6 +356,10 @@ void SemanticValidator::refuseInstanceBoundOverAnother(const AssignStatementNode
 
 void SemanticValidator::visit(const AssignStatementNode* asn) {
    validateTrailingComment(*asn);
+   if (!asn->isAugmented()) {
+      refuseSuperfluousParens(asn->getRightExpression(), "=");
+   }
+   noteNothingFollows(asn->getRightExpression());
    if (dynamic_cast<const LambdaExpr*>(asn->getRightExpression()) != nullptr) {
       //**pylint says the same** - C3001 unnecessary-lambda-assignment, and a def is a nested function
       lambdasRefusedWhereTheyStand.insert(asn->getRightExpression());
@@ -439,6 +490,9 @@ void SemanticValidator::refuseComparisonWithItself(const BinaryExpr& be) {
 }
 
 void SemanticValidator::visit(const BinaryExpr* be) {
+   if (be->isBracketed()) {
+      noteNothingFollows(be);
+   }
    //the rule about what 'is' may compare lives in TypeInferenceVisitor: it has to let
    //'x is None' through when x is an optional, and a name has no type until that pass
    refuseComparisonOfConstants(*be);
@@ -1342,6 +1396,9 @@ void SemanticValidator::visit(const ClassDef* cd) {
 }
 
 void SemanticValidator::visit(const ConditionalExpr* ce) {
+   if (ce->isBracketed()) {
+      noteNothingFollows(ce);
+   }
    ce->getCondition()->accept(this);
    ce->getWhenTrue()->accept(this);
    ce->getWhenFalse()->accept(this);
@@ -1543,6 +1600,7 @@ void SemanticValidator::visit(const ExpressionStatement* es) {
    validateTrailingComment(*es);
    refuseDiscardedObject(*es);
    refuseStatementWithoutEffect(*es);
+   noteNothingFollows(es->getExpression());
    //a print is a statement here, not an expression: lowering turns one standing on a
    //line of its own into a stream of '<<' and has nothing to put anywhere else. This
    //records the one that may be a print, the shape 'open()' inside a 'with' uses
@@ -1734,6 +1792,7 @@ void SemanticValidator::refuseUnusedImports(const StatementList& statements) {
 }
 
 void SemanticValidator::visit(const DelStatement* ds) {
+   refuseSuperfluousParens(ds->getTarget(), "del");
    ds->getTarget()->accept(this);
 }
 
@@ -2983,6 +3042,8 @@ void SemanticValidator::visit(const IfStatement* is) {
    //there is nothing left to check, and walking it would report '__name__' as a name
    //that was never declared, which is true of it and of no use to anybody
    if (!is->isMain()) {
+      refuseSuperfluousParens(is->getExpression(), elifs.contains(is) ? "elif" : "if");
+      noteNothingFollows(is->getExpression());
       is->getExpression()->accept(this);
    }
    const StatementList* thenStatements = is->getThenStatements();
@@ -3007,6 +3068,7 @@ void SemanticValidator::visit(const IfStatement* is) {
    insideTheMainGuard = wasInsideTheMainGuard;
    //an elif hangs off the if as another if, and has to be walked like one
    if (is->getElseIf() != nullptr) {
+      elifs.insert(is->getElseIf());
       is->getElseIf()->accept(this);
    }
    const StatementList* elseStatements = is->getElseStatements();
@@ -3552,6 +3614,8 @@ void SemanticValidator::visit(const ReturnStatement* rs) {
    if (en == nullptr) {
       return;
    }
+   refuseSuperfluousParens(en, "return");
+   noteNothingFollows(en);
    if (insideAGenerator) {
       report_error(rs->getLocation(),
                    "No return value expected: a generator ends with a bare 'return', and the "
@@ -3600,8 +3664,12 @@ void SemanticValidator::welcomeReturnedFunction(const ExpressionNode& returned) 
 }
 
 void SemanticValidator::visit(const AssertStatement* as) {
-   as->getCondition()->accept(this);
    const ExpressionNode* const message = as->getMessage();
+   if (message == nullptr) {
+      refuseSuperfluousParens(as->getCondition(), "assert");
+      noteNothingFollows(as->getCondition());
+   }
+   as->getCondition()->accept(this);
    if (message == nullptr) {
       return;
    }
@@ -3980,6 +4048,9 @@ namespace {
  * and fastidious always can.
  */
 void SemanticValidator::visit(const UnaryExpr* ue) {
+   if (ue->getOperation() == UnaryOperation::Not && (ue->isBracketed() || nothingFollows.contains(ue))) {
+      refuseSuperfluousParens(ue->getExpression(), "not");
+   }
    const auto* const compared = dynamic_cast<const BinaryExpr*>(ue->getExpression());
    if (ue->getOperation() == UnaryOperation::Not && compared != nullptr) {
       const std::string spelled = spelledComparison(compared->getOperation());
@@ -4226,6 +4297,8 @@ void SemanticValidator::refuseReturnedObjectTheFinallyUses(const std::vector<con
 }
 
 void SemanticValidator::visit(const WhileStatement* ws) {
+   refuseSuperfluousParens(ws->getExpression(), "while");
+   noteNothingFollows(ws->getExpression());
    ws->getExpression()->accept(this);
    refuseBlockWithNoStatement(ws->getStatements(), ws->getLocation(), "while");
    SymbolTable* const enclosing = current_symbol_table;   //see visit(ForStatementNode)

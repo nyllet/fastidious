@@ -207,6 +207,11 @@ few places:
   `not in`, `and`, `or`, `if`, `else` and `as`. Punctuation is a separate question and is
   left alone, so `count==one` is accepted. flake8 reports most of these as `E225`/`E275`;
   mypy and pylint say nothing at all, so this one is fastidious's own call.
+- **No brackets round the whole of what follows a keyword.** `if (count == 1):` and
+  `return (total)` are refused, as pylint's `C0325 superfluous-parens` refuses them, and
+  so are the same brackets after `elif`, `while`, `del`, `assert`, `=` and `not`. Brackets
+  over more than one line, or round an `and`, an `or` or a conditional expression, are
+  left alone, as pylint leaves them.
 - **Exceptions will never work the same way.**
 - **No `if __name__ == "__main__"` boilerplate is required.** A function named `main`
   is enough. It may take no parameters and must return `None`.

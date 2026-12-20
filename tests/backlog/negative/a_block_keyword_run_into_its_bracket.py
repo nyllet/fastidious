@@ -13,10 +13,10 @@ as `E275 missing whitespace after keyword`.
 
 **Only part of each condition is bracketed, and that is what isolates the subject.**
 Wrap the whole of one and pylint reports C0325 as well, which is the complaint next door
-- tests/backlog/negative/superfluous_parentheses_after_a_keyword.py. With the brackets
+- tests/negative/keywords/superfluous_parentheses_after_a_keyword.py. With the brackets
 where they are, there is nothing wrong with these lines but the missing space.
 
-**The mechanism exists and is asked at eight sites, none of them a block keyword.**
+**The mechanism exists, and no block keyword asks it.**
 `requireSpaceAround` in the grammar's `%code` block asks whether two locations meet, and
 takes a left neighbour as well as a right one. A keyword opening a statement has no left
 neighbour, so what it wants is the half of that question that asks about the right.

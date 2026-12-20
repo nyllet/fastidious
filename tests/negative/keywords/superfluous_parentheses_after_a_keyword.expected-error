@@ -1,0 +1,8 @@
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:26.9-20 [ERROR] Unnecessary parens after 'if' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:28.11-22 [ERROR] Unnecessary parens after 'elif' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:30.12-22 [ERROR] Unnecessary parens after 'while' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:32.13-25 [ERROR] Unnecessary parens after 'assert' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:33.13-23 [ERROR] Unnecessary parens after '=' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:34.10-13 [ERROR] Unnecessary parens after 'del' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:35.17-23 [ERROR] Unnecessary parens after 'not' keyword
+tests/negative/keywords/superfluous_parentheses_after_a_keyword.py:41.13-16 [ERROR] Unnecessary parens after 'return' keyword
