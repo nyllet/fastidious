@@ -1238,7 +1238,7 @@ namespace {
          //a later 'for''s 'if' may read an earlier name, which a predicate of the flattened view cannot
          const std::vector<ForClause>& clauses = generator.getClauses();
          const bool countsOne = number != nullptr && number->wholeNumber() == 1 && clauses.size() == 1;
-         return countsOne && clauses.front().condition != nullptr ? ir::Consumer::Count : ir::Consumer::Sum;
+         return countsOne && !clauses.front().conditions.empty() ? ir::Consumer::Count : ir::Consumer::Sum;
       }
       static const std::map<std::string, ir::Consumer> consumers {{"all", ir::Consumer::All},
                                                                   {"any", ir::Consumer::Any},

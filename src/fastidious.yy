@@ -267,16 +267,16 @@
          std::ranges::transform(names, spelled.begin(), &UnpackedName::name);
          return ForClause {.names = std::move(spelled),
                            .walked = nullptr,
-                           .condition = nullptr,
+                           .conditions = {},
                            .body = body,
                            .conditionScope = conditionScope};
       }
 
-      /** The 'for' once what it walks and its 'if' are read. */
+      /** The 'for' once what it walks and its 'if's are read. */
       ForClause walking(ForClause opened, std::unique_ptr<ExpressionNode> walked,
-                        std::unique_ptr<ExpressionNode> condition) {
+                        std::vector<std::unique_ptr<ExpressionNode>> conditions) {
          opened.walked = std::move(walked);
-         opened.condition = std::move(condition);
+         opened.conditions = std::move(conditions);
          return opened;
       }
 
@@ -337,9 +337,10 @@
 %type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
 %type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression bitwise_or_expression bitwise_xor_expression bitwise_and_expression shift_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
-%type <std::unique_ptr<ExpressionNode>> fstring_expression generator_condition
+%type <std::unique_ptr<ExpressionNode>> fstring_expression
 %type <ForClause> for_clause
 %type <std::vector<ForClause>> for_clauses
+%type <std::vector<std::unique_ptr<ExpressionNode>>> generator_conditions
 %type <std::unique_ptr<FstringMiddleNode>> fstring_middle
 %type <std::unique_ptr<FstringMiddleList>> fstring_middles
 %type <ClassBody> class_body
@@ -590,7 +591,7 @@ for_clause:
      FOR NAME IN or_expression <ForClause>{
         $$ = openedClause(driver.getCurrentSymbolTable(), {UnpackedName {.name = $2, .location = @2}}, @1);
         driver.setCurrentSymbolTable($$.conditionScope);
-     } generator_condition {
+     } generator_conditions {
         requireSpaceAround(*this, @2, @3, "in", @4);
         $$ = walking($5, $4, $6);
         //a later 'for' walks inside the lambda this one becomes
@@ -599,7 +600,7 @@ for_clause:
    | FOR unpacked_names IN or_expression <ForClause>{
         $$ = openedClause(driver.getCurrentSymbolTable(), $2, @1);
         driver.setCurrentSymbolTable($$.conditionScope);
-     } generator_condition {
+     } generator_conditions {
         requireSpaceAround(*this, @2, @3, "in", @4);
         $$ = walking($5, $4, $6);
         driver.setCurrentSymbolTable($$.body);
@@ -616,13 +617,14 @@ for_clauses:
      }
 ;
 
-generator_condition:
+generator_conditions:
      %empty {
-        $$ = nullptr;
+        $$ = std::vector<std::unique_ptr<ExpressionNode>>();
      }
-   | IF or_expression {
-        requireSpaceAround(*this, @1, @1, "if", @2);
-        $$ = std::move($2);
+   | generator_conditions IF or_expression {
+        requireSpaceAround(*this, @2, @2, "if", @3);
+        $$ = $1;
+        $$.push_back($3);
      }
 ;
 

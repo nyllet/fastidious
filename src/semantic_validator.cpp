@@ -626,7 +626,7 @@ void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comp
    const auto* const element = dynamic_cast<const NameExpr*>(comprehension.getElement());
    const bool builds = comprehension.getKind() == Comprehension::List || comprehension.getKind() == Comprehension::Set;
    const std::vector<ForClause>& clauses = comprehension.getClauses();
-   if (!builds || clauses.size() != 1 || clauses.front().condition != nullptr || element == nullptr
+   if (!builds || clauses.size() != 1 || !clauses.front().conditions.empty() || element == nullptr
        || clauses.front().names != std::vector {element->getName()} || element->getSubscript() != nullptr) {
       return;
    }
@@ -686,8 +686,8 @@ void SemanticValidator::validateForClause(const GeneratorExpr& ge, std::size_t a
       current_symbol_table = around;
       leaveNestedFunction();
    };
-   if (clause.condition != nullptr) {
-      inside(clause.conditionScope, [this, &clause] { clause.condition->accept(this); });
+   for (const std::unique_ptr<ExpressionNode>& condition : clause.conditions) {
+      inside(clause.conditionScope, [this, &condition] { condition->accept(this); });
    }
    inside(clause.body, [this, &ge, at] {
       if (at + 1 < ge.getClauses().size()) {

@@ -82,15 +82,15 @@ namespace ir {
 
 }
 
-/** One 'for' of a generator expression, with its 'if'. */
+/** One 'for' of a generator expression, with its 'if's. */
 struct ForClause {
    /** The name it walks with, or the names each element is unpacked into. */
    std::vector<std::string> names;
    std::unique_ptr<ExpressionNode> walked;
-   std::unique_ptr<ExpressionNode> condition;
+   std::vector<std::unique_ptr<ExpressionNode>> conditions;
    /** The scope of what comes after it, the next 'for' or the element, which holds the name. */
    SymbolTable* body;
-   /** The scope of the 'if', which holds the name too. */
+   /** The scope of the 'if's, which holds the name too. */
    SymbolTable* conditionScope;
 };
 

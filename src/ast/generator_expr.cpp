@@ -19,6 +19,7 @@
 #include "ast/generator_expr.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/argument_list_node.hpp"
+#include "ast/binary_expr.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/lambda_expr.hpp"
 #include "ast/member_access_expr.hpp"
@@ -32,6 +33,7 @@
 #include "type_inference_visitor.hpp"
 #include <cstddef>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -147,8 +149,13 @@ std::unique_ptr<ir::GeneratorExpr> GeneratorExpr::loweredClause(std::size_t at, 
       element = lambda(clause.body, asksTruth ? cloneAsIrCondition(*myElement) : myElement->cloneAsIr());
    }
    std::unique_ptr<ir::LambdaExpr> condition;
-   if (clause.condition != nullptr) {
-      condition = lambda(clause.conditionScope, cloneAsIrCondition(*clause.condition));
+   if (!clause.conditions.empty()) {
+      //'if p if q' means 'if p and q'
+      std::unique_ptr<ir::ExpressionNode> joined = cloneAsIrCondition(*clause.conditions.front());
+      for (const std::unique_ptr<ExpressionNode>& next : clause.conditions | std::views::drop(1)) {
+         joined = std::make_unique<ir::BinaryExpr>(std::move(joined), BinaryOperation::And, cloneAsIrCondition(*next));
+      }
+      condition = lambda(clause.conditionScope, std::move(joined));
    }
    return std::make_unique<ir::GeneratorExpr>(
       at == 0 ? consumer : ir::Consumer::View, loweredWalked(*clause.walked), std::move(element), std::move(condition),

@@ -4793,9 +4793,9 @@ void TypeInferenceVisitor::inferForClause(const GeneratorExpr& ge, std::size_t a
       setGeneratorVariableTypes(clause, complaint.empty() ? element.getParameters() : std::vector<Type> {});
    }
    SymbolTable* const around = current_symbol_table;
-   if (clause.condition != nullptr) {
-      current_symbol_table = clause.conditionScope;
-      clause.condition->accept(this);
+   current_symbol_table = clause.conditionScope;
+   for (const std::unique_ptr<ExpressionNode>& condition : clause.conditions) {
+      condition->accept(this);
    }
    current_symbol_table = clause.body;
    if (at + 1 < ge.getClauses().size()) {
