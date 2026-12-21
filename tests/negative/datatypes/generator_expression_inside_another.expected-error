@@ -1,1 +1,0 @@
-tests/negative/datatypes/generator_expression_inside_another.py:12.19-43 [ERROR] a generator expression inside another is not supported yet

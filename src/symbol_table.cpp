@@ -33,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <utility> // for std::move
+#include <vector>
 
 bool SymbolTable::has_errors_ = false;
 
@@ -293,6 +294,21 @@ namespace {
 
 void SymbolTable::cover(const SymbolTable* inner, const yy::location& written) {
    coverings_.emplace_back(written, inner);
+}
+
+void SymbolTable::handOver(const yy::location& written, const std::string& opener, SymbolTable* to) {
+   std::vector<std::unique_ptr<SymbolTable>> kept;
+   for (std::unique_ptr<SymbolTable>& child : children_) {
+      const Symbol* const opened = child->lookupInThisScope(opener);
+      if (opened != nullptr && notAfter(written.begin, opened->getFirstLocation().begin)
+          && notAfter(opened->getFirstLocation().begin, written.end)) {
+         child->parent_ = to;
+         to->children_.push_back(std::move(child));
+      } else {
+         kept.push_back(std::move(child));
+      }
+   }
+   children_ = std::move(kept);
 }
 
 [[nodiscard]] Symbol* SymbolTable::lookup(const std::string& name) const {

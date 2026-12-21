@@ -406,7 +406,7 @@ to `sum()`, `any()`, `all()`, `min()`, `max()` or `str.join()` - each becomes th
 algorithm that does the same, such as `std::ranges::any_of` or `fold_left` over a filter and
 a transform - and a list, set or dict comprehension over the same, as `std::ranges::to` of
 those views, or a dict's constructor from a range, either with several `for`s, flattened
-by `std::views::join`,
+by `std::views::join`, or inside another,
 `int()`, `float()` and `round()` of a number or a str, `ord()` and `chr()`, `str()` and `repr()` of one value,
 `startswith`/`endswith` (of one prefix or a tuple of them), `strip` and its halves, `upper`,
 `lower`, `find`, `index`, `count`, `replace`, `split`, `join` and the `is*()` questions (for
@@ -422,8 +422,7 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, the rest of
 python's own exceptions, a generator anywhere but in a `for` loop, `yield from`,
-a generator expression anywhere else, a comprehension inside another or over anything
-else,
+a generator expression anywhere else, a comprehension over anything else,
 a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,

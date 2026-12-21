@@ -76,6 +76,8 @@ public:
    [[nodiscard]] Symbol* lookupAt(const std::string& name, const yy::position& at) const;
    /** Makes a scope inside this one answer for the names written in a stretch of this one. */
    void cover(const SymbolTable* inner, const yy::location& written);
+   /** Moves the scopes held here whose opener is written in a stretch of this one, into another. */
+   void handOver(const yy::location& written, const std::string& opener, SymbolTable* to);
    [[nodiscard]] Symbol* lookupInThisScope(const std::string& name) const;
    /** A member of this class or of a class it derives from, the nearest one first. */
    [[nodiscard]] Symbol* lookupMember(const std::string& name) const;

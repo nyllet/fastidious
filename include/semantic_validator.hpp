@@ -227,9 +227,8 @@ public:
    std::map<const ExpressionNode*, std::string> welcomedLambdas;
    //a lambda refused already, in pylint's words for where it stands
    std::set<const ExpressionNode*> lambdasRefusedWhereTheyStand;
-   //the generator expressions handed to a builtin that lowers one, and whether one is being walked
+   //the generator expressions handed to a builtin that lowers one
    std::set<const GeneratorExpr*> welcomedGenerators;
-   bool walkingAGenerator {false};
    void welcomeGenerator(const CallExpr& call);
    void refuseUnnecessaryComprehension(const GeneratorExpr& comprehension);
    void validateForClause(const GeneratorExpr& ge, std::size_t at);

@@ -284,11 +284,13 @@
        * The scope around a generator expression, current again once its last 'for' is read.
        *
        * The element is read before the names it is in the scope of are declared, so the
-       * scope of what comes after the last 'for' covers where it was written.
+       * scope of what comes after the last 'for' covers where it was written, and takes the
+       * scopes opened there, by a lambda or a generator expression inside it.
        */
       void closedClauses(Driver& driver, const std::vector<ForClause>& clauses, const yy::location& element) {
          SymbolTable* const around = clauses.front().body->getParent();
          around->cover(clauses.back().body, element);
+         around->handOver(element, LambdaExpr::ownSymbol, clauses.back().body);
          driver.setCurrentSymbolTable(around);
       }
    }

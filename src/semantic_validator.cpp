@@ -644,11 +644,6 @@ void SemanticValidator::refuseUnnecessaryComprehension(const GeneratorExpr& comp
 }
 
 void SemanticValidator::visit(const GeneratorExpr* ge) {
-   if (walkingAGenerator) {
-      //its scopes sit beside the enclosing one's rather than inside them, so it is not walked
-      report_error(ge->getLocation(), ge->describe() + " inside another is not supported yet");
-      return;
-   }
    refuseUnnecessaryComprehension(*ge);
    if (!ge->isAComprehension() && !welcomedGenerators.contains(ge)) {
       report_error(ge->getLocation(),
@@ -673,7 +668,6 @@ void SemanticValidator::validateForClause(const GeneratorExpr& ge, std::size_t a
    const bool enclosingFor = std::exchange(walkingWhatAForWalks, true);
    clause.walked->accept(this);
    walkingWhatAForWalks = enclosingFor;
-   const bool enclosing = std::exchange(walkingAGenerator, true);
    SymbolTable* const around = current_symbol_table;
    const auto inside = [this, &ge, around](SymbolTable* scope, const auto& walk) {
       nestedFunctions.push_back(NestedFunction {.scope = scope,
@@ -699,7 +693,6 @@ void SemanticValidator::validateForClause(const GeneratorExpr& ge, std::size_t a
          ge.getValue()->accept(this);
       }
    });
-   walkingAGenerator = enclosing;
 }
 
 /**
