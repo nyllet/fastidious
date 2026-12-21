@@ -32,7 +32,7 @@ namespace {
       std::string_view {"float"},  std::string_view {"int"},  std::string_view {"len"},   std::string_view {"max"},
       std::string_view {"min"},    std::string_view {"open"}, std::string_view {"ord"},   std::string_view {"print"},
       std::string_view {"range"},  std::string_view {"repr"}, std::string_view {"round"}, std::string_view {"set"},
-      std::string_view {"sorted"}, std::string_view {"str"},  std::string_view {"sum"}};
+      std::string_view {"sorted"}, std::string_view {"str"},  std::string_view {"sum"},   std::string_view {"zip"}};
 
    //a stdlib name has to be recognised as a pair: 'remove' is os.remove and nothing
    //else, and a program declaring a 'remove' of its own is a different thing again

@@ -1066,6 +1066,27 @@ namespace {
    }
 
    /** The c++ shape a call to a builtin lowers to, or nullptr for one it does not know. */
+   /** sorted() or zip(), or nullptr for anything else. */
+   std::unique_ptr<ir::ExpressionNode> loweredWalkingBuiltin(const NameExpr& callee, const ArgumentListNode* arguments,
+                                                             const Type& callType) {
+      if (callee.getName() == "zip" && arguments != nullptr) {
+         return std::make_unique<ir::CallExpr>(runtimeFunction("std::views::zip", callType, "<ranges>"),
+                                               ownedArguments(*arguments));
+      }
+      const ExpressionNode* const argument = walkedArgumentOf(arguments);
+      if (callee.getName() != "sorted" || argument == nullptr) {
+         return nullptr;
+      }
+      //c++ cannot sort a set in place and has no expression that returns a sorted
+      //copy, so this goes through the runtime header - as python's sorted() does
+      //too, always returning a new list rather than ordering what it was given
+      std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
+      argumentList->append(loweredWalked(*argument));
+      appendSortingOrder(*argumentList, arguments);
+      return std::make_unique<ir::CallExpr>(runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"),
+                                            std::move(argumentList));
+   }
+
    std::unique_ptr<ir::ExpressionNode> loweredBuiltinCall(const NameExpr& callee, const ArgumentListNode* arguments,
                                                           const Type& callType) {
       if (callee.getName() == "abs" && singleArgumentOf(arguments) != nullptr) {
@@ -1108,18 +1129,8 @@ namespace {
                std::move(argumentList));
          }
       }
-      if (callee.getName() == "sorted") {
-         const ExpressionNode* argument = walkedArgumentOf(arguments);
-         if (argument != nullptr) {
-            //c++ cannot sort a set in place and has no expression that returns a sorted
-            //copy, so this goes through the runtime header - as python's sorted() does
-            //too, always returning a new list rather than ordering what it was given
-            std::unique_ptr<ir::ArgumentListNode> argumentList = std::make_unique<ir::ArgumentListNode>();
-            argumentList->append(loweredWalked(*argument));
-            appendSortingOrder(*argumentList, arguments);
-            return std::make_unique<ir::CallExpr>(
-               runtimeFunction("fastidious::sorted", callType, "fastidious/format.hpp"), std::move(argumentList));
-         }
+      if (std::unique_ptr<ir::ExpressionNode> walking = loweredWalkingBuiltin(callee, arguments, callType)) {
+         return walking;
       }
       if (callee.getName() == "min" || callee.getName() == "max") {
          return loweredMinOrMax(callee.getName(), arguments, callType);
@@ -1371,6 +1382,19 @@ namespace {
       return BuiltinType::Unknown;
    }
 
+   /** What zip() answers: the tuples of an element of each list, side by side. */
+   Type zipType(const ArgumentListNode* arguments) {
+      if (arguments == nullptr) {
+         return BuiltinType::Unknown;
+      }
+      std::vector<Type> sides;
+      for (const auto& argument : arguments->getArguments()) {
+         const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
+         sides.push_back(positional == nullptr ? Type() : elementTypeOf(positional->getArgument()->getType()));
+      }
+      return Type::listOf(Type::tupleOf(std::move(sides)));
+   }
+
    Type builtinCallType(const NameExpr& callee, const ArgumentListNode* arguments) {
       if (callee.getSymbolTable()->findClass(callee.getName()) != nullptr) {
          //Dog("Rex", 3) is not a call to something called Dog, it is a Dog
@@ -1407,6 +1431,9 @@ namespace {
       }
       if (callee.getName() == "min" || callee.getName() == "max") {
          return minOrMaxType(arguments);
+      }
+      if (callee.getName() == "zip") {
+         return zipType(arguments);
       }
       if (callee.getName() == "set") {
          //and set() a set of the same elements, the empty call included - which has no
@@ -1452,6 +1479,12 @@ namespace {
       return BuiltinType::Unknown;
    }
 
+}
+
+bool isZip(const ExpressionNode& expression) {
+   const auto* const call = dynamic_cast<const CallExpr*>(&expression);
+   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+   return callee != nullptr && callee->getName() == "zip" && callee->getSymbol() == nullptr;
 }
 
 Type CallExpr::getType() const {

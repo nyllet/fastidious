@@ -200,6 +200,8 @@ private:
    void refuseLengthOfNoLength(const CallExpr& call);
    void refuseUnwritableAsText(const CallExpr& call);
    void refuseGeneratorOutsideAFor(const CallExpr& call);
+   void validateZip(const CallExpr& call);
+   void refuseOneNameForZip(const ExpressionNode& walked, std::size_t names);
    void walkAssignment(const AssignStatementNode* asn);
    void refuseGeneratorChangingAParameter(const FunctionDefNode& function);
    void refuseBoolAgainstANumber(const BinaryExpr& comparison);

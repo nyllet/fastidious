@@ -2985,6 +2985,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseWhatIsNoCharacter(*ce);
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
+   validateZip(*ce);
 }
 
 /**
@@ -3000,6 +3001,45 @@ void TypeInferenceVisitor::refuseGeneratorOutsideAFor(const CallExpr& call) {
    report_error(call.getLocation(),
                 "a generator is understood as what a for loop walks, as in 'for value in "
                 "generator():', and not yet anywhere else");
+}
+
+/**
+ * @brief Refuses zip() anywhere but as what a for walks, or of anything but lists.
+ *
+ * std::views::zip hands over references into the lists it walks, where python's zip()
+ * answers tuples of their own, so it is a value only while a for walks it.
+ */
+void TypeInferenceVisitor::validateZip(const CallExpr& call) {
+   if (!isZip(call)) {
+      return;
+   }
+   if (walkedByAFor != &call) {
+      report_error(call.getLocation(),
+                   "zip() is understood as what a for walks, as in 'for a, b in zip(xs, ys)', and "
+                   "not yet anywhere else");
+      return;
+   }
+   const ArgumentListNode* const arguments = call.getArguments();
+   if (arguments == nullptr || arguments->getArguments().size() < 2) {
+      report_error(call.getLocation(), "zip() walks two lists or more side by side so far");
+      return;
+   }
+   for (const auto& argument : arguments->getArguments()) {
+      const auto* const positional = dynamic_cast<const PositionalArgument*>(argument.get());
+      const Type walked = positional == nullptr ? Type() : positional->getArgument()->getType();
+      if (!walked.is(BuiltinType::List) && !walked.is(BuiltinType::Unknown)) {
+         report_error(argument->getLocation(), "zip() walks lists so far, and this is " + describeWithArticle(walked));
+      }
+   }
+}
+
+/** Refuses one name for what zip() of several lists walks, which c++ hands over as a tuple of references. */
+void TypeInferenceVisitor::refuseOneNameForZip(const ExpressionNode& walked, std::size_t names) {
+   const auto* const call = dynamic_cast<const CallExpr*>(&walked);
+   const ArgumentListNode* const arguments = call == nullptr ? nullptr : call->getArguments();
+   if (names == 1 && isZip(walked) && arguments != nullptr && arguments->getArguments().size() > 1) {
+      report_error(walked.getLocation(), "walk zip() into a name per list, as in 'for a, b in zip(xs, ys)'");
+   }
 }
 
 /**
@@ -4209,6 +4249,7 @@ void TypeInferenceVisitor::visit(const ForStatementNode* fsn) {
    if (!unpacked.empty()) {
       refuseUnpackingWhatIsNoTuple(*fsn);
    }
+   refuseOneNameForZip(*fsn->getExpression(), std::max<std::size_t>(unpacked.size(), 1));
    if (fsn->getExpression()->getType().isWritableFile()) {
       report_error(fsn->getLocation(),
                    "this file was opened to write to, so there are no lines to walk. Open it "
@@ -4770,6 +4811,7 @@ void TypeInferenceVisitor::inferForClause(const GeneratorExpr& ge, std::size_t a
    clause.walked->accept(this);
    walkedByAFor = enclosingWalk;
    const Type element = walkedElementType(ge, *clause.walked);
+   refuseOneNameForZip(*clause.walked, clause.names.size());
    if (clause.names.size() == 1) {
       if (GeneratorExpr::itemsOf(*clause.walked) != nullptr) {
          report_error(clause.walked->getLocation(), ge.describe()

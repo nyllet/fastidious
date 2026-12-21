@@ -95,6 +95,9 @@ PoppedEnd poppedEnd(const ArgumentListNode* arguments);
  */
 bool callsSysExit(const ExpressionNode* expression);
 
+/** Whether this is a call of python's own zip(). */
+bool isZip(const ExpressionNode& expression);
+
 class CallExpr : public ExpressionNode {
 public:
    CallExpr() = delete;   //every expression comes from somewhere in the source

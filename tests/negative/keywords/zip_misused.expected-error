@@ -1,0 +1,4 @@
+tests/negative/keywords/zip_misused.py:16.13-15 [ERROR] zip() is understood as what a for walks, as in 'for a, b in zip(xs, ys)', and not yet anywhere else
+tests/negative/keywords/zip_misused.py:19.17-19 [ERROR] walk zip() into a name per list, as in 'for a, b in zip(xs, ys)'
+tests/negative/keywords/zip_misused.py:21.17-19 [ERROR] zip() walks two lists or more side by side so far
+tests/negative/keywords/zip_misused.py:23.30-33 [ERROR] zip() walks lists so far, and this is a 'str'

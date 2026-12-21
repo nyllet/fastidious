@@ -5,7 +5,6 @@ for now rather than a negative one. What each function is waiting for:
 
   looping_through_dictionary_items  dicts, and unpacking two names at once
   looping_through_a_list_with_index_and_value  enumerate()
-  looping_through_multiple_lists_with_zip      zip()
   looping_with_a_custom_iterable               generators, ie yield
 
 A for loop over a list, a string or a range works, and lives in for.py; `break` and
@@ -26,13 +25,6 @@ def looping_through_a_list_with_index_and_value() -> None:
     fruits = ["apple", "banana", "cherry"]
     for index, fruit in enumerate(fruits):
         print(index, fruit)
-
-def looping_through_multiple_lists_with_zip() -> None:
-    """iterate over two zipped lists"""
-    fruits = ["apple", "banana", "cherry"]
-    quantities = [5, 3, 2]
-    for fruit, quantity in zip(fruits, quantities):
-        print(f"{fruit}: {quantity}")
 
 def looping_with_a_condition() -> None:
     """if statement within for"""
@@ -59,7 +51,6 @@ def main() -> None:
     """call relevant functions"""
     looping_through_dictionary_items()
     looping_through_a_list_with_index_and_value()
-    looping_through_multiple_lists_with_zip()
     looping_with_a_condition()
     looping_with_a_custom_iterable()
 
