@@ -1306,7 +1306,10 @@ static std::string type_to_string(const Type& t) {
       case BuiltinType::Callable:
          return callableToString(t);
       case BuiltinType::Set:
-         return parameters.size() == 1 ? "std::unordered_set<" + parametersAsString() + ">" : "auto";
+         if (parameters.size() != 1) {
+            return "auto";
+         }
+         return "std::unordered_set<" + parametersAsString() + (t.hashesWithTheRuntime() ? ", fastidious::hash>" : ">");
       case BuiltinType::Tuple:
          //no parameters can only mean an empty tuple: a tuple literal records the
          //type of every element it has, so there is nothing else it could be
@@ -2194,7 +2197,7 @@ void CodeGeneratingVisitor::visit(const ir::SetExpr* se) {
       *currentStream.top() << "{}";
       return;
    }
-   *currentStream.top() << "std::unordered_set<" << type_to_string(se->getElementType()) << ">{";
+   *currentStream.top() << type_to_string(Type::setOf(se->getElementType())) << "{";
    bool isFirst = true;
    for (const auto& element : *se->getElements()) {
       if (!isFirst) {

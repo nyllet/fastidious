@@ -205,6 +205,14 @@ public:
    }
 
    /**
+    * Whether this is a set of tuples, which is spelled with fastidious::hash: the
+    * standard library has no std::hash for a std::tuple, and a program may not add one.
+    */
+   bool hashesWithTheRuntime() const {
+      return myKind == BuiltinType::Set && myParameters.size() == 1 && myParameters.front().is(BuiltinType::Tuple);
+   }
+
+   /**
     * The headers needed to spell this type out, its parameters included.
     */
    std::set<std::string> getSourceIncludes() const {
@@ -234,6 +242,9 @@ public:
             break;
          case BuiltinType::Set:
             retval.insert("<unordered_set>");
+            if (hashesWithTheRuntime()) {
+               retval.insert("\"fastidious/hash.hpp\"");
+            }
             break;
          case BuiltinType::Str:
             //a constant str is spelled std::string_view, which has a header of its

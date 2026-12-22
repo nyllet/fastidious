@@ -917,7 +917,9 @@ namespace {
     * computed here, which cannot be walked twice.
     */
    std::unique_ptr<ir::ExpressionNode> loweredSetOf(const ExpressionNode& argument, const Type& callType) {
-      if (heldByAnOptional(argument.getType()).is(BuiltinType::Str) || !reachedTwiceOver(argument)) {
+      //a set of tuples names its hash, which the deduced type would not
+      if (heldByAnOptional(argument.getType()).is(BuiltinType::Str) || !reachedTwiceOver(argument)
+          || callType.hashesWithTheRuntime()) {
          std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
          held->append(loweredWalked(argument));
          return std::make_unique<ir::CallExpr>(runtimeFunction("fastidious::to_set", callType, "fastidious/format.hpp"),

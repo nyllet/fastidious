@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include "fastidious/hash.hpp"
+
 #include <algorithm>
 #include <concepts>
 #include <format>
@@ -70,7 +72,7 @@ namespace fastidious {
    inline std::string to_string(bool value);
    inline std::string to_string(const std::string& value);
    template <typename T> std::string to_string(const std::vector<T>& values);
-   template <typename T> std::string to_string(const std::unordered_set<T>& values);
+   template <typename T, typename Hash> std::string to_string(const std::unordered_set<T, Hash>& values);
    template <typename... Ts> std::string to_string(const std::tuple<Ts...>& values);
 
    /**
@@ -317,7 +319,7 @@ namespace fastidious {
     * reproducible in either language; `sorted()` is how a program asks for an order
     * it can rely on, in python and here alike.
     */
-   template <typename T> std::string to_string(const std::unordered_set<T>& values) {
+   template <typename T, typename Hash> std::string to_string(const std::unordered_set<T, Hash>& values) {
       return values.empty() ? "set()" : detail::join(values, "{", "}");
    }
 
@@ -410,9 +412,9 @@ namespace fastidious {
     * This is for what cannot take that form: a value computed on the spot, where the
     * two calls would hand the constructor iterators into two different temporaries.
     */
-   template <typename Container>
-   std::unordered_set<std::ranges::range_value_t<Container>> to_set(const Container& values) {
-      return std::unordered_set<std::ranges::range_value_t<Container>>(values.begin(), values.end());
+   template <typename Container> auto to_set(const Container& values) {
+      using Element = std::ranges::range_value_t<Container>;
+      return std::unordered_set<Element, hash_for<Element>>(values.begin(), values.end());
    }
 
    /**
