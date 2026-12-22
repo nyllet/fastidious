@@ -203,7 +203,7 @@ namespace fastidious {
       Answer total = start;
       if constexpr (std::floating_point<Answer>) {
          Answer compensation = 0;
-         for (const auto& value : values) {
+         for (const auto value : values) {
             const auto added = static_cast<Answer>(value);
             const Answer next = total + added;
             compensation += std::abs(total) >= std::abs(added) ? (total - next) + added : (added - next) + total;
