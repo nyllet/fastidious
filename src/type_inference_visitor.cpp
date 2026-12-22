@@ -3013,6 +3013,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
    validateZip(*ce);
+   validateEnumerate(*ce);
    refuseConversionOutOfRange(*ce);
 }
 
@@ -3145,6 +3146,44 @@ void TypeInferenceVisitor::refuseOneNameForZip(const ExpressionNode& walked, std
    const ArgumentListNode* const arguments = call == nullptr ? nullptr : call->getArguments();
    if (names == 1 && isZip(walked) && arguments != nullptr && arguments->getArguments().size() > 1) {
       report_error(walked.getLocation(), "walk zip() into a name per list, as in 'for a, b in zip(xs, ys)'");
+   }
+   if (names == 1 && isEnumerate(walked)) {
+      report_error(walked.getLocation(), "walk enumerate() into two names, as in 'for index, value in enumerate(xs)'");
+   }
+}
+
+/**
+ * @brief Refuses enumerate() anywhere but as what a for walks, or of anything but a list.
+ *
+ * It is the list zipped with a count, a view of references like zip(), so it is a
+ * value only while a for walks it.
+ */
+void TypeInferenceVisitor::validateEnumerate(const CallExpr& call) {
+   if (!isEnumerate(call)) {
+      return;
+   }
+   if (walkedByAFor != &call) {
+      report_error(call.getLocation(),
+                   "enumerate() is understood as what a for walks, as in 'for index, value in "
+                   "enumerate(xs)', and not yet anywhere else");
+      return;
+   }
+   const ArgumentListNode* const arguments = call.getArguments();
+   const auto* const walked = arguments == nullptr || arguments->getArguments().empty()
+                               ? nullptr
+                               : dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+   if (walked == nullptr || arguments->getArguments().size() > 2) {
+      report_error(call.getLocation(), "enumerate() walks one list, from 0 or from a start, so far");
+      return;
+   }
+   const Type list = walked->getArgument()->getType();
+   if (!list.is(BuiltinType::List) && !list.is(BuiltinType::Unknown)) {
+      report_error(walked->getLocation(), "enumerate() walks a list so far, and this is " + describeWithArticle(list));
+   }
+   const ExpressionNode* const start = startOfEnumerate(*arguments);
+   if (start != nullptr && !start->getType().is(BuiltinType::Int) && !start->getType().is(BuiltinType::Unknown)) {
+      report_error(start->getLocation(),
+                   "'" + describe(start->getType()) + "' object cannot be interpreted as an integer");
    }
 }
 

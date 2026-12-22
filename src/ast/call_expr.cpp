@@ -1074,9 +1074,26 @@ namespace {
    }
 
    /** The c++ shape a call to a builtin lowers to, or nullptr for one it does not know. */
-   /** sorted() or zip(), or nullptr for anything else. */
+   /** enumerate(), as the list zipped with a count from where it starts. */
+   std::unique_ptr<ir::ExpressionNode> loweredEnumerate(const ArgumentListNode& arguments, const Type& callType) {
+      const auto* const walked = dynamic_cast<const PositionalArgument*>(arguments.getArguments().front().get());
+      const ExpressionNode* const start = startOfEnumerate(arguments);
+      std::unique_ptr<ir::ArgumentListNode> counted = std::make_unique<ir::ArgumentListNode>();
+      counted->append(start == nullptr ? std::make_unique<ir::NumberExpr>(0) : start->cloneAsIr());
+      std::unique_ptr<ir::ArgumentListNode> sides = std::make_unique<ir::ArgumentListNode>();
+      sides->append(
+         std::make_unique<ir::CallExpr>(runtimeFunction("std::views::iota", Type(), "<ranges>"), std::move(counted)));
+      sides->append(walked->getArgument()->cloneAsIr());
+      return std::make_unique<ir::CallExpr>(runtimeFunction("std::views::zip", callType, "<ranges>"), std::move(sides));
+   }
+
+   /** sorted(), zip() or enumerate(), or nullptr for anything else. */
    std::unique_ptr<ir::ExpressionNode> loweredWalkingBuiltin(const NameExpr& callee, const ArgumentListNode* arguments,
                                                              const Type& callType) {
+      if (callee.getName() == "enumerate" && arguments != nullptr && !arguments->getArguments().empty()
+          && dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get()) != nullptr) {
+         return loweredEnumerate(*arguments, callType);
+      }
       if (callee.getName() == "zip" && arguments != nullptr) {
          return std::make_unique<ir::CallExpr>(runtimeFunction("std::views::zip", callType, "<ranges>"),
                                                ownedArguments(*arguments));
@@ -1390,6 +1407,15 @@ namespace {
       return BuiltinType::Unknown;
    }
 
+   /** What enumerate() answers: each element of the list, after the int that counts it. */
+   Type enumerateType(const ArgumentListNode* arguments) {
+      const auto* const walked = arguments == nullptr || arguments->getArguments().empty()
+                                  ? nullptr
+                                  : dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+      const Type element = walked == nullptr ? Type() : elementTypeOf(walked->getArgument()->getType());
+      return Type::listOf(Type::tupleOf({Type(BuiltinType::Int), element}));
+   }
+
    /** What zip() answers: the tuples of an element of each list, side by side. */
    Type zipType(const ArgumentListNode* arguments) {
       if (arguments == nullptr) {
@@ -1443,6 +1469,9 @@ namespace {
       if (callee.getName() == "zip") {
          return zipType(arguments);
       }
+      if (callee.getName() == "enumerate") {
+         return enumerateType(arguments);
+      }
       if (callee.getName() == "set") {
          //and set() a set of the same elements, the empty call included - which has no
          //argument to ask, so it answers a set of nothing in particular and the
@@ -1489,10 +1518,34 @@ namespace {
 
 }
 
+namespace {
+
+   bool callsTheBuiltin(const ExpressionNode& expression, const std::string& name) {
+      const auto* const call = dynamic_cast<const CallExpr*>(&expression);
+      const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+      return callee != nullptr && callee->getName() == name && callee->getSymbol() == nullptr;
+   }
+
+}
+
 bool isZip(const ExpressionNode& expression) {
-   const auto* const call = dynamic_cast<const CallExpr*>(&expression);
-   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
-   return callee != nullptr && callee->getName() == "zip" && callee->getSymbol() == nullptr;
+   return callsTheBuiltin(expression, "zip");
+}
+
+bool isEnumerate(const ExpressionNode& expression) {
+   return callsTheBuiltin(expression, "enumerate");
+}
+
+const ExpressionNode* startOfEnumerate(const ArgumentListNode& arguments) {
+   const auto& given = arguments.getArguments();
+   if (given.size() < 2) {
+      return nullptr;
+   }
+   if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(given[1].get()); keyword != nullptr) {
+      return keyword->getExpression();
+   }
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(given[1].get());
+   return positional == nullptr ? nullptr : positional->getArgument();
 }
 
 bool CallExpr::convertsTo(const Type& declared) const {

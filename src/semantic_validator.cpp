@@ -860,6 +860,15 @@ namespace {
 
 }
 
+namespace {
+
+   /** Whether this is the start= of python's own enumerate(), the one keyword it takes. */
+   bool isEnumerateStart(const std::string& calleeName, const Symbol* calleeSymbol, const KeywordArgument& keyword) {
+      return calleeName == "enumerate" && calleeSymbol == nullptr && keyword.getKeyword() == "start";
+   }
+
+}
+
 /**
  * @brief The rules about keyword arguments, which depend on what is being called.
  *
@@ -886,6 +895,10 @@ bool SemanticValidator::validateKeywordArguments(const CallExpr& call, const std
       }
       if (calleeName == "print" && calleeSymbol == nullptr) {
          validatePrintKeyword(*keyword);
+         ++position;
+         continue;
+      }
+      if (isEnumerateStart(calleeName, calleeSymbol, *keyword)) {
          ++position;
          continue;
       }

@@ -201,6 +201,7 @@ private:
    void refuseUnwritableAsText(const CallExpr& call);
    void refuseGeneratorOutsideAFor(const CallExpr& call);
    void validateZip(const CallExpr& call);
+   void validateEnumerate(const CallExpr& call);
    void noteConversionTarget(const AssignStatementNode& asn) const;
    void refuseConversionOutOfRange(const CallExpr& call);
    void refuseOneNameForZip(const ExpressionNode& walked, std::size_t names);

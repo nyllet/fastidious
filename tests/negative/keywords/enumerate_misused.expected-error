@@ -1,0 +1,4 @@
+tests/negative/keywords/enumerate_misused.py:15.15-23 [ERROR] enumerate() is understood as what a for walks, as in 'for index, value in enumerate(xs)', and not yet anywhere else
+tests/negative/keywords/enumerate_misused.py:18.17-25 [ERROR] walk enumerate() into two names, as in 'for index, value in enumerate(xs)'
+tests/negative/keywords/enumerate_misused.py:20.36-39 [ERROR] enumerate() walks a list so far, and this is a 'str'
+tests/negative/keywords/enumerate_misused.py:22.41-43 [ERROR] 'float' object cannot be interpreted as an integer

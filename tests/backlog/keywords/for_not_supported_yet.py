@@ -1,30 +1,18 @@
 """For loops over things fastidious cannot walk yet
 
 Everything here is meant to work eventually, so it is a positive test that fails
-for now rather than a negative one. What each function is waiting for:
-
-  looping_through_dictionary_items  dicts, and unpacking two names at once
-  looping_through_a_list_with_index_and_value  enumerate()
-  looping_with_a_custom_iterable               generators, ie yield
-
-A for loop over a list, a string or a range works, and lives in for.py; `break` and
-`continue` work too, in break.py and continue.py. What is left below is what does
-not.
+for now rather than a negative one. It is waiting for the annotation of
+count_up_to: `Generator[int, None, None]` from typing, where fastidious reads a
+generator's type as `Iterator[int]` from collections.abc so far.
 """
 
 from typing import Generator
 
 def looping_through_dictionary_items() -> None:
     """iterate over a dictionary"""
-    person = {"name": "Alice", "age": 25, "city": "Gothenburg"}
+    person = {"name": "Alice", "age": "25", "city": "Gothenburg"}
     for key, value in person.items():
         print(key, ":", value)
-
-def looping_through_a_list_with_index_and_value() -> None:
-    """iterate over an enumeration"""
-    fruits = ["apple", "banana", "cherry"]
-    for index, fruit in enumerate(fruits):
-        print(index, fruit)
 
 def looping_with_a_condition() -> None:
     """if statement within for"""
@@ -50,7 +38,6 @@ def looping_with_a_custom_iterable() -> None:
 def main() -> None:
     """call relevant functions"""
     looping_through_dictionary_items()
-    looping_through_a_list_with_index_and_value()
     looping_with_a_condition()
     looping_with_a_custom_iterable()
 

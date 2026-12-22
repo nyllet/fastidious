@@ -98,6 +98,12 @@ bool callsSysExit(const ExpressionNode* expression);
 /** Whether this is a call of python's own zip(). */
 bool isZip(const ExpressionNode& expression);
 
+/** Whether this is a call of python's own enumerate(). */
+bool isEnumerate(const ExpressionNode& expression);
+
+/** What enumerate() counts from: its start, given by position or by name, or nothing for 0. */
+const ExpressionNode* startOfEnumerate(const ArgumentListNode& arguments);
+
 class CallExpr : public ExpressionNode {
 public:
    CallExpr() = delete;   //every expression comes from somewhere in the source

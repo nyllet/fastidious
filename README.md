@@ -374,7 +374,8 @@ around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `wh
 `continue`, `pass`, f-strings with format specifications and `!r`, lists (`del v[i]`), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
-tuples, a name to each part, `for a, b in zip(xs, ys)` over lists as `std::views::zip`, and
+tuples, a name to each part, `for a, b in zip(xs, ys)` over lists as `std::views::zip`,
+`for i, x in enumerate(xs)` as the same over `std::views::iota(0)` and the list, and
 `a, b = pair`, which becomes a structured binding for new names and
 `std::tie` for names that hold a value already - `a, b = b, a` being `std::swap`, and
 new names given a tuple written out, `a, b = 0, 1`, a declaration each -
@@ -406,7 +407,8 @@ those, as libstdc++ does from g++ 16 and libc++ does not yet -
 become a c++ projection - and `reverse=True`, both as stable as python's sort,
 `min()` and `max()` of a container or of values side by side, with a `key=` too,
 `abs()` as `std::abs`, `sum()`, `any()` and `all()` of a list or a set,
-a generator expression over a list, a set, a dict, its `items()`, a `range()` or a `zip()`, with an
+a generator expression over a list, a set, a dict, its `items()`, a `range()`, a `zip()` or an
+`enumerate()`, with an
 `if` or several or without and unpacking tuples or items into names, handed
 to `sum()`, `any()`, `all()`, `min()`, `max()` or `str.join()` - each becomes the c++
 algorithm that does the same, such as `std::ranges::any_of` or `fold_left` over a filter and
@@ -428,7 +430,7 @@ cleanly under `-Wall -Wextra -Werror` and passes cppcheck.
 **Not yet:** `f.read()` and the rest of the file methods, binary and `+` file
 modes, an `__exit__` that reads or swallows the exception, the rest of
 python's own exceptions, a generator anywhere but in a `for` loop, `yield from`,
-a generator expression anywhere else, a comprehension over anything else, `enumerate()`,
+a generator expression anywhere else, a comprehension over anything else,
 a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
