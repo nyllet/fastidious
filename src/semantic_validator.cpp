@@ -1732,10 +1732,20 @@ void SemanticValidator::refuseDiscardedObject(const ExpressionStatement& stateme
 /**
  * A statement that is only a value works something out and then drops it, so the line
  * has no effect at all. A call is the one shape that may: it is why print() is written
- * on a line of its own.
+ * on a line of its own. A builtin but print() and open() only answers a value, which
+ * c++ refuses to drop, as it is.
  */
 void SemanticValidator::refuseStatementWithoutEffect(const ExpressionStatement& statement) {
-   if (dynamic_cast<const CallExpr*>(statement.getExpression()) != nullptr) {
+   const auto* const call = dynamic_cast<const CallExpr*>(statement.getExpression());
+   const auto* const callee = call == nullptr ? nullptr : dynamic_cast<const NameExpr*>(call->getExpression());
+   if (callee != nullptr && isSupportedBuiltin(callee->getName()) && callee->getName() != "print"
+       && callee->getName() != "open" && current_symbol_table->lookup(callee->getName()) == nullptr) {
+      report_error(statement.getLocation(), callee->getName()
+                                               + "() answers a value and this line drops it, so nothing comes of "
+                                                 "it. Delete the line, or pass the value to something that uses it");
+      return;
+   }
+   if (call != nullptr) {
       return;
    }
    report_error(statement.getLocation(),

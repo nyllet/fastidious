@@ -1,0 +1,6 @@
+tests/negative/builtin_functions/builtin_answer_dropped.py:17.5-14 [ERROR] int() answers a value and this line drops it, so nothing comes of it. Delete the line, or pass the value to something that uses it
+tests/negative/builtin_functions/builtin_answer_dropped.py:18.5-16 [ERROR] float() answers a value and this line drops it, so nothing comes of it. Delete the line, or pass the value to something that uses it
+tests/negative/builtin_functions/builtin_answer_dropped.py:19.5-14 [ERROR] str() answers a value and this line drops it, so nothing comes of it. Delete the line, or pass the value to something that uses it
+tests/negative/builtin_functions/builtin_answer_dropped.py:20.5-14 [ERROR] abs() answers a value and this line drops it, so nothing comes of it. Delete the line, or pass the value to something that uses it
+tests/negative/builtin_functions/builtin_answer_dropped.py:21.5-15 [ERROR] len() answers a value and this line drops it, so nothing comes of it. Delete the line, or pass the value to something that uses it
+tests/negative/builtin_functions/builtin_answer_dropped.py:22.5-18 [ERROR] sorted() answers a value and this line drops it, so nothing comes of it. Delete the line, or pass the value to something that uses it
