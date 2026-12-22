@@ -184,7 +184,8 @@ few places:
   `int` is a C++ `int`. Where you need another type, say so with a directive comment:
   `count = 0  # fastidious_type: unsigned long`. **The spelling is C++'s own**, so the
   accepted names are `char`, `short`, `int`, `long`, `long long` and their `signed`
-  and `unsigned` forms, plus `float`, `double` and `long double`. Note a `char` prints
+  and `unsigned` forms, `unsigned` alone for an `unsigned int`, plus `float`, `double`
+  and `long double`. Note a `char` prints
   as a character, the way C++ prints one, where Python would print the number, and that
   the arithmetic comes with the type as well: negating an `unsigned int` holding 5
   prints 4294967291, where Python prints -5. Asking for a C++ type asks for how C++

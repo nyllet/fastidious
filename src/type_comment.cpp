@@ -38,7 +38,7 @@ namespace {
     * author knows which one a value needs. The kind is what every other pass sees,
     * so a 'long double' is a Float throughout and only the declaration changes.
     */
-   constexpr std::array<std::pair<std::string_view, BuiltinType>, 14> arithmeticTypes {{
+   constexpr std::array<std::pair<std::string_view, BuiltinType>, 15> arithmeticTypes {{
       {"char", BuiltinType::Int},
       {"double", BuiltinType::Float},
       {"float", BuiltinType::Float},
@@ -48,6 +48,7 @@ namespace {
       {"long long", BuiltinType::Int},
       {"short", BuiltinType::Int},
       {"signed char", BuiltinType::Int},
+      {"unsigned", BuiltinType::Int},
       {"unsigned char", BuiltinType::Int},
       {"unsigned int", BuiltinType::Int},
       {"unsigned long", BuiltinType::Int},

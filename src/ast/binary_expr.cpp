@@ -152,7 +152,11 @@ namespace {
       if (const ConstantNumber constant = wholeNumberValueOf(operand); constant.isConstant && constant.exceededInt) {
          return "long long";
       }
-      return operand.getType().getCppName().empty() ? "int" : operand.getType().getCppName();
+      const std::string spelled = operand.getType().getCppName();
+      if (spelled == "unsigned") {
+         return "unsigned int";
+      }
+      return spelled.empty() ? "int" : spelled;
    }
 
    /** The function that compares two integers by value, empty for an operation that is not a comparison. */

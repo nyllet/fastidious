@@ -6,7 +6,8 @@ knows which one a value needs. A `# fastidious_type:` comment is how to say so:
     count = 0  # fastidious_type: unsigned long      unsigned long count = 0;
 
 **The hint is spelled exactly as c++ spells the type** - `unsigned int`, not
-`unsigned integer`. The kind stays `Int` (or `Float`) in every other respect, so
+`unsigned integer`, or `unsigned` alone, which c++ reads as an `unsigned int` and so
+does fastidious: the two compare with a plain `==`. The kind stays `Int` (or `Float`) in every other respect, so
 arithmetic and formatting are unaffected - only the declaration changes. **The
 directive is dropped from the generated c++**: it is spent once read, and the type it
 asked for is in the declaration where a c++ reader would look for it.
@@ -60,6 +61,7 @@ def main() -> None:
     i = given + 8  # fastidious_type: float
     j = given + 9  # fastidious_type: double
     k = given + 10  # fastidious_type: long double
+    m = given * 5  # fastidious_type: unsigned
     print(a)
     print(b)
     print(c)
@@ -71,7 +73,10 @@ def main() -> None:
     print(i)
     print(j)
     print(k)
-    total: int = a + b + c + d + e + f + g + h
+    print(m)
+    if m == e:
+        print("an unsigned is an unsigned int")
+    total: int = a + b + c + d + e + f + g + h + m
     print(total)
 
 

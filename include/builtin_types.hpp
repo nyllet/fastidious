@@ -382,8 +382,8 @@ inline Type elementTypeOf(const Type& container) {
  */
 inline bool widerThanAnInt(const Type& type) {
    const std::string& spelling = type.getCppName();
-   return spelling == "unsigned int" || spelling == "long" || spelling == "unsigned long" || spelling == "long long"
-       || spelling == "unsigned long long";
+   return spelling == "unsigned" || spelling == "unsigned int" || spelling == "long" || spelling == "unsigned long"
+       || spelling == "long long" || spelling == "unsigned long long";
 }
 
 /**

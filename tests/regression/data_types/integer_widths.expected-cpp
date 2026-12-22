@@ -37,6 +37,7 @@ int h = given + 7;
 float i = given + 8;
 double j = given + 9;
 long double k = given + 10;
+unsigned m = given * 5;
 std::cout << a << '\n';
 std::cout << b << '\n';
 std::cout << c << '\n';
@@ -48,7 +49,12 @@ std::cout << h << '\n';
 std::cout << std::format("{}", i) << '\n';
 std::cout << std::format("{}", j) << '\n';
 std::cout << std::format("{}", k) << '\n';
-int total = a + b + c + d + e + f + g + h;
+std::cout << m << '\n';
+if (m == e) {
+std::cout << "an unsigned is an unsigned int" << '\n';
+}
+
+int total = a + b + c + d + e + f + g + h + m;
 std::cout << total << '\n';
 
 }
