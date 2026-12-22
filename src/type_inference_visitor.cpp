@@ -170,6 +170,9 @@ namespace {
     * literal cannot see where it stands and lowering has no declaration to ask, so the
     * pass that compares the two is what records it.
     *
+    * int() and float() are told the same way which c++ number they convert to, where
+    * the declaration names one.
+    *
     * Recursive, because a declaration reaches as far down as the literals nested inside
     * it, and a dict is taken apart by hand: `elementTypeOf` answers a dict's KEY, which
     * is what walking one hands back and not what an entry's value was declared to be.
@@ -180,6 +183,11 @@ namespace {
          return;
       }
       const ExpressionNode& value = *held;
+      if (const auto* const call = dynamic_cast<const CallExpr*>(&value);
+          call != nullptr && call->convertsTo(declared)) {
+         call->noteDeclaredType(declared);
+         return;
+      }
       if (const auto* const list = dynamic_cast<const ListExpr*>(&value); list != nullptr) {
          list->noteDeclaredType(declared);
          for (const auto& element : *list->getElements()) {
@@ -889,6 +897,12 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
       optionalsProvenPresent.erase(target->getName());
       if (const Symbol* const assigned = current_symbol_table->lookup(target->getName()); assigned != nullptr) {
          reassignedInBlock.insert(assigned);
+         //a name declared as a c++ type keeps it when it is given another value
+         const auto* const converted = dynamic_cast<const CallExpr*>(asn->getRightExpression());
+         if (converted != nullptr && asn->getDeclaredType().is(BuiltinType::Unknown)
+             && converted->convertsTo(assigned->getType())) {
+            converted->noteDeclaredType(assigned->getType());
+         }
       }
    }
    //Whether the value fits the annotation belongs to this pass rather than to

@@ -117,8 +117,13 @@ public:
    Type getType() const override;
    /** The Callable this calls, where it calls a value rather than a function: Unknown otherwise. */
    Type getCalledCallable() const;
+   /** Whether this is int() or float() converting to a kind of number a declaration can name. */
+   bool convertsTo(const Type& declared) const;
+   /** Tells int() or float() the c++ type a declaration stores it as, which it then converts to. */
+   void noteDeclaredType(const Type& declared) const;
 
 private:
    std::unique_ptr<ArgumentListNode> myArguments;
    std::unique_ptr<ExpressionNode> myExpression;
+   mutable Type myDeclaredType;
 };

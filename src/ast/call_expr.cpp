@@ -1016,7 +1016,8 @@ namespace {
     * kind by c++'s cast, which truncates a float as python's int() does; a str is read
     * by the runtime header, which raises where python does.
     */
-   std::unique_ptr<ir::ExpressionNode> loweredConversion(const NameExpr& callee, const ArgumentListNode* arguments) {
+   std::unique_ptr<ir::ExpressionNode> loweredConversion(const NameExpr& callee, const ArgumentListNode* arguments,
+                                                         const Type& callType) {
       const std::string& name = callee.getName();
       if ((name == "ord" || name == "chr") && singleArgumentOf(arguments) != nullptr) {
          //a character of a str is a char, which ord() takes as it stands
@@ -1041,15 +1042,20 @@ namespace {
          return calledWith(toInt ? "fastidious::to_int" : "fastidious::to_float", "fastidious/str.hpp", std::move(text),
                            answered);
       }
-      return value.getType().is(answered.getKind()) ? value.cloneAsIr()
-                                                    : castTo(toInt ? "int" : "double", value.cloneAsIr(), answered);
+      if (value.getType().is(answered.getKind())) {
+         return value.cloneAsIr();
+      }
+      //the type a declaration stores it as, where one names it
+      const std::string& named = callType.getCppName();
+      return castTo(named.empty() ? (toInt ? "int" : "double") : named, value.cloneAsIr(),
+                    named.empty() ? answered : callType);
    }
 
    /** sum(), any(), all(), int(), float(), round(), ord() or chr(), or nullptr for anything else. */
    std::unique_ptr<ir::ExpressionNode> loweredNumericBuiltin(const NameExpr& callee, const ArgumentListNode* arguments,
                                                              const Type& callType) {
       std::unique_ptr<ir::ExpressionNode> folded = loweredFold(callee, arguments, callType);
-      return folded != nullptr ? std::move(folded) : loweredConversion(callee, arguments);
+      return folded != nullptr ? std::move(folded) : loweredConversion(callee, arguments, callType);
    }
 
    /** What sum() answers: a float where the elements or the start are, an int otherwise. */
@@ -1487,7 +1493,23 @@ bool isZip(const ExpressionNode& expression) {
    return callee != nullptr && callee->getName() == "zip" && callee->getSymbol() == nullptr;
 }
 
+bool CallExpr::convertsTo(const Type& declared) const {
+   const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
+   if (callee == nullptr || callee->getSymbol() != nullptr || declared.getCppName().empty()) {
+      return false;
+   }
+   return (callee->getName() == "int" && declared.is(BuiltinType::Int))
+       || (callee->getName() == "float" && declared.is(BuiltinType::Float));
+}
+
+void CallExpr::noteDeclaredType(const Type& declared) const {
+   myDeclaredType = declared;
+}
+
 Type CallExpr::getType() const {
+   if (!myDeclaredType.is(BuiltinType::Unknown)) {
+      return myDeclaredType;
+   }
    const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
    if (callee != nullptr) {
       const Type answered = builtinCallType(*callee, myArguments.get());

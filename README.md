@@ -189,7 +189,9 @@ few places:
   as a character, the way C++ prints one, where Python would print the number, and that
   the arithmetic comes with the type as well: negating an `unsigned int` holding 5
   prints 4294967291, where Python prints -5. Asking for a C++ type asks for how C++
-  counts in it.
+  counts in it. `int()` and `float()` convert to the type the directive names,
+  `a = int(5 / 2)  # fastidious_type: unsigned` being a `static_cast<unsigned>`, and so
+  does a later `a = int(...)`.
   A literal too large for an `int` is generated as a `long long` rather than wrapped,
   and one too large for that is refused. Where a declaration or a `return` type names
   the type, the value has to fit what it says - so a number wider than an `int` needs
