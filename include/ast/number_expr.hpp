@@ -19,8 +19,18 @@
 #pragma once
 
 #include <optional>
+#include <string>
 #include <variant>
 #include "ast/expression_node.hpp"
+
+/**
+ * @brief A number as the lexer read it: its value, and its c++ spelling where the
+ * value alone would not give the one the author wrote, as with 0xFF.
+ */
+struct NumberLiteral {
+   std::variant<double, int, long long> value;
+   std::string spelling;
+};
 
 namespace ir {
 
@@ -34,22 +44,26 @@ namespace ir {
     */
    class NumberExpr : public ExpressionNode {
    public:
-      explicit NumberExpr(std::variant<double, int, long long> num);
+      explicit NumberExpr(std::variant<double, int, long long> num, std::string spelling = {});
       void accept(CodeGeneratingVisitor*) const override;
       std::variant<double, int, long long> getNumber() const;
       /// The value as a whole number, or nothing when the literal is a float.
       std::optional<long long> wholeNumber() const;
       Type getType() const override;
 
+      /// How the literal is written in c++, or empty for the value's own shortest text.
+      const std::string& getSpelling() const;
+
    private:
       std::variant<double, int, long long> myNumber;
+      std::string mySpelling;
    };
 
 }
 
 class NumberExpr : public ExpressionNode {
 public:
-   NumberExpr(const yy::location&, std::variant<double, int, long long>);
+   NumberExpr(const yy::location&, std::variant<double, int, long long>, std::string spelling = {});
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
@@ -60,4 +74,5 @@ public:
 
 private:
    std::variant<double, int, long long> myNumber;
+   std::string mySpelling;
 };

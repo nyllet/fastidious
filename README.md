@@ -193,7 +193,9 @@ few places:
   `a = int(5 / 2)  # fastidious_type: unsigned` being a `static_cast<unsigned>`, and so
   does a later `a = int(...)`.
   A literal too large for an `int` is generated as a `long long` rather than wrapped,
-  and one too large for that is refused. Where a declaration or a `return` type names
+  and one too large for that is refused. Hex and binary literals are kept as written,
+  with an `LL` where they are that wide; an octal one, `0o17`, is written in decimal,
+  c++'s own `017` being too easily misread. Where a declaration or a `return` type names
   the type, the value has to fit what it says - so a number wider than an `int` needs
   the directive above, and is refused without it. What cannot be caught is arithmetic
   that overflows while the program runs: every value may fit its type and the result

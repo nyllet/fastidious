@@ -1,11 +1,12 @@
 """a decimal integer written with a zero in front of it
 
-    leading zeros in a decimal integer are not permitted: write '7'
+    leading zeros in a decimal integer are not permitted: write '7', or use an 0o
+    prefix for an octal integer
 
 python refuses this too, and for its own reason: `007` once meant octal 7, and the
 spelling was taken away so that nobody reads one as the other. python's message offers
-the `0o` prefix instead; fastidious has no such literal, so saying that would name a way
-out that is not there. It names the same number without the zeros.
+only the `0o` prefix; this one names the same number without the zeros first, which is
+far likelier to be what was meant.
 
 A literal that is **all** zeros is the number nought and is accepted, which is python's
 reading as well - see tests/regression/data_types/all_zero_integer_literal.py. The two

@@ -21,7 +21,9 @@
 %{
 
 #include <algorithm>   //find_if_not
+#include <cctype>      //std::tolower
 #include <cstddef>     //std::size_t
+#include <limits>
 #include <string>
 
 #include "driver.hpp"
@@ -884,15 +886,40 @@ if (!driver.lexer_state.indent_stack.size())
    //whole number as. A wider one is reached for only where the value needs it, and
    //std::atoi would have wrapped it silently - a different number rather than an error
    try {
-        return yy::parser::make_NUMBER(std::stoi(yytext), driver.location);
+        return yy::parser::make_NUMBER(NumberLiteral {std::stoi(yytext), {}}, driver.location);
     } catch (const std::out_of_range&) {
     }
    try {
-        return yy::parser::make_NUMBER(std::stoll(yytext), driver.location);
+        return yy::parser::make_NUMBER(NumberLiteral {std::stoll(yytext), {}}, driver.location);
     } catch (const std::out_of_range&) {
       driver.report_error("'" + std::string(yytext) + "' does not fit a c++ long long. python counts "
                           "without a limit; fastidious refuses rather than quietly changing the value");
     }
+   return yy::parser::make_YYerror(driver.location);
+}
+
+ /**
+  * A whole number in hex, binary or octal. c++ writes the first two the same way and
+  * keeps them as written; its octal is a bare leading zero, which reads as a mistake,
+  * so octal is written in decimal. A value too wide for an int is suffixed LL, where
+  * c++ would otherwise make an unsigned of it.
+  */
+<INITIAL,FSTRING_EXPR>0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+ {
+   const std::string written(yytext);
+   const char base = static_cast<char>(std::tolower(static_cast<unsigned char>(written[1])));
+   const int radix = base == 'x' ? 16 : base == 'b' ? 2 : 8;
+   try {
+      const long long value = std::stoll(written.substr(2), nullptr, radix);
+      const bool fitsAnInt = value <= std::numeric_limits<int>::max();
+      std::string spelling = radix == 8 ? std::string() : fitsAnInt ? written : written + "LL";
+      if (fitsAnInt) {
+         return yy::parser::make_NUMBER(NumberLiteral {static_cast<int>(value), std::move(spelling)}, driver.location);
+      }
+      return yy::parser::make_NUMBER(NumberLiteral {value, std::move(spelling)}, driver.location);
+   } catch (const std::out_of_range&) {
+      driver.report_error("'" + written + "' does not fit a c++ long long. python counts "
+                          "without a limit; fastidious refuses rather than quietly changing the value");
+   }
    return yy::parser::make_YYerror(driver.location);
 }
 
@@ -904,21 +931,21 @@ if (!driver.lexer_state.indent_stack.size())
   * A float may carry leading zeros and is untouched: 0085.5 is a longer match for the
   * rule below, and so is 0e3. All zeros is the number nought and is python's to accept.
   *
-  * python advises an 0o prefix for octal. fastidious has no such literal, so saying so
-  * would name a way out that is not there; what it names instead is the same number
-  * without the zeros.
+  * python advises an 0o prefix for octal, and so does this, after the same number
+  * without the zeros, which is far likelier to be what was meant.
   */
 <INITIAL,FSTRING_EXPR>0[0-9]*[1-9][0-9]* {
    std::string digits(yytext);
    digits.erase(0, digits.find_first_not_of('0'));
-   driver.report_error("leading zeros in a decimal integer are not permitted: write '" + digits + "'");
+   driver.report_error("leading zeros in a decimal integer are not permitted: write '" + digits
+                       + "', or use an 0o prefix for an octal integer");
    return yy::parser::make_YYerror(driver.location);
 }
 
 ({FRACTION}{EXPONENT}?|{INTEGER}{EXPONENT}?) {
    try {
         double num = std::stod(yytext);
-        return yy::parser::make_NUMBER(num, driver.location);
+        return yy::parser::make_NUMBER(NumberLiteral {num, {}}, driver.location);
     } catch (const std::invalid_argument& e) {
       std::cerr << "Invalid argument: " << e.what() << ". " << yytext << " is not a float. This is an internal error in the fastidious lexer. Please send us a bug report" << '\n';
       driver.report_error("The lexer failed to recognize '" + std::string(yytext) + "' as a fastidious token. It is definitely not a float");

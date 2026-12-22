@@ -1931,6 +1931,10 @@ void CodeGeneratingVisitor::visit(const ir::NoneExpr*) {
 }
 
 void CodeGeneratingVisitor::visit(const ir::NumberExpr* ne) {
+   if (!ne->getSpelling().empty()) {
+      *currentStream.top() << ne->getSpelling();
+      return;
+   }
    std::visit([this](auto&& arg) {
       //NOT operator<<, which gives a double six significant digits and silently
       //rounds the literal away: 1.23456789012 would be written as 1.23457. The

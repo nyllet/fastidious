@@ -301,7 +301,7 @@
 %token <std::string> FSTRING_MIDDLE
 %token <SymbolTable*> INDENT
 %token <std::string> NAME
-%token <std::variant<double, int, long long>> NUMBER
+%token <NumberLiteral> NUMBER
 %token <std::string> STRING
 
 %token AMPER AMPEREQUAL AND AS ASSERT AT
@@ -860,7 +860,8 @@ primary_expression:
          $$ = std::make_unique<StringExpr>(@1, std::move($1));
      }
     | NUMBER {
-         $$ = std::make_unique<NumberExpr>(@1, $1);
+         NumberLiteral literal = $1;
+         $$ = std::make_unique<NumberExpr>(@1, literal.value, std::move(literal.spelling));
      }
     | joined_string {
          $$ = std::move($1);

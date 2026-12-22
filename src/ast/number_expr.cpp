@@ -26,14 +26,21 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <variant>
 
-NumberExpr::NumberExpr(const yy::location& loc, std::variant<double, int, long long> num)
-   : ExpressionNode(loc), myNumber(num) {
+NumberExpr::NumberExpr(const yy::location& loc, std::variant<double, int, long long> num, std::string spelling)
+   : ExpressionNode(loc), myNumber(num), mySpelling(std::move(spelling)) {
 }
 
 namespace ir {
-   NumberExpr::NumberExpr(std::variant<double, int, long long> num) : myNumber(num) {
+   NumberExpr::NumberExpr(std::variant<double, int, long long> num, std::string spelling)
+      : myNumber(num), mySpelling(std::move(spelling)) {
+   }
+
+   const std::string& NumberExpr::getSpelling() const {
+      return mySpelling;
    }
 }
 
@@ -62,7 +69,7 @@ std::variant<double, int, long long> NumberExpr::getNumber() const {
 }
 
 std::unique_ptr<ir::ExpressionNode> NumberExpr::cloneAsIr() const {
-   return std::make_unique<ir::NumberExpr>(myNumber);
+   return std::make_unique<ir::NumberExpr>(myNumber, mySpelling);
 }
 
 std::optional<long long> NumberExpr::wholeNumber() const {
