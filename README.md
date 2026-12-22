@@ -198,7 +198,9 @@ few places:
   the directive above, and is refused without it. What cannot be caught is arithmetic
   that overflows while the program runs: every value may fit its type and the result
   still not, which is what arbitrary precision means in Python and what fixed width
-  costs here.
+  costs here. `int()` of a float is the same: c++ leaves the conversion undefined where
+  the type cannot hold the whole part, a negative one into an `unsigned` included, so a
+  float written out is refused there, and one a run supplies cannot be checked.
 - **Lines are at most 120 characters.** fastidious refuses a longer one before it
   parses anything, naming the line and its length. pylint reports the same thing as
   `C0301 line-too-long`, and the lint gate is given the same 120 — so a file fastidious

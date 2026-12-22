@@ -68,13 +68,17 @@
 #include <optional>
 #include <ranges>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
+#include <format>
 #include <iterator>
 #include <iostream>
 #include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -170,9 +174,6 @@ namespace {
     * literal cannot see where it stands and lowering has no declaration to ask, so the
     * pass that compares the two is what records it.
     *
-    * int() and float() are told the same way which c++ number they convert to, where
-    * the declaration names one.
-    *
     * Recursive, because a declaration reaches as far down as the literals nested inside
     * it, and a dict is taken apart by hand: `elementTypeOf` answers a dict's KEY, which
     * is what walking one hands back and not what an entry's value was declared to be.
@@ -183,11 +184,6 @@ namespace {
          return;
       }
       const ExpressionNode& value = *held;
-      if (const auto* const call = dynamic_cast<const CallExpr*>(&value);
-          call != nullptr && call->convertsTo(declared)) {
-         call->noteDeclaredType(declared);
-         return;
-      }
       if (const auto* const list = dynamic_cast<const ListExpr*>(&value); list != nullptr) {
          list->noteDeclaredType(declared);
          for (const auto& element : *list->getElements()) {
@@ -873,6 +869,28 @@ void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {
    }
 }
 
+/**
+ * @brief Tells int() or float() the c++ number it is stored as, where a declaration names one.
+ *
+ * Before the call is walked, so that what is asked of it there is asked of that type.
+ * A name declared that way keeps its type when it is given another value.
+ */
+void TypeInferenceVisitor::noteConversionTarget(const AssignStatementNode& asn) const {
+   const auto* const converted = dynamic_cast<const CallExpr*>(asn.getRightExpression());
+   if (converted == nullptr) {
+      return;
+   }
+   Type stored = asn.getDeclaredType();
+   const auto* const target = dynamic_cast<const NameExpr*>(asn.getLeftExpression());
+   if (stored.is(BuiltinType::Unknown) && target != nullptr && target->getSubscript() == nullptr) {
+      const Symbol* const assigned = current_symbol_table->lookup(target->getName());
+      stored = assigned == nullptr ? Type() : assigned->getType();
+   }
+   if (converted->convertsTo(stored)) {
+      converted->noteDeclaredType(stored);
+   }
+}
+
 void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    //the right hand side is walked first, and it has to be: nothing else visits the
    //expression a value comes from, so a tuple subscript there would reach codegen
@@ -886,6 +904,7 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    const ListExpr* const enclosingDeclared = literalBeingDeclared;
    declarationSuppliesTheType = !asn->getDeclaredType().is(BuiltinType::Unknown);
    literalBeingDeclared = listBeingDeclared(*asn);
+   noteConversionTarget(*asn);
    asn->getRightExpression()->accept(this);
    literalBeingDeclared = enclosingDeclared;
    declarationSuppliesTheType = enclosing;
@@ -897,12 +916,6 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
       optionalsProvenPresent.erase(target->getName());
       if (const Symbol* const assigned = current_symbol_table->lookup(target->getName()); assigned != nullptr) {
          reassignedInBlock.insert(assigned);
-         //a name declared as a c++ type keeps it when it is given another value
-         const auto* const converted = dynamic_cast<const CallExpr*>(asn->getRightExpression());
-         if (converted != nullptr && asn->getDeclaredType().is(BuiltinType::Unknown)
-             && converted->convertsTo(assigned->getType())) {
-            converted->noteDeclaredType(assigned->getType());
-         }
       }
    }
    //Whether the value fits the annotation belongs to this pass rather than to
@@ -3000,6 +3013,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
    refuseUnwritableAsText(*ce);
    refuseGeneratorOutsideAFor(*ce);
    validateZip(*ce);
+   refuseConversionOutOfRange(*ce);
 }
 
 /**
@@ -3045,6 +3059,84 @@ void TypeInferenceVisitor::validateZip(const CallExpr& call) {
          report_error(argument->getLocation(), "zip() walks lists so far, and this is " + describeWithArticle(walked));
       }
    }
+}
+
+namespace {
+
+   /**
+    * The whole numbers an integer type holds wherever the program is built: its lowest,
+    * and the first past its highest. A long is as narrow as an int on some of them, and
+    * a char is signed on some and unsigned on others.
+    */
+   struct WholeRange {
+      double lowest {0};
+      double past {0};
+      bool varies {false};   //wider on some platforms than on others
+   };
+
+   std::optional<WholeRange> wholeRangeOf(const std::string& spelling) {
+      struct Width {
+         std::string_view spelling;
+         bool isSigned {false};
+         int bits {0};
+      };
+      static constexpr std::array<Width, 13> widths {{{"", true, 31},
+                                                      {"char", false, 7},
+                                                      {"int", true, 31},
+                                                      {"long", true, 31},
+                                                      {"long long", true, 63},
+                                                      {"short", true, 15},
+                                                      {"signed char", true, 7},
+                                                      {"unsigned", false, 32},
+                                                      {"unsigned char", false, 8},
+                                                      {"unsigned int", false, 32},
+                                                      {"unsigned long", false, 32},
+                                                      {"unsigned long long", false, 64},
+                                                      {"unsigned short", false, 16}}};
+      const auto* const found = std::ranges::find(widths, spelling, &Width::spelling);
+      if (found == widths.end()) {
+         return std::nullopt;
+      }
+      const double past = std::ldexp(1.0, found->bits);
+      const bool varies = spelling == "char" || spelling == "long" || spelling == "unsigned long";
+      return WholeRange {.lowest = found->isSigned ? -past : 0.0, .past = past, .varies = varies};
+   }
+
+}
+
+/**
+ * @brief Refuses int() of a float written out that the integer it answers cannot hold.
+ *
+ * python's int has no limit. c++ leaves converting a float to an integer undefined when
+ * the whole part does not fit, a negative one into an unsigned type included, so a
+ * value known while transpiling is checked here. One a run supplies cannot be.
+ */
+void TypeInferenceVisitor::refuseConversionOutOfRange(const CallExpr& call) {
+   const auto* const callee = dynamic_cast<const NameExpr*>(call.getExpression());
+   const ArgumentListNode* const arguments = call.getArguments();
+   if (callee == nullptr || callee->getName() != "int" || callee->getSymbol() != nullptr || arguments == nullptr
+       || arguments->getArguments().size() != 1) {
+      return;
+   }
+   const auto* const positional = dynamic_cast<const PositionalArgument*>(arguments->getArguments().front().get());
+   if (positional == nullptr || !positional->getArgument()->getType().is(BuiltinType::Float)) {
+      return;
+   }
+   const std::optional<double> value = numberValueOf(*positional->getArgument());
+   const Type answered = call.getType();
+   const std::optional<WholeRange> range = wholeRangeOf(answered.getCppName());
+   if (!value.has_value() || !range.has_value()) {
+      return;
+   }
+   const double whole = std::trunc(*value);
+   if (whole >= range->lowest && whole < range->past) {
+      return;
+   }
+   const std::string spelled = answered.getCppName().empty() ? "int" : answered.getCppName();
+   const std::string article = std::string_view("aeiou").contains(spelled.front()) ? "an" : "a";
+   report_error(call.getLocation(), "this int() answers " + std::format("{:.0f}", whole) + ", which " + article + " '"
+                                       + spelled + "' cannot hold" + (range->varies ? " on every platform" : "")
+                                       + ": c++ leaves converting it undefined");
 }
 
 /** Refuses one name for what zip() of several lists walks, which c++ hands over as a tuple of references. */

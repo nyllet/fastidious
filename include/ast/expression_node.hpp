@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <optional>
 #include <set>
 #include <string>
 #include "builtin_types.hpp"
@@ -134,6 +135,9 @@ struct ConstantNumber {
 };
 
 ConstantNumber wholeNumberValueOf(const ExpressionNode& expression);
+
+/** A number written out, whole or not, worked out as python works it out; nothing where a run supplies it. */
+std::optional<double> numberValueOf(const ExpressionNode& expression);
 
 /**
  * @brief Whether a constant of this type and value can be generated 'constexpr'.

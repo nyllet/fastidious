@@ -445,6 +445,38 @@ ConstantNumber wholeNumberValueOf(const ExpressionNode& expression) {
            .value = fits ? answered : 0};
 }
 
+std::optional<double> numberValueOf(const ExpressionNode& expression) {
+   if (const auto* const number = dynamic_cast<const NumberExpr*>(&expression); number != nullptr) {
+      return std::visit([](auto held) { return static_cast<double>(held); }, number->getNumber());
+   }
+   if (const auto* const unary = dynamic_cast<const UnaryExpr*>(&expression); unary != nullptr) {
+      const std::optional<double> held = numberValueOf(*unary->getExpression());
+      return unary->getOperation() == UnaryOperation::Minus && held.has_value() ? std::optional(-*held) : std::nullopt;
+   }
+   const auto* const binary = dynamic_cast<const BinaryExpr*>(&expression);
+   if (binary == nullptr) {
+      return std::nullopt;
+   }
+   const std::optional<double> left = numberValueOf(*binary->getLeftExpression());
+   const std::optional<double> right = numberValueOf(*binary->getRightExpression());
+   if (!left.has_value() || !right.has_value()) {
+      return std::nullopt;
+   }
+   switch (binary->getOperation()) {
+      case BinaryOperation::Plus:
+         return *left + *right;
+      case BinaryOperation::Minus:
+         return *left - *right;
+      case BinaryOperation::Star:
+         return *left * *right;
+      case BinaryOperation::Slash:
+         //python raises ZeroDivisionError, which is no value
+         return *right == 0 ? std::nullopt : std::optional(*left / *right);
+      default:
+         return std::nullopt;
+   }
+}
+
 bool isCompileTimeConstant(const Type& type, const ExpressionNode* value) {
    const bool arithmetic = type.is(BuiltinType::Int) || type.is(BuiltinType::Float) || type.is(BuiltinType::Bool);
    //a name is enough for a str and for nothing else: an int constant is spelled 'auto'

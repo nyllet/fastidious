@@ -23,6 +23,19 @@ add_executable(conversion_to_a_declared_type ${SOURCES})
 #include <format>
 #include <iostream>
 /** @brief int() and float() convert to the c++ type a declaration names ... */
+void edges();
+
+
+/** @brief Constants whose whole part just fits the type they are converted to ... */
+void edges() {
+unsigned above = static_cast<unsigned>(-0.5);
+auto highest = static_cast<int>(2147483647.9);
+auto lowest = static_cast<int>(-2147483648.5);
+unsigned widest = static_cast<unsigned>(4294967295.5);
+std::cout << above << " " << highest << " " << lowest << " " << widest << '\n';
+
+}
+
 
 /** @brief Convert to the type each declaration names ... */
 int main(int argc, [[maybe_unused]] char** argv) {
@@ -37,5 +50,6 @@ auto plain = static_cast<int>(static_cast<double>(given) / 2);
 std::cout << half << " " << wide << " " << std::format("{:.1f}", narrow) << " " << counted << " " << read << " " << whole << " " << plain << '\n';
 half = static_cast<unsigned>(static_cast<double>(given * 9) / 2);
 std::cout << half << '\n';
+edges();
 
 }

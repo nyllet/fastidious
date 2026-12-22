@@ -1,0 +1,7 @@
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:19.13-15 [ERROR] this int() answers -2, which an 'unsigned' cannot hold: c++ leaves converting it undefined
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:20.12-14 [ERROR] this int() answers 100000000000000000000, which an 'int' cannot hold: c++ leaves converting it undefined
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:21.14-16 [ERROR] this int() answers -3, which an 'unsigned long long' cannot hold: c++ leaves converting it undefined
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:22.14-16 [ERROR] this int() answers 70000, which a 'short' cannot hold: c++ leaves converting it undefined
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:23.12-14 [ERROR] this int() answers 3000000000, which a 'long' cannot hold on every platform: c++ leaves converting it undefined
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:24.14-16 [ERROR] this int() answers 200, which a 'char' cannot hold on every platform: c++ leaves converting it undefined
+tests/negative/builtin_functions/int_of_a_float_out_of_range.py:25.13-15 [ERROR] this int() answers -1, which an 'unsigned' cannot hold: c++ leaves converting it undefined
