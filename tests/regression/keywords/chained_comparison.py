@@ -3,8 +3,9 @@
 python reads `low <= value < high` as `low <= value and value < high`, with `value`
 worked out once, and so does fastidious: each link becomes a comparison of its own and
 the links are joined by `&&`, which stops at the first that fails as python does. The
-middle of a link is read twice in the c++, which is exact for a name or an attribute;
-anything else is refused, in tests/negative/datatypes/chained_comparison.py.
+middle of a link is read twice in the c++, which is exact for a name, an attribute or
+an element at an index that is one of those or a literal; anything else is refused, in
+tests/negative/datatypes/chained_comparison.py.
 
 Every comparison chains, `==` and `in` included, and a chain may be as long as it
 likes. Brackets end one: `(a == b) == c` compares what `a == b` answered, in python and
@@ -67,6 +68,8 @@ def main() -> None:
     say(window.is_sane(), "a sane window")
     inside = given + 2
     say(window.low < inside < window.high, "inside the bounds")
+    bounds = [given, inside, given + 5]
+    say(bounds[0] < bounds[given] < bounds[-1], "an element in the middle")
 
 
 if __name__ == '__main__':

@@ -77,7 +77,7 @@ namespace ir {
    class AssignStatementNode : public ir::StatementNode {
    public:
       AssignStatementNode(const ::ExpressionNode* leftExpression, const ::ExpressionNode* rightExpression,
-                          bool declaresTarget, Type declaredType);
+                          bool declaresTarget, Type declaredType, bool augmented);
       void accept(CodeGeneratingVisitor*) const override;
       const ir::ExpressionNode* getLeftExpression() const;
       const ir::ExpressionNode* getRightExpression() const;
@@ -96,7 +96,6 @@ namespace ir {
       bool bindsAReference() const;
       /** Whether this was written '+=' or '-=', its value being the sum or difference. */
       bool isAugmented() const;
-      void markAugmented();
       /** Whether a lowering took this value, leaving the declaration read by nothing. */
 
    private:

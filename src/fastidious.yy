@@ -136,21 +136,54 @@
       /**
        * @brief The target of '+=' or '-=' read again, for the '+' or '-' it stands for.
        *
-       * A name and an attribute of self are built a second time; a subscripted target
-       * would need its subscript copied, and answers nothing.
+       * Only what reads the same the second time is built again: a name, an attribute,
+       * a literal, and an element whose every index is one of those. Anything else
+       * answers nothing, a call being worked out twice.
        */
       std::unique_ptr<ExpressionNode> readAgain(const ExpressionNode& target, const yy::location& loc,
                                                 SymbolTable* const table) {
-         if (const auto* const name = dynamic_cast<const NameExpr*>(&target);
-             name != nullptr && name->getSubscript() == nullptr) {
-            return std::make_unique<NameExpr>(loc, table, name->getName());
+         if (const auto* const name = dynamic_cast<const NameExpr*>(&target); name != nullptr) {
+            auto copy = std::make_unique<NameExpr>(loc, table, name->getName());
+            if (name->getSubscript() != nullptr) {
+               std::unique_ptr<ExpressionNode> index = readAgain(*name->getSubscript(), loc, table);
+               if (index == nullptr) {
+                  return nullptr;
+               }
+               copy->setSubscript(std::move(index));
+            }
+            return copy;
          }
-         const auto* const member = dynamic_cast<const MemberAccessExpr*>(&target);
-         const auto* const owner = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getLeftExpression());
-         const auto* const field = member == nullptr ? nullptr : dynamic_cast<const NameExpr*>(member->getRightExpression());
-         if (owner != nullptr && field != nullptr && owner->getSubscript() == nullptr && field->getSubscript() == nullptr) {
+         if (const auto* const member = dynamic_cast<const MemberAccessExpr*>(&target); member != nullptr) {
+            const auto* const owner = dynamic_cast<const NameExpr*>(member->getLeftExpression());
+            const auto* const field = dynamic_cast<const NameExpr*>(member->getRightExpression());
+            if (owner == nullptr || field == nullptr || owner->getSubscript() != nullptr) {
+               return nullptr;
+            }
+            std::unique_ptr<ExpressionNode> attribute = readAgain(*field, loc, table);
+            if (attribute == nullptr) {
+               return nullptr;
+            }
             return std::make_unique<MemberAccessExpr>(loc, std::make_unique<NameExpr>(loc, table, owner->getName()),
-                                                      std::make_unique<NameExpr>(loc, table, field->getName()));
+                                                      std::move(attribute));
+         }
+         if (const auto* const element = dynamic_cast<const SubscriptExpr*>(&target); element != nullptr) {
+            std::unique_ptr<ExpressionNode> container = readAgain(*element->getContainer(), loc, table);
+            std::unique_ptr<ExpressionNode> index = readAgain(*element->getIndex(), loc, table);
+            if (container == nullptr || index == nullptr) {
+               return nullptr;
+            }
+            return std::make_unique<SubscriptExpr>(loc, std::move(container), std::move(index));
+         }
+         if (const auto* const number = dynamic_cast<const NumberExpr*>(&target); number != nullptr) {
+            return std::make_unique<NumberExpr>(loc, number->getNumber(), number->getSpelling());
+         }
+         if (const auto* const text = dynamic_cast<const StringExpr*>(&target); text != nullptr) {
+            return std::make_unique<StringExpr>(loc, text->getString());
+         }
+         if (const auto* const negated = dynamic_cast<const UnaryExpr*>(&target); negated != nullptr) {
+            std::unique_ptr<ExpressionNode> operand = readAgain(*negated->getExpression(), loc, table);
+            return operand == nullptr ? nullptr
+                                      : std::make_unique<UnaryExpr>(loc, negated->getOperation(), std::move(operand));
          }
          return nullptr;
       }
@@ -197,7 +230,6 @@
          return std::make_unique<BinaryExpr>(loc, std::move(left), BinaryOperation::And, std::move(next));
       }
 
-      /** 'target += value' as the assignment of 'target + value' it is, marked as augmented. */
       /**
        * 'width, height = 16, 9': new names given the values written out beside them,
        * which c++ declares one to a line. Anything else is one UnpackingAssignment -
@@ -246,13 +278,26 @@
          return std::make_unique<SubscriptExpr>(loc, std::move(container), std::move(index));
       }
 
+      /** Whether a target is written into through a subscript of its own. */
+      bool isAnElement(const ExpressionNode& target) {
+         const auto* const member = dynamic_cast<const MemberAccessExpr*>(&target);
+         const ExpressionNode* const written = member == nullptr ? &target : member->getRightExpression();
+         const auto* const name = dynamic_cast<const NameExpr*>(written);
+         return dynamic_cast<const SubscriptExpr*>(written) != nullptr
+             || (name != nullptr && name->getSubscript() != nullptr);
+      }
+
+      /** 'target += value' as the assignment of 'target + value' it is, marked as augmented. */
       std::unique_ptr<AssignStatementNode> augmented(yy::parser& parser, SymbolTable* const table,
                                                      const yy::location& loc, std::unique_ptr<ExpressionNode> target,
                                                      BinaryOperation operation, std::unique_ptr<ExpressionNode> value) {
          std::unique_ptr<ExpressionNode> read = readAgain(*target, loc, table);
          if (read == nullptr) {
-            parser.error(loc, "an augmented assignment is understood for a name and an attribute of self, and not "
-                              "yet for this: write it out, as in 'x = x + value'");
+            parser.error(loc, isAnElement(*target)
+                                 ? "python works out the index of an augmented assignment once, and the c++ may "
+                                   "work it out twice: put it in a name first"
+                                 : "an augmented assignment is understood for a name, an attribute of self and an "
+                                   "element, and not yet for this: write it out, as in 'x = x + value'");
             return std::make_unique<AssignStatementNode>(&parser, table, loc, std::move(target), std::move(value));
          }
          const auto* const name = dynamic_cast<const NameExpr*>(target.get());

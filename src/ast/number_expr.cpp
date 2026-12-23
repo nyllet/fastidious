@@ -68,6 +68,10 @@ std::variant<double, int, long long> NumberExpr::getNumber() const {
    return myNumber;
 }
 
+const std::string& NumberExpr::getSpelling() const {
+   return mySpelling;
+}
+
 std::unique_ptr<ir::ExpressionNode> NumberExpr::cloneAsIr() const {
    return std::make_unique<ir::NumberExpr>(myNumber, mySpelling);
 }

@@ -68,6 +68,7 @@ public:
    void accept(TypeInferenceVisitor*) const override;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
    std::variant<double, int, long long> getNumber() const;
+   const std::string& getSpelling() const;
    /// The value as a whole number, or nothing when the literal is a float.
    std::optional<long long> wholeNumber() const;
    Type getType() const override;

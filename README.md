@@ -383,11 +383,12 @@ tuples, a name to each part, `for a, b in zip(xs, ys)` over lists as `std::views
 `std::tie` for names that hold a value already - `a, b = b, a` being `std::swap`, and
 new names given a tuple written out, `a, b = 0, 1`, a declaration each -
 `**`, `/`, `//` and `%` (rounding as python rounds), the bitwise `&`, `|`, `^`, `~`, `<<`
-and `>>`, the augmented assignment of every arithmetic and bitwise operator but `**`, `in` and
+and `>>`, the augmented assignment of every arithmetic and bitwise operator but `**`, into
+a name, an attribute or an element whose index is a name or a literal, `in` and
 `not in`, `is`, `<`, `<=`, `>` and `>=` between two numbers or two strs,
 `and` and `or`, as a condition and as the operand they answer,
 a chained comparison such as `0 <= x < 10`, as two comparisons joined by `&&` where
-the middle is a name or an attribute,
+the middle is a name, an attribute or such an element,
 `a if condition else b`, which becomes `?:` where both branches answer one type,
 keyword arguments that name the parameter they already stand in front of,
 `print()`'s `end=` and `sep=`,
@@ -441,7 +442,7 @@ a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
-slicing, deleting an element of an element, `+=` and the rest into any element, ordering lists, tuples
+slicing, deleting an element of an element, ordering lists, tuples
 and objects, joining two lists or two tuples, repeating a tuple, the difference of
 two sets, and most of the standard library.
 

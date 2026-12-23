@@ -218,7 +218,7 @@ namespace {
 namespace ir {
 
    AssignStatementNode::AssignStatementNode(const ::ExpressionNode* le, const ::ExpressionNode* re, bool declaresTarget,
-                                            Type declaredType)
+                                            Type declaredType, bool augmented)
       //rightExpression is declared before myDeclaredType, so the parameter is read
       //here before it is moved from below
       : leftExpression(lowered(le)), rightExpression(storedValue(re, declaredType)), myDeclaresTarget(declaresTarget),
@@ -230,7 +230,11 @@ namespace ir {
         //node and from nothing the ir keeps
         myBindsTheNameOnce(nameIsBoundOnce(le)),
         myBindsAReference(declaresTarget && canBindAReference(le, re, myDeclaredType)),
-        myIsReadOnlyByAsserts(nameIsReadOnlyByAsserts(le)) {
+        myIsReadOnlyByAsserts(nameIsReadOnlyByAsserts(le)), myIsAugmented(augmented) {
+      //'d[k] += 1' reads the entry before it writes it, and python raises where there is none
+      if (myIsAugmented) {
+         return;
+      }
       //python's 'd[k] = v' puts the entry there when it is absent, where at() raises -
       //so the target of an assignment into a dict is the one subscript still written
       //with '[]'. Everything else reads, and reading a key or an index that is not
@@ -389,12 +393,8 @@ std::unique_ptr<ir::StatementNode> AssignStatementNode::cloneAsIr() const {
          listType, SymbolTable::generatedNameFor(target->getName(), target->getSymbolTable()),
          literal->getElements()->cloneAsIr(listType.getParameters().front()));
    }
-   std::unique_ptr<ir::AssignStatementNode> lowered = std::make_unique<ir::AssignStatementNode>(
-      leftExpression.get(), rightExpression.get(), declaresTarget(), getDeclaredType());
-   if (myIsAugmented) {
-      lowered->markAugmented();
-   }
-   return lowered;
+   return std::make_unique<ir::AssignStatementNode>(leftExpression.get(), rightExpression.get(), declaresTarget(),
+                                                    getDeclaredType(), myIsAugmented);
 }
 
 bool AssignStatementNode::isAugmented() const {
@@ -408,10 +408,6 @@ void AssignStatementNode::markAugmented() {
 namespace ir {
    bool AssignStatementNode::isAugmented() const {
       return myIsAugmented;
-   }
-
-   void AssignStatementNode::markAugmented() {
-      myIsAugmented = true;
    }
 }
 

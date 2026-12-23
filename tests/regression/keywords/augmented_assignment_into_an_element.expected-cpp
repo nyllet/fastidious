@@ -1,0 +1,121 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(augmented_assignment_into_an_element LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+# a python dict becomes fastidious::dict, which is built on
+# Boost.MultiIndex - header only, so nothing is linked
+find_package(Boost REQUIRED)
+include_directories(${Boost_INCLUDE_DIRS})
+
+add_executable(augmented_assignment_into_an_element ${SOURCES})
+
+==== include/Tally.hpp
+#pragma once
+
+#include "fastidious/dict.hpp"
+#include <string>
+#include <vector>
+
+/** @brief Counts kept on an object ... */
+class Tally {
+public:
+/** @brief Start every count at zero ... */
+explicit Tally();
+
+/** @brief Count one more in a row and under a key ... */
+void count(int row);
+
+/** @brief Every count added up ... */
+int total() const;
+
+std::vector<std::vector<int>> rows;
+fastidious::dict<std::string, int> seen;
+};
+
+==== src/augmented_assignment_into_an_element.cpp
+#include "Tally.hpp"
+#include "fastidious/arithmetic.hpp"
+#include "fastidious/dict.hpp"
+#include "fastidious/element.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
+/** @brief Augmented assignment into an element ... */
+
+/** @brief Change elements of lists, dicts and an object in place ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto n = argc;
+auto xs = std::vector<int>{1, 2, 3, 40};
+xs.at(0) += n;
+fastidious::at(xs, -1) *= 4;
+xs.at(n) -= 1;
+xs.at(1) = fastidious::floor_divide(xs.at(1), 2);
+xs.at(3) = fastidious::modulo(xs.at(3), 7);
+std::cout << fastidious::to_string(xs) << '\n';
+auto counts = fastidious::dict<std::string, int>{{"a", 1}, {"b", 2}};
+counts.at("a") += 1;
+constexpr std::string_view key = "b";
+counts.at(std::string(key)) <<= 2;
+std::cout << fastidious::to_string(counts) << '\n';
+auto grid = std::vector<std::vector<int>>{std::vector<int>{1, 2}, std::vector<int>{3, 4}};
+grid.at(1).at(0) += 10;
+fastidious::at(grid.at(n), -1) |= 8;
+std::cout << fastidious::to_string(grid) << '\n';
+auto table = fastidious::dict<std::string, fastidious::dict<std::string, int>>{{"a", fastidious::dict<std::string, int>{{"x", 1}}}};
+table.at("a").at("x") += 3;
+std::cout << fastidious::to_string(table) << '\n';
+auto words = std::vector<std::string>{"a", "b"};
+words.at(0) += "c";
+std::cout << fastidious::to_string(words) << '\n';
+Tally tally;
+tally.count(n);
+std::cout << tally.total() << '\n';
+auto pairs = std::vector<std::tuple<int, std::vector<int>>>{std::tuple<int, std::vector<int>>{1, std::vector<int>{2, 3}}};
+std::get<1>(pairs.at(0)).at(0) += 7;
+std::cout << fastidious::to_string(pairs) << '\n';
+
+}
+
+==== src/classes/Tally.cpp
+#include "Tally.hpp"
+#include "fastidious/arithmetic.hpp"
+#include "fastidious/dict.hpp"
+#include <algorithm>
+#include <functional>
+#include <ranges>
+#include <string>
+#include <vector>
+
+Tally::Tally() {
+this->rows = std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}};
+this->seen = fastidious::dict<std::string, int>{{"a", 0}};
+
+}
+
+void Tally::count(int row) {
+this->rows.at(row).at(1) += 5;
+this->seen.at("a") += 2;
+
+}
+
+int Tally::total() const {
+return std::ranges::fold_left(this->rows | std::views::transform([](const std::vector<int>& row) { return fastidious::sum(row); }), 0, std::plus()) + this->seen.at("a");
+
+}
