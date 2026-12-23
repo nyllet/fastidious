@@ -18,6 +18,11 @@
 
 #pragma once
 
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
 #include "ast/expression_node.hpp"
 #include "symbol_table.hpp"
 
@@ -69,6 +74,18 @@ std::optional<long long> writtenOutIndex(const ExpressionNode* index);
  */
 std::optional<std::size_t> tuplePositionOf(const ExpressionNode* index, std::size_t width);
 
+/** What a subscript of that index reads out of a container of that type. */
+Type elementTypeOf(const Type& container, const ExpressionNode* index);
+
+/**
+ * A read c++ cannot write as an index: `std::get<N>` of a tuple, or `fastidious::at`
+ * of a list or a str counted from the end. nullptr where the subscript is an ordinary
+ * one, and then the container is never asked for.
+ */
+std::unique_ptr<ir::ExpressionNode> loweredReadByPosition(
+   const Type& container, const ExpressionNode& index, const Type& element,
+   const std::function<std::unique_ptr<ir::ExpressionNode>()>& lowerContainer);
+
 class NameExpr : public ExpressionNode {
 public:
    NameExpr(const yy::location&, const SymbolTable*, const std::string&);
@@ -87,6 +104,9 @@ public:
    bool isAttribute() const;
    const SymbolTable* getSymbolTable() const;
    const ExpressionNode* getSubscript() const;
+   /** Gives an unsubscripted name the index the grammar finds after it. */
+   void setSubscript(std::unique_ptr<ExpressionNode> subscript);
+   NameExpr* nameAwaitingASubscript() override;
    Type getType() const override;
 
 private:

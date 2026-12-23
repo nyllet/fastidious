@@ -53,6 +53,7 @@
 #include "ast/set_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
+#include "ast/subscript_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "ast/unpacking_assignment.hpp"
 #include "ast/generator_expr.hpp"
@@ -4223,6 +4224,11 @@ void TypeInferenceVisitor::visit(const DelStatement* ds) {
                    "set it to another value, or keep a dict if the members really vary");
       return;
    }
+   if (dynamic_cast<const SubscriptExpr*>(ds->getTarget()) != nullptr) {
+      report_error(ds->getLocation(),
+                   "deleting an element of an element, as in 'del grid[0][1]', is not supported yet");
+      return;
+   }
    if (entryOfAnAttribute == nullptr && (target == nullptr || target->getSubscript() == nullptr)) {
       report_error(ds->getLocation(),
                    "del removes an entry from a dict or a list, as in 'del d[key]'. c++ has nothing to do "
@@ -4233,7 +4239,7 @@ void TypeInferenceVisitor::visit(const DelStatement* ds) {
    //answers what the subscript reads, where the symbol and the attribute both answer
    //what holds it
    const Symbol* const holder = target == nullptr ? nullptr : target->getSymbol();
-   const Type container = entryOfAnAttribute != nullptr ? entryOfAnAttribute->getType()
+   const Type container = entryOfAnAttribute != nullptr ? entryOfAnAttribute->getAttributeType()
                         : holder == nullptr             ? Type(BuiltinType::Unknown)
                                                         : holder->getType();
    noteChangeInPlace(entryOfAnAttribute != nullptr ? static_cast<const ExpressionNode*>(entryOfAnAttribute) : target);
@@ -5057,32 +5063,53 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
             + dictBeingIterated + ".items():' instead");
       }
    }
-   if (ne->getSubscript() != nullptr) {
-      //an index is read as a number, which an absent optional has none of
-      refuseUnprovenOptional(*ne->getSubscript());
+   if (ne->getSubscript() == nullptr) {
+      return;
    }
    //the question is about what is being read FROM, which the symbol holds: a
    //subscripted name answers what the subscript reads, which is one element
    const Symbol* const holder = ne->getSymbol();
-   const Type container = holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType();
-   if (ne->getSubscript() == nullptr || !container.is(BuiltinType::Tuple)) {
+   validateSubscript(holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType(), *ne->getSubscript(),
+                     ne->getLocation());
+}
+
+void TypeInferenceVisitor::visit(const SubscriptExpr* se) {
+   se->getContainer()->accept(this);
+   se->getIndex()->accept(this);
+   validateSubscript(se->getContainer()->getType(), *se->getIndex(), se->getLocation());
+}
+
+/**
+ * @brief Refuses a subscript of what has no elements, and one of a tuple that names none.
+ */
+void TypeInferenceVisitor::validateSubscript(const Type& container, const ExpressionNode& index,
+                                             const yy::location& where) {
+   //an index is read as a number, which an absent optional has none of
+   refuseUnprovenOptional(index);
+   static constexpr std::array subscriptable {BuiltinType::Dict, BuiltinType::List,  BuiltinType::Optional,
+                                              BuiltinType::Str,  BuiltinType::Tuple, BuiltinType::Unknown};
+   if (std::ranges::none_of(subscriptable, [&container](BuiltinType kind) { return container.is(kind); })) {
+      report_error(where, "'" + describe(container) + "' object is not subscriptable");
+      return;
+   }
+   if (!container.is(BuiltinType::Tuple)) {
       return;
    }
    //a tuple is heterogeneous, so t[i] becomes std::get<i>(t) and the index has to be
    //known while compiling: the type of the result depends on which element it is
-   const std::optional<long long> index = writtenOutIndex(ne->getSubscript());
+   const std::optional<long long> written = writtenOutIndex(&index);
    const std::size_t width = container.getParameters().size();
-   if (!index.has_value()) {
-      report_error(ne->getLocation(),
+   if (!written.has_value()) {
+      report_error(where,
                    "a tuple can only be indexed by a whole number written out in full. Use a "
                    "list where the index varies");
       return;
    }
-   if (!tuplePositionOf(ne->getSubscript(), width).has_value()) {
-      report_error(ne->getLocation(), "index " + std::to_string(*index) + " is past the "
-                                         + (*index < 0 ? "start" : "end") + " of a tuple of " + std::to_string(width)
-                                         + ". A tuple has a fixed width, so this is an error here rather than the "
-                                           "IndexError python would raise while running");
+   if (!tuplePositionOf(&index, width).has_value()) {
+      report_error(where, "index " + std::to_string(*written) + " is past the " + (*written < 0 ? "start" : "end")
+                             + " of a tuple of " + std::to_string(width)
+                             + ". A tuple has a fixed width, so this is an error here rather than the "
+                               "IndexError python would raise while running");
    }
 }
 

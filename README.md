@@ -423,7 +423,9 @@ by `std::views::join`, or inside another,
 ASCII), the list methods `append`, `extend`, `insert`, `pop`, `remove`, `index`, `count`,
 `sort`, `reverse`, `copy` and `clear` (the last two of a set and a dict too), an empty
 container being false
-(an optional too, when what it holds is),
+(an optional too, when what it holds is), a subscript of anything that has elements - a
+name, a literal such as `"abc"[i]`, a call such as `line.split()[0]` or another subscript
+such as `grid[1][0]` - read with `at()`, which raises as python does,
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
 (fastidious follows the import graph and transpiles the whole project),
 comments carried through to the output, and generated code that compiles
@@ -437,8 +439,9 @@ a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
-slicing, ordering lists, tuples and objects, joining two lists or two tuples, repeating a
-tuple, the difference of two sets, and most of the standard library.
+slicing, assigning to or deleting an element of an element, ordering lists, tuples
+and objects, joining two lists or two tuples, repeating a tuple, the difference of
+two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —
 see below.

@@ -24,6 +24,8 @@
 #include "builtin_types.hpp"
 #include "ast/fastidious_abstract_syntax_node.hpp"
 
+class NameExpr;
+
 namespace ir {
 
    class ExpressionNode : public CppAbstractSyntaxNode {
@@ -50,6 +52,8 @@ public:
    virtual ~ExpressionNode() override;   //a key function, see -Wweak-vtables
    virtual std::unique_ptr<ir::ExpressionNode> cloneAsIr() const = 0;
    virtual Type getType() const = 0;
+   /** The name a subscript written after this would be held by, or nullptr where there is none. */
+   virtual NameExpr* nameAwaitingASubscript();
    /** Whether the source wrote this between brackets, which python reads as one operand. */
    bool isBracketed() const;
    void markBracketed();

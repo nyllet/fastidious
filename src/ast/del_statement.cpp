@@ -91,11 +91,11 @@ std::unique_ptr<ir::StatementNode> DelStatement::cloneAsIr() const {
    const auto* const name = access == nullptr ? dynamic_cast<const NameExpr*>(myTarget.get())
                                               : dynamic_cast<const NameExpr*>(access->getRightExpression());
    const Symbol* const holder = name->getSymbol();
-   const Type held = access != nullptr ? access->getType() : holder == nullptr ? Type() : holder->getType();
+   const Type held = access != nullptr ? access->getAttributeType() : holder == nullptr ? Type() : holder->getType();
    std::unique_ptr<ir::ExpressionNode> container = std::make_unique<ir::NameExpr>(name->getName(), name->getType());
    if (access != nullptr) {
       container = std::make_unique<ir::MemberAccessExpr>(access->getLeftExpression()->cloneAsIr(), std::move(container),
-                                                         access->getType());
+                                                         access->getAttributeType());
    }
    if (held.is(BuiltinType::List)) {
       //erase() past the end is undefined behaviour where python raises IndexError, so the

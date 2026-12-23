@@ -40,6 +40,10 @@ namespace ir {
 
 }
 
+NameExpr* MemberAccessExpr::nameAwaitingASubscript() {
+   return rightExpression->isBracketed() ? nullptr : rightExpression->nameAwaitingASubscript();
+}
+
 MemberAccessExpr::MemberAccessExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> le,
                                    std::unique_ptr<ExpressionNode> re)
    : ExpressionNode(loc), leftExpression(std::move(le)), rightExpression(std::move(re)) {
@@ -235,7 +239,7 @@ namespace ir {
    }
 }
 
-Type MemberAccessExpr::getType() const {
+Type MemberAccessExpr::getAttributeType() const {
    const auto* const base = dynamic_cast<const NameExpr*>(leftExpression.get());
    if (base != nullptr && base->getName() == "sys") {
       //sys.argv is the whole list of arguments and one of them is a str, so which of
@@ -267,6 +271,17 @@ Type MemberAccessExpr::getType() const {
    }
    const Symbol* const attribute = classScope->lookupMember(field->getName());
    return attribute == nullptr ? Type() : attribute->getType();
+}
+
+Type MemberAccessExpr::getType() const {
+   const auto* const field = dynamic_cast<const NameExpr*>(rightExpression.get());
+   const bool argv = dynamic_cast<const NameExpr*>(leftExpression.get()) != nullptr
+                  && dynamic_cast<const NameExpr*>(leftExpression.get())->getName() == "sys";
+   //sys.argv answers its element itself, being typed by name rather than by a class
+   if (field == nullptr || field->getSubscript() == nullptr || argv) {
+      return getAttributeType();
+   }
+   return elementTypeOf(getAttributeType(), field->getSubscript());
 }
 
 namespace ir {

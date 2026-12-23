@@ -71,6 +71,7 @@ class StatementNode;
 class StringExpr;
 class TupleExpr;
 class LambdaExpr;
+class SubscriptExpr;
 class UnaryExpr;
 class ExceptClause;
 class RaiseStatement;
@@ -281,6 +282,7 @@ public:
    void visit(const StringExpr*) override;
    void visit(const TupleExpr*) override;
    void visit(const LambdaExpr*) override;
+   void visit(const SubscriptExpr*) override;
    void visit(const UnaryExpr*) override;
    void visit(const RaiseStatement*) override;
    void visit(const TryStatement*) override;

@@ -84,6 +84,7 @@
     #include "ast/statement_node.hpp"
     #include "ast/string_expr.hpp"
     #include "ast/tuple_expr.hpp"
+    #include "ast/subscript_expr.hpp"
     #include "ast/unary_expr.hpp"
     #include "ast/try_statement.hpp"
     #include "ast/while_statement.hpp"
@@ -228,6 +229,21 @@
             ++value;
          }
          return statements;
+      }
+
+      /**
+       * `container[index]`. A name or an attribute holds its own index, which is what
+       * everything that asks about a subscript reads; anything else, a literal, a call
+       * or a subscript already, is subscripted by a node of its own.
+       */
+      std::unique_ptr<ExpressionNode> subscripted(std::unique_ptr<ExpressionNode> container,
+                                                  std::unique_ptr<ExpressionNode> index, const yy::location& loc) {
+         NameExpr* const named = container->isBracketed() ? nullptr : container->nameAwaitingASubscript();
+         if (named != nullptr) {
+            named->setSubscript(std::move(index));
+            return container;
+         }
+         return std::make_unique<SubscriptExpr>(loc, std::move(container), std::move(index));
       }
 
       std::unique_ptr<AssignStatementNode> augmented(yy::parser& parser, SymbolTable* const table,
@@ -774,6 +790,15 @@ postfix_expression:
     | postfix_expression DOT primary_expression {
          $$ = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move($3));
      }
+    | postfix_expression LSQB expression RSQB {
+         $$ = subscripted(std::move($1), std::move($3), @$);
+     }
+    | postfix_expression LSQB slice RSQB {
+         //slicing is not implemented. The rules are kept so the diagnostic names the
+         //construct rather than saying "unexpected COLON"
+         error(@$, "slicing is not supported yet");
+         $$ = std::move($1);
+     }
 ;
 
 /**
@@ -881,17 +906,6 @@ primary_expression:
      }
     | list_literal {
          $$ = std::move($1);
-    }
-    | NAME LSQB slice RSQB {
-         //slicing is not implemented. The rules are kept so the diagnostic names the
-         //construct rather than saying "unexpected COLON", and this must hand back a
-         //real node: a null expression would travel on and segfault the moment
-         //SemanticValidator asked it for its type
-         error(@$, "slicing is not supported yet");
-         $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
-    }
-    | NAME LSQB expression RSQB {
-         $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1), std::move($3));
     }
     | tuple_literal {
          $$ = std::move($1);

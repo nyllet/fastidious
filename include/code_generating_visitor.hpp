@@ -87,6 +87,7 @@ namespace ir {
    class StringExpr;
    class TupleExpr;
    class LambdaExpr;
+   class SubscriptExpr;
    class UnaryExpr;
    class RaiseStatement;
    class TryStatement;
@@ -152,6 +153,7 @@ public:
    void visit(const ir::StringExpr*) override;
    void visit(const ir::TupleExpr*) override;
    void visit(const ir::LambdaExpr*) override;
+   void visit(const ir::SubscriptExpr*) override;
    void visit(const ir::UnaryExpr*) override;
    void visit(const ir::RaiseStatement*) override;
    void visit(const ir::TryStatement*) override;

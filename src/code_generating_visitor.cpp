@@ -46,6 +46,7 @@
 #include "ast/set_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/string_expr.hpp"
+#include "ast/subscript_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "ast/unpacking_assignment.hpp"
 #include "ast/try_statement.hpp"
@@ -1920,6 +1921,14 @@ void CodeGeneratingVisitor::visit(const ir::NameExpr* ne) {
    *currentStream.top() << (creates ? "[" : ".at(");
    writeUnwrapped(subscript);
    *currentStream.top() << (creates ? "]" : ")");
+}
+
+void CodeGeneratingVisitor::visit(const ir::SubscriptExpr* se) {
+   //at(), as for a subscripted name: python raises for an index or a key that is not there
+   se->getContainer()->accept(this);
+   *currentStream.top() << ".at(";
+   writeUnwrapped(se->getIndex());
+   *currentStream.top() << ")";
 }
 
 void CodeGeneratingVisitor::visit(const ir::NoneExpr*) {

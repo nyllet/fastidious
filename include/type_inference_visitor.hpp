@@ -70,6 +70,7 @@ class StatementNode;
 class StringExpr;
 class TupleExpr;
 class LambdaExpr;
+class SubscriptExpr;
 class UnaryExpr;
 class RaiseStatement;
 class TryStatement;
@@ -129,6 +130,7 @@ public:
    void visit(const StringExpr*) override;
    void visit(const TupleExpr*) override;
    void visit(const LambdaExpr*) override;
+   void visit(const SubscriptExpr*) override;
    void visit(const UnaryExpr*) override;
    void visit(const RaiseStatement*) override;
    void visit(const TryStatement*) override;
@@ -309,6 +311,7 @@ private:
    void refuseDivisionByWrittenOutZero(const BinaryExpr& be);
    void refuseNegativeShiftCount(const BinaryExpr& be);
    void refuseInversionOfWhatIsNoInt(const UnaryExpr& ue);
+   void validateSubscript(const Type& container, const ExpressionNode& index, const yy::location& where);
    void refuseUnusableFormatSpec(const FstringMiddleNode& placeholder);
    //the optionals a condition has proved hold a value, for as long as that proof
    //lasts. A name here may be read as what it holds; one that is not, may not

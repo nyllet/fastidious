@@ -54,6 +54,7 @@
 #include "ast/statement_list.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
+#include "ast/subscript_expr.hpp"
 #include "ast/unary_expr.hpp"
 #include "ast/unpacking_assignment.hpp"
 #include "ast/generator_expr.hpp"
@@ -4240,6 +4241,11 @@ namespace {
       }
    }
 
+}
+
+void SemanticValidator::visit(const SubscriptExpr* se) {
+   se->getContainer()->accept(this);
+   se->getIndex()->accept(this);
 }
 
 /**

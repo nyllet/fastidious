@@ -22,6 +22,7 @@
 #include "ast/fastidious_abstract_syntax_node.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/string_expr.hpp"
+#include "ast/subscript_expr.hpp"
 #include "ast/binary_expr.hpp"
 #include "ast/bool_expr.hpp"
 #include "ast/name_expr.hpp"
@@ -63,6 +64,10 @@ namespace ir {
 
 ExpressionNode::~ExpressionNode() = default;
 
+NameExpr* ExpressionNode::nameAwaitingASubscript() {
+   return nullptr;
+}
+
 bool ExpressionNode::isBracketed() const {
    return myIsBracketed;
 }
@@ -86,6 +91,9 @@ bool needsEmptinessTest(const Type& type) {
  * wrapping it being a copy for nothing.
  */
 bool isACharacter(const ExpressionNode& expression) {
+   if (const auto* const subscript = dynamic_cast<const SubscriptExpr*>(&expression); subscript != nullptr) {
+      return subscript->getContainer()->getType().is(BuiltinType::Str);
+   }
    const auto* const named = dynamic_cast<const NameExpr*>(&expression);
    if (named == nullptr || named->getSymbol() == nullptr) {
       return false;

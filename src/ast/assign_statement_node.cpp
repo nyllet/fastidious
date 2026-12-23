@@ -25,6 +25,7 @@
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/string_expr.hpp"
+#include "ast/subscript_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
@@ -108,6 +109,10 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
             return;
          }
       }
+   }
+   if (dynamic_cast<const SubscriptExpr*>(leftExpression.get()) != nullptr) {
+      myparser->error(loc, "assigning to an element of an element, as in 'grid[0][1] = value', is not supported yet");
+      return;
    }
    myparser->error(loc, "illegal lvalue in assignment");
 }
@@ -240,7 +245,7 @@ namespace ir {
          = access == nullptr ? nullptr : dynamic_cast<const ::NameExpr*>(access->getRightExpression());
       auto* const reached = dynamic_cast<MemberAccessExpr*>(leftExpression.get());
       if (reached != nullptr && field != nullptr && field->getSubscript() != nullptr
-          && access->getType().is(BuiltinType::Dict)) {
+          && access->getAttributeType().is(BuiltinType::Dict)) {
          reached->setSubscriptCreates();
       }
    }

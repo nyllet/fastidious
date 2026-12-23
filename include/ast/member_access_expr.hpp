@@ -62,6 +62,10 @@ public:
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
    const ExpressionNode* getLeftExpression() const;
    const ExpressionNode* getRightExpression() const;
+   /** The attribute, which holds a subscript written after the access: `self.items[0]`. */
+   NameExpr* nameAwaitingASubscript() override;
+   /** What the attribute holds: the container where the field carries a subscript, which getType() reads out of. */
+   Type getAttributeType() const;
    Type getType() const override;
 
 private:

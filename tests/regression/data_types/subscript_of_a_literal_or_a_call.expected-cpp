@@ -1,0 +1,83 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(subscript_of_a_literal_or_a_call LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+# a python dict becomes fastidious::dict, which is built on
+# Boost.MultiIndex - header only, so nothing is linked
+find_package(Boost REQUIRED)
+include_directories(${Boost_INCLUDE_DIRS})
+
+add_executable(subscript_of_a_literal_or_a_call ${SOURCES})
+
+==== include/Board.hpp
+#pragma once
+
+#include <vector>
+
+/** @brief A grid of numbers ... */
+class Board {
+public:
+/** @brief Fill the grid ... */
+explicit Board();
+
+/** @brief The first number of the last row ... */
+int corner() const;
+
+std::vector<std::vector<int>> rows;
+};
+
+==== src/classes/Board.cpp
+#include "Board.hpp"
+#include <vector>
+
+Board::Board() {
+this->rows = std::vector<std::vector<int>>{std::vector<int>{1, 2}, std::vector<int>{3, 4}};
+
+}
+
+int Board::corner() const {
+return this->rows.at(1).at(0);
+
+}
+
+==== src/subscript_of_a_literal_or_a_call.cpp
+#include "Board.hpp"
+#include "fastidious/dict.hpp"
+#include "fastidious/element.hpp"
+#include "fastidious/str.hpp"
+#include <iostream>
+#include <string>
+#include <tuple>
+#include <vector>
+/** @brief A subscript of a literal, of what a call answers, and of an attribute's element ... */
+
+/** @brief Index literals and what calls answer ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto count = argc;
+std::cout << std::string("abc").at(count) << '\n';
+std::cout << fastidious::at(std::string("abc"), -1) << '\n';
+std::cout << std::vector<int>{10, 20, 30}.at(count) << '\n';
+std::cout << std::get<1>(std::tuple<int, std::string>{7, "seven"}) << '\n';
+std::cout << fastidious::dict<std::string, int>{{"a", 1}, {"b", 2}}.at("b") << '\n';
+std::cout << fastidious::split("a b c").at(count) << '\n';
+std::cout << Board().corner() << '\n';
+if (std::string("xyz").at(count) == 'y') {
+std::cout << "matched" << '\n';
+}
+
+
+}

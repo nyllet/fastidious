@@ -18,6 +18,7 @@
 
 #include "ast/name_expr.hpp"
 #include <optional>
+#include <functional>
 #include <cstddef>
 #include <memory>
 #include <set>
@@ -107,29 +108,13 @@ std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
    //FROM, which is the container the symbol holds
    const Symbol* const holder = getSymbol();
    const Type container = holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType();
-   if (mySubscription != nullptr && container.is(BuiltinType::Tuple)) {
-      //a tuple is heterogeneous, so t[0] is std::get<0>(t) rather than an index into
-      //uniform storage, and its width is part of its type, so t[-1] is std::get<width - 1>.
-      //TypeInferenceVisitor has already refused an index naming no element
-      const std::size_t index = tuplePositionOf(mySubscription.get(), container.getParameters().size()).value_or(0);
-      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
-      arguments->append(std::make_unique<ir::NameExpr>(generated, container));
-      return std::make_unique<ir::CallExpr>(
-         std::make_unique<ir::NameExpr>("std::get<" + std::to_string(index) + ">", getType()), std::move(arguments));
-   }
-   if (mySubscription != nullptr && countsFromTheEnd(mySubscription.get())
-       && (container.is(BuiltinType::List) || container.is(BuiltinType::Str))) {
-      //c++ counts forwards only, so an index written from the end is handed to the
-      //runtime header, which knows the size. A dict is left alone: a negative key is
-      //a key rather than a position
-      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
-      arguments->append(std::make_unique<ir::NameExpr>(generated, container));
-      arguments->append(mySubscription->cloneAsIr());
-      std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>("fastidious::at", getType());
-      callee->setRuntimeHeader("fastidious/element.hpp");
-      return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
-   }
    if (mySubscription != nullptr) {
+      std::unique_ptr<ir::ExpressionNode> special = loweredReadByPosition(
+         container, *mySubscription, getType(),
+         [&generated, &container] { return std::make_unique<ir::NameExpr>(generated, container); });
+      if (special != nullptr) {
+         return special;
+      }
       //a dict is asked for its key by the type it stores, so a view standing as one
       //has to own its characters. An index is a number and passes through untouched
       return std::make_unique<ir::NameExpr>(generated, getType(), loweredAsAnOwnedString(*mySubscription));
@@ -195,35 +180,68 @@ const ExpressionNode* NameExpr::getSubscript() const {
    return mySubscription.get();
 }
 
-namespace {
-   /**
-    * @brief What a subscript reads out of a container, which is not the container.
-    *
-    * `words[0]` is a str where `words` is a list of them, and saying otherwise makes
-    * every rule that asks - a return, an annotated assignment, a comparison - complain
-    * about something the author did not write.
-    *
-    * A str answers a str: python has no character type. A tuple answers the element the
-    * index names, so only a written-out index can be answered at all - which is the same
-    * thing `std::get<N>` needs, and a tuple read any other way is refused already.
-    */
-   Type elementTypeOf(const Type& container, const ExpressionNode* index) {
-      const std::vector<Type>& parameters = container.getParameters();
-      if (container.is(BuiltinType::Str)) {
-         return BuiltinType::Str;
-      }
-      if (container.is(BuiltinType::Dict)) {
-         return parameters.size() == 2 ? parameters[1] : Type(BuiltinType::Unknown);
-      }
-      if (container.is(BuiltinType::List) || container.is(BuiltinType::Set)) {
-         return parameters.empty() ? Type(BuiltinType::Unknown) : parameters[0];
-      }
-      if (container.is(BuiltinType::Tuple)) {
-         const std::optional<std::size_t> at = tuplePositionOf(index, parameters.size());
-         return at.has_value() ? parameters[*at] : Type(BuiltinType::Unknown);
-      }
-      return container;
+void NameExpr::setSubscript(std::unique_ptr<ExpressionNode> subscript) {
+   mySubscription = std::move(subscript);
+}
+
+NameExpr* NameExpr::nameAwaitingASubscript() {
+   return mySubscription == nullptr ? this : nullptr;
+}
+
+/**
+ * @brief What a subscript reads out of a container, which is not the container.
+ *
+ * `words[0]` is a str where `words` is a list of them, and saying otherwise makes
+ * every rule that asks - a return, an annotated assignment, a comparison - complain
+ * about something the author did not write.
+ *
+ * A str answers a str: python has no character type. A tuple answers the element the
+ * index names, so only a written-out index can be answered at all - which is the same
+ * thing `std::get<N>` needs, and a tuple read any other way is refused already.
+ */
+Type elementTypeOf(const Type& container, const ExpressionNode* index) {
+   const std::vector<Type>& parameters = container.getParameters();
+   if (container.is(BuiltinType::Str)) {
+      return BuiltinType::Str;
    }
+   if (container.is(BuiltinType::Dict)) {
+      return parameters.size() == 2 ? parameters[1] : Type(BuiltinType::Unknown);
+   }
+   if (container.is(BuiltinType::List) || container.is(BuiltinType::Set)) {
+      return parameters.empty() ? Type(BuiltinType::Unknown) : parameters[0];
+   }
+   if (container.is(BuiltinType::Tuple)) {
+      const std::optional<std::size_t> at = tuplePositionOf(index, parameters.size());
+      return at.has_value() ? parameters[*at] : Type(BuiltinType::Unknown);
+   }
+   return container;
+}
+
+std::unique_ptr<ir::ExpressionNode> loweredReadByPosition(
+   const Type& container, const ExpressionNode& index, const Type& element,
+   const std::function<std::unique_ptr<ir::ExpressionNode>()>& lowerContainer) {
+   if (container.is(BuiltinType::Tuple)) {
+      //a tuple is heterogeneous, so t[0] is std::get<0>(t) rather than an index into
+      //uniform storage, and its width is part of its type, so t[-1] is std::get<width - 1>.
+      //TypeInferenceVisitor has already refused an index naming no element
+      const std::size_t at = tuplePositionOf(&index, container.getParameters().size()).value_or(0);
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(lowerContainer());
+      return std::make_unique<ir::CallExpr>(
+         std::make_unique<ir::NameExpr>("std::get<" + std::to_string(at) + ">", element), std::move(arguments));
+   }
+   if (countsFromTheEnd(&index) && (container.is(BuiltinType::List) || container.is(BuiltinType::Str))) {
+      //c++ counts forwards only, so an index written from the end is handed to the
+      //runtime header, which knows the size. A dict is left alone: a negative key is
+      //a key rather than a position
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(lowerContainer());
+      arguments->append(index.cloneAsIr());
+      std::unique_ptr<ir::NameExpr> callee = std::make_unique<ir::NameExpr>("fastidious::at", element);
+      callee->setRuntimeHeader("fastidious/element.hpp");
+      return std::make_unique<ir::CallExpr>(std::move(callee), std::move(arguments));
+   }
+   return nullptr;
 }
 
 std::optional<long long> writtenOutIndex(const ExpressionNode* index) {
