@@ -1,0 +1,48 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(fstring_with_a_str_literal_inside LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(fstring_with_a_str_literal_inside ${SOURCES})
+
+==== src/fstring_with_a_str_literal_inside.cpp
+#include "fastidious/str.hpp"
+#include <iostream>
+#include <string>
+#include <vector>
+/** @brief An f-string placeholder holding a str literal ... */
+std::string summary(const std::vector<std::string>& words, bool done);
+
+
+/** @brief The words joined, and whether the work is done ... */
+std::string summary(const std::vector<std::string>& words, bool done) {
+return fastidious::join(", ", words) + ": " + std::string(done ? "done" : "pending");
+
+}
+
+
+/** @brief Summarise twice, then build text from literals alone ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+std::cout << summary(std::vector<std::string>{"alpha", "beta"}, true) << '\n';
+std::cout << summary(std::vector<std::string>{"gamma"}, false) << '\n';
+auto finished = argc > 0;
+std::string joined = "ab";
+std::string chosen = "<" + std::string(finished ? "yes" : "no") + ">";
+std::string braced = "{c}";
+std::cout << joined << chosen << braced << '\n';
+std::cout << "[" << (finished ? "yes" : "no") << "]" << '\n';
+
+}

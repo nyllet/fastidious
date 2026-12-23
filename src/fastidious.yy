@@ -355,7 +355,6 @@
 %type <std::unique_ptr<ExpressionList>> expression_list optional_expression_list
 %type <std::unique_ptr<ExpressionNode>> argument expression or_expression and_expression not_expression power_expression postfix_expression multiplicative_expression primary_expression equality_expression additive_expression unary_expression bitwise_or_expression bitwise_xor_expression bitwise_and_expression shift_expression
 %type <std::unique_ptr<FastModuleNode>> fast_module
-%type <std::unique_ptr<ExpressionNode>> fstring_expression
 %type <ForClause> for_clause
 %type <std::vector<ForClause>> for_clauses
 %type <std::vector<std::unique_ptr<ExpressionNode>>> generator_conditions
@@ -421,15 +420,15 @@ fstring_middle:
      FSTRING_MIDDLE {
         $$ = std::make_unique<FstringMiddleNode>(@1, std::move($1));
      }
-    | LBRACE fstring_expression RBRACE {
+    | LBRACE expression RBRACE {
         $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2));
      }
-    | LBRACE fstring_expression COLON FSTRING_MIDDLE RBRACE {
+    | LBRACE expression COLON FSTRING_MIDDLE RBRACE {
         //a format spec, as in f"{e:.9f}". c++'s std::format spec was modelled on
         //python's, so the text after the colon carries over unchanged
         $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2), std::move($4));
      }
-    | LBRACE fstring_expression EXCLAMATION NAME RBRACE {
+    | LBRACE expression EXCLAMATION NAME RBRACE {
         $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2));
         const std::string letter = $4;
         if (const std::string problem = FstringMiddleNode::conversionProblem(letter); !problem.empty()) {
@@ -437,29 +436,13 @@ fstring_middle:
         }
         $$->setConversion(letter);
      }
-    | LBRACE fstring_expression EXCLAMATION NAME COLON FSTRING_MIDDLE RBRACE {
+    | LBRACE expression EXCLAMATION NAME COLON FSTRING_MIDDLE RBRACE {
         $$ = std::make_unique<FstringMiddleNode>(@1, std::move($2), std::move($6));
         const std::string letter = $4;
         if (const std::string problem = FstringMiddleNode::conversionProblem(letter); !problem.empty()) {
            error(@4, problem);
         }
         $$->setConversion(letter);
-     }
-;
-
-/**
- * What may appear between the braces of an f-string. Deliberately narrow: a name
- * or an attribute of one, not an arbitrary expression.
- */
-fstring_expression:
-     NAME {
-        $$ = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
-     }
-    | fstring_expression DOT primary_expression {
-        $$ = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move($3));
-     }
-    | fstring_expression LPAR optional_argument_list RPAR {
-        $$ = std::make_unique<CallExpr>(@1, std::move($1), std::move($3));
      }
 ;
 

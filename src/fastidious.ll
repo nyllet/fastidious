@@ -45,7 +45,8 @@
 %}
 
 %x FSTRING_DOUBLE_QUOTED
-%x FSTRING_EXPR
+ /* inclusive: a placeholder holds an ordinary expression */
+%s FSTRING_EXPR
 %x FSTRING_FORMAT
 %x FSTRING_SINGLE_QUOTED
 %x BOL
@@ -201,8 +202,12 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
  /* everything after the ':' of a placeholder is a format specification rather
-  * than an expression, so it is taken as literal text */
+  * than an expression, so it is taken as literal text. A colon inside a dict
+  * literal in the placeholder is not one */
 <FSTRING_EXPR>":" {
+    if (driver.lexer_state.brace_depth > 1) {
+       return yy::parser::make_COLON(driver.location);
+    }
     yy_push_state(FSTRING_FORMAT);
     return yy::parser::make_COLON(driver.location);
 }
@@ -415,7 +420,7 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::make_PLUSEQUAL(driver.location);
 }
 
-<INITIAL,FSTRING_EXPR>"," {
+"," {
     return yy::parser::make_COMMA(driver.location);
 }
 
@@ -486,12 +491,12 @@ if (!driver.lexer_state.indent_stack.size())
   * Longest match is what keeps this from taking a well formed string: that one carries
   * its closing quote and is a character longer.
   */
-<INITIAL,FSTRING_EXPR>\"([^"\\\n\r]|\\.)*|\'([^'\\\n\r]|\\.)* {
+\"([^"\\\n\r]|\\.)*|\'([^'\\\n\r]|\\.)* {
    driver.report_error("unterminated string literal: a string is closed on the line it was opened on");
    return yy::parser::make_YYerror(driver.location);
 }
 
-<INITIAL,FSTRING_EXPR>{STRING} {
+{STRING} {
    std::string tmp(yytext);
    if (tmp.size() >= 2 && tmp.front() == '"' && tmp.back() == '"') {
       return yy::parser::make_STRING(tmp.substr(1, tmp.size() - 2), driver.location);
@@ -627,14 +632,14 @@ if (!driver.lexer_state.indent_stack.size())
 }
 
 
-<INITIAL,FSTRING_EXPR>"async"|"await" {
+"async"|"await" {
    //no c++ standard library ships std::execution yet, and nothing else is to run them
    driver.report_error("'" + std::string(yytext) + "' is not supported yet. It will be written with c++26's "
                        "std::execution once the c++ standard libraries ship it");
    return yy::parser::make_YYerror(driver.location);
 }
 
-<INITIAL,FSTRING_EXPR>{NAME} {
+{NAME} {
    if (python::builtins::is_keyword(yytext)) {
       //a python keyword with no rule of its own above. Telling the author this is an
       //internal error was wrong twice over: the file is ordinary python, and there is
@@ -643,13 +648,6 @@ if (!driver.lexer_state.indent_stack.size())
       return yy::parser::make_YYerror(driver.location);
    }
     return yy::parser::make_NAME(yytext, driver.location);
-}
-
- /* whatever a placeholder expression can be made of is excluded here, because
-  * this rule matches longer and would otherwise swallow it whole: '.' for an
-  * attribute, and the rest for a call */
-<FSTRING_EXPR>[^{\'\n\"}:.,()0-9 !]+ {
-    return yy::parser::make_FSTRING_MIDDLE(yytext, driver.location);
 }
 
 <BOL>[ \t]+\n {
@@ -881,7 +879,7 @@ if (!driver.lexer_state.indent_stack.size())
     return yy::parser::symbol_type(0, driver.location);
 }
 
-<INITIAL,FSTRING_EXPR>0+|[1-9][0-9]* {
+0+|[1-9][0-9]* {
    //an int holds almost every literal anyone writes, and is what fastidious spells a
    //whole number as. A wider one is reached for only where the value needs it, and
    //std::atoi would have wrapped it silently - a different number rather than an error
@@ -904,7 +902,7 @@ if (!driver.lexer_state.indent_stack.size())
   * so octal is written in decimal. A value too wide for an int is suffixed LL, where
   * c++ would otherwise make an unsigned of it.
   */
-<INITIAL,FSTRING_EXPR>0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+ {
+0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+ {
    const std::string written(yytext);
    const char base = static_cast<char>(std::tolower(static_cast<unsigned char>(written[1])));
    const int radix = base == 'x' ? 16 : base == 'b' ? 2 : 8;
@@ -934,7 +932,7 @@ if (!driver.lexer_state.indent_stack.size())
   * python advises an 0o prefix for octal, and so does this, after the same number
   * without the zeros, which is far likelier to be what was meant.
   */
-<INITIAL,FSTRING_EXPR>0[0-9]*[1-9][0-9]* {
+0[0-9]*[1-9][0-9]* {
    std::string digits(yytext);
    digits.erase(0, digits.find_first_not_of('0'));
    driver.report_error("leading zeros in a decimal integer are not permitted: write '" + digits

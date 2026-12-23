@@ -20,6 +20,8 @@
 #include "format_spec.hpp"
 #include "ast/argument_list_node.hpp"
 #include "ast/call_expr.hpp"
+#include "ast/conditional_expr.hpp"
+#include "ast/string_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/number_expr.hpp"
 #include "ast/expression_node.hpp"
@@ -196,7 +198,24 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::loweredAsText(const Ex
    return std::make_unique<ir::FstringMiddleNode>(std::move(text), "", "");
 }
 
+namespace {
+   /** Whether every value the expression can answer is a str literal, which c++ holds as a char array. */
+   bool answersOnlyLiterals(const ExpressionNode& expression) {
+      if (dynamic_cast<const StringExpr*>(&expression) != nullptr) {
+         return true;
+      }
+      const auto* const conditional = dynamic_cast<const ConditionalExpr*>(&expression);
+      return conditional != nullptr && answersOnlyLiterals(*conditional->getWhenTrue())
+          && answersOnlyLiterals(*conditional->getWhenFalse());
+   }
+}
+
 std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streamed) const {
+   //a str literal in a placeholder is text like the text around it
+   if (const auto* const literal = dynamic_cast<const StringExpr*>(myExpression.get());
+       literal != nullptr && myFormatSpec.empty() && myConversion.empty() && !literal->getString().empty()) {
+      return std::make_unique<ir::FstringMiddleNode>(nullptr, literal->getString(), "");
+   }
    if (std::unique_ptr<ir::ExpressionNode> repr
        = myExpression == nullptr || myConversion != "r" ? nullptr : reprOf(*myExpression)) {
       //what is formatted is the text repr() answers, so a spec applies as it does to a str
@@ -219,6 +238,13 @@ std::unique_ptr<ir::FstringMiddleNode> FstringMiddleNode::cloneAsIr(bool streame
    }
    if (myExpression != nullptr && placeholder == nullptr) {
       placeholder = myFormatSpec.empty() ? loweredAsAnOwnedString(*myExpression) : myExpression->cloneAsIr();
+   }
+   if (!streamed && myFormatSpec.empty() && myExpression != nullptr && answersOnlyLiterals(*myExpression)) {
+      std::unique_ptr<ir::ArgumentListNode> held = std::make_unique<ir::ArgumentListNode>();
+      held->append(std::move(placeholder));
+      std::unique_ptr<ir::NameExpr> owning = std::make_unique<ir::NameExpr>("std::string", BuiltinType::Str);
+      owning->setRuntimeHeader("<string>");
+      placeholder = std::make_unique<ir::CallExpr>(std::move(owning), std::move(held));
    }
    //python formats a bool given a spec as the number it is, where std::format writes
    //'true'
@@ -282,6 +308,10 @@ const std::string& FstringMiddleNode::getFormatSpec() const {
 namespace ir {
    const std::string& FstringMiddleNode::getString() const {
       return myString;
+   }
+
+   void FstringMiddleNode::appendText(const std::string& text) {
+      myString += text;
    }
 }
 

@@ -32,6 +32,7 @@ namespace ir {
       /** The text after the ':' in a placeholder, empty when there was none. */
       const std::string& getFormatSpec() const;
       const std::string& getString() const;
+      void appendText(const std::string&);
       std::set<std::string> getSourceIncludes() const override;
       bool isUsingCommandLineArguments() const;
 

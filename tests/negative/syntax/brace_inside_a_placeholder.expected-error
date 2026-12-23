@@ -1,1 +1,0 @@
-tests/negative/syntax/brace_inside_a_placeholder.py:12.15 [ERROR] syntax error, unexpected LBRACE, expecting NAME

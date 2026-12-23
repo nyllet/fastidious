@@ -1234,7 +1234,13 @@ void CodeGeneratingVisitor::visit(const ir::FstringMiddleNode* fmn) {
       }
       *currentStream.top() << ')';
    } else if (expression != nullptr) {
+      //'?:' binds looser than both the + and the << a piece is written between. Any
+      //other kind is written inside the call that converts it
+      const bool needsBrackets = dynamic_cast<const ir::ConditionalExpr*>(expression) != nullptr
+                              && expression->getType().is(BuiltinType::Str);
+      *currentStream.top() << (needsBrackets ? "(" : "");
       writeExpression(expression, true); //only strings can be concatenated
+      *currentStream.top() << (needsBrackets ? ")" : "");
    }
    const std::string& str(fmn->getString());
    if (!str.empty()) {

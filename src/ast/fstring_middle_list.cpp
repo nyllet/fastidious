@@ -52,9 +52,15 @@ void FstringMiddleList::accept(TypeInferenceVisitor* tiv) const {
 
 namespace ir {
    void FstringMiddleList::append(std::unique_ptr<FstringMiddleNode> fmn) {
-      if (fmn != nullptr) {
-         myList.push_back(std::move(fmn));
+      if (fmn == nullptr) {
+         return;
       }
+      //two pieces of text side by side are two char arrays, which c++ cannot add
+      if (fmn->getExpression() == nullptr && !myList.empty() && myList.back()->getExpression() == nullptr) {
+         myList.back()->appendText(fmn->getString());
+         return;
+      }
+      myList.push_back(std::move(fmn));
    }
 }
 
