@@ -361,6 +361,15 @@ std::unique_ptr<ir::ExpressionNode> BinaryExpr::cloneAsIr() const {
    if (std::unique_ptr<ir::ExpressionNode> repeated = loweredRepetition(); repeated != nullptr) {
       return repeated;
    }
+   //c++ has no operator+ for a std::vector, and python's '+' makes a new list
+   if (myOperation == BinaryOperation::Plus && getType().is(BuiltinType::List)) {
+      std::unique_ptr<ir::NameExpr> called = std::make_unique<ir::NameExpr>("fastidious::concat", getType());
+      called->setRuntimeHeader("fastidious/str.hpp");
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::move(left));
+      arguments->append(std::move(right));
+      return std::make_unique<ir::CallExpr>(std::move(called), std::move(arguments));
+   }
    if (std::unique_ptr<ir::ExpressionNode> answered = loweredConstantComparison(); answered != nullptr) {
       return answered;
    }
@@ -941,6 +950,27 @@ namespace {
 
 }
 
+namespace {
+
+   /** python joins two of a kind with '+', and nothing else. */
+   OperandFit joinedOperandsFit(const Type& left, const Type& right) {
+      if (left.getKind() != right.getKind() || !isASequence(left)) {
+         return OperandFit::RefusedByPython;
+      }
+      //an element type not known yet is an empty list's, refused where it stands
+      const auto heldNothingKnown = [](const Type& list) {
+         return list.getParameters().empty() || list.getParameters().front().is(BuiltinType::Unknown);
+      };
+      //a list is joined by fastidious::concat, into a list of the one element type
+      //both hold; a tuple keeps a type per position, so joining two makes a wider type
+      const bool listsOfOneType
+         = left.is(BuiltinType::List)
+        && (heldNothingKnown(left) || heldNothingKnown(right) || describe(left, true) == describe(right, true));
+      return left.is(BuiltinType::Str) || listsOfOneType ? OperandFit::Works : OperandFit::NoCppMeaningYet;
+   }
+
+}
+
 OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& right) {
    if (!isArithmetic(operation)) {
       return OperandFit::Works;
@@ -974,12 +1004,7 @@ OperandFit operandsFit(BinaryOperation operation, const Type& left, const Type& 
                                                                                  : OperandFit::Works;
    }
    if (operation == BinaryOperation::Plus) {
-      //python joins two of a kind and nothing else
-      if (leftHeld.getKind() != rightHeld.getKind() || !isASequence(leftHeld)) {
-         return OperandFit::RefusedByPython;
-      }
-      //std::string is the only one of the three c++ joins with '+'
-      return leftHeld.is(BuiltinType::Str) ? OperandFit::Works : OperandFit::NoCppMeaningYet;
+      return joinedOperandsFit(leftHeld, rightHeld);
    }
    //subtraction, where set difference is all python has left
    return leftHeld.is(BuiltinType::Set) && rightHeld.is(BuiltinType::Set) ? OperandFit::NoCppMeaningYet

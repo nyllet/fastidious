@@ -60,6 +60,8 @@ public:
    /** Whether this was written '+=' or '-=', its value being the sum or difference. */
    bool isAugmented() const;
    void markAugmented();
+   /** What `values += added` appends to a list, which python extends in place; null for the rest. */
+   const ExpressionNode* addedToAList() const;
    /** The other names of 'width, height = 16, 9', which this one was split from. */
    const std::set<std::string>& getNamesUnpackedAlongside() const;
    void setNamesUnpackedAlongside(std::set<std::string> names);

@@ -18,9 +18,11 @@
 
 #include "ast/assign_statement_node.hpp"
 #include "ast/argument_list_node.hpp"
+#include "ast/binary_expr.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/expression_list.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/expression_statement.hpp"
 #include "ast/list_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
@@ -372,6 +374,9 @@ void AssignStatementNode::accept(TypeInferenceVisitor* tiv) const {
 }
 
 std::unique_ptr<ir::StatementNode> AssignStatementNode::cloneAsIr() const {
+   if (const ExpressionNode* const added = addedToAList(); added != nullptr) {
+      return std::make_unique<ir::ExpressionStatement>(loweredListExtension(*leftExpression, *added));
+   }
    const std::string built = declaresTarget() ? constructedClassName(rightExpression.get()) : std::string();
    const auto* const target = dynamic_cast<const NameExpr*>(leftExpression.get());
    if (!built.empty()) {
@@ -403,6 +408,15 @@ bool AssignStatementNode::isAugmented() const {
 
 void AssignStatementNode::markAugmented() {
    myIsAugmented = true;
+}
+
+const ExpressionNode* AssignStatementNode::addedToAList() const {
+   const auto* const sum = dynamic_cast<const BinaryExpr*>(rightExpression.get());
+   if (!myIsAugmented || sum == nullptr || sum->getOperation() != BinaryOperation::Plus
+       || !leftExpression->getType().is(BuiltinType::List)) {
+      return nullptr;
+   }
+   return sum->getRightExpression();
 }
 
 namespace ir {

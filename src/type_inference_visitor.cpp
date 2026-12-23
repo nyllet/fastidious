@@ -1044,6 +1044,11 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
       return;
    }
 
+   //python extends a list in place, the caller's too when the list is a parameter
+   if (asn->addedToAList() != nullptr) {
+      noteChangeInPlace(target);
+      return;
+   }
    refuseSecondNameForWhatEnds(*asn, *target);
    declareOrCheckTarget(*asn, *target, assigned, fitsTheAnnotation);
 }
@@ -1247,8 +1252,9 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
                                         + describe(right) + "'");
       return;
    }
-   report_error(be.getLocation(), "fastidious has no c++ meaning for '" + describe(left) + "' " + spelled + " '"
-                                     + describe(right) + "' yet");
+   const bool inFull = describedAlike(left, right);
+   report_error(be.getLocation(), "fastidious has no c++ meaning for '" + describe(left, inFull) + "' " + spelled + " '"
+                                     + describe(right, inFull) + "' yet");
 }
 
 namespace {

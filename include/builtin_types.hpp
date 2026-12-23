@@ -519,7 +519,7 @@ inline std::string cannotStoreAClass(BuiltinType storedBy, const std::string& cl
 
 /** Whether two types have to be described in full to be told apart, 'list' against 'list'. */
 inline bool describedAlike(const Type& one, const Type& other) {
-   return describe(one) == describe(other);
+   return describe(one) == describe(other) && describe(one, true) != describe(other, true);
 }
 
 /**

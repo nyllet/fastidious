@@ -1,0 +1,125 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(joining_two_lists LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(joining_two_lists ${SOURCES})
+
+==== include/Kennel.hpp
+#pragma once
+
+#include <string>
+#include <vector>
+
+/** @brief The names of the dogs kept, on an object ... */
+class Kennel {
+public:
+/** @brief Start with one ... */
+explicit Kennel();
+
+/** @brief Take in more dogs ... */
+void take(const std::vector<std::string>& more);
+
+/** @brief How many dogs are kept ... */
+int size() const;
+
+std::vector<std::string> names;
+};
+
+==== src/classes/Kennel.cpp
+#include "Kennel.hpp"
+#include <iterator>
+#include <string>
+#include <vector>
+
+std::vector<int> joined(const std::vector<int>& left, const std::vector<int>& right);
+void grow(std::vector<int>& values);
+
+Kennel::Kennel() {
+this->names = std::vector<std::string>{"rex"};
+
+}
+
+void Kennel::take(const std::vector<std::string>& more) {
+this->names.append_range(more);
+
+}
+
+int Kennel::size() const {
+return static_cast<int>(std::ssize(this->names));
+
+}
+
+==== src/joining_two_lists.cpp
+#include "Kennel.hpp"
+#include "fastidious/format.hpp"
+#include "fastidious/str.hpp"
+#include <iostream>
+#include <iterator>
+#include <ranges>
+#include <string>
+#include <vector>
+/** @brief Join two lists with '+', and extend one with '+=' ... */
+std::vector<int> joined(const std::vector<int>& left, const std::vector<int>& right);
+void grow(std::vector<int>& values);
+
+
+/** @brief Join two lists into a new one ... */
+std::vector<int> joined(const std::vector<int>& left, const std::vector<int>& right) {
+return fastidious::concat(left, right);
+
+}
+
+
+/** @brief Add to the caller's list ... */
+void grow(std::vector<int>& values) {
+values.append_range(std::vector<int>{9});
+
+}
+
+
+/** @brief Join and extend lists ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto n = argc;
+auto xs = std::vector<int>{1, 2};
+auto ys = std::vector<int>{n, 4};
+std::cout << fastidious::to_string(joined(std::vector<int>{1, 2}, std::vector<int>{3})) << '\n';
+std::cout << fastidious::to_string(fastidious::concat(fastidious::concat(xs, ys), std::vector<int>{5})) << '\n';
+std::cout << fastidious::to_string(fastidious::concat(std::vector<int>{0}, xs)) << '\n';
+std::cout << fastidious::to_string(fastidious::concat(xs, xs)) << '\n';
+std::cout << fastidious::to_string(fastidious::concat(std::vector<std::string>{"a"}, std::vector<std::string>{"b", "c"})) << '\n';
+std::cout << fastidious::to_string(fastidious::concat(std::vector<std::vector<int>>{std::vector<int>{1}, std::vector<int>{2}}, std::vector<std::vector<int>>{std::vector<int>{3}})) << '\n';
+std::cout << static_cast<int>(std::ssize(fastidious::concat(xs, ys))) << '\n';
+for (const auto& value : fastidious::concat(xs, ys)) {
+std::cout << value << '\n';
+}
+
+std::cout << fastidious::to_string(fastidious::sorted(fastidious::concat(ys, xs))) << '\n';
+std::cout << fastidious::to_string(fastidious::concat(std::ranges::to<std::vector<int>>(xs | std::views::transform([](int v) { return v * 2; })), ys)) << '\n';
+xs = fastidious::concat(xs, std::vector<int>{n});
+std::cout << fastidious::to_string(xs) << '\n';
+grow(xs);
+std::cout << fastidious::to_string(xs) << '\n';
+xs.append_range(auto(xs));
+std::cout << fastidious::to_string(xs) << '\n';
+auto grid = std::vector<std::vector<int>>{std::vector<int>{1}, std::vector<int>{2}};
+grid.at(0).append_range(std::vector<int>{7});
+std::cout << fastidious::to_string(grid) << '\n';
+Kennel kennel;
+kennel.take(std::vector<std::string>{"fido", "spot"});
+std::cout << fastidious::to_string(kennel.names) << " " << kennel.size() << '\n';
+
+}

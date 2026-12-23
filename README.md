@@ -374,7 +374,8 @@ functions with type annotations, a function nested in another, which becomes a
 lambda held in a local and captures by reference what it uses of the function
 around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications and `!r` and any expression
-in a placeholder, lists (`del v[i]`), sets, tuples,
+in a placeholder, lists (`del v[i]`, `+` joining two into a new one and `+=` extending
+one in place), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
 tuples, a name to each part, `for a, b in zip(xs, ys)` over lists as `std::views::zip`,
@@ -443,7 +444,7 @@ a nested function that calls itself or is a generator,
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
 slicing, deleting an element of an element, ordering lists, tuples
-and objects, joining two lists or two tuples, repeating a tuple, the difference of
+and objects, joining two tuples, repeating a tuple, the difference of
 two sets, and most of the standard library.
 
 If fastidious refuses something you expected it to handle, that is worth reporting —

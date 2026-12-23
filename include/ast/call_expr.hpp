@@ -95,6 +95,9 @@ PoppedEnd poppedEnd(const ArgumentListNode* arguments);
  */
 bool callsSysExit(const ExpressionNode* expression);
 
+/** python's `list.extend(added)`, which `list += added` is as well: append_range(). */
+std::unique_ptr<ir::ExpressionNode> loweredListExtension(const ExpressionNode& list, const ExpressionNode& added);
+
 /** Whether this is a call of python's own zip(). */
 bool isZip(const ExpressionNode& expression);
 

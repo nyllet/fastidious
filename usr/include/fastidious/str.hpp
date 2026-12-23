@@ -496,4 +496,18 @@ namespace fastidious {
       return retval;
    }
 
+   /**
+    * @brief python's `left + right` of two lists: the elements of both, in one new list.
+    *
+    * A copy of the left with the right appended, so `values + values` reads what it
+    * appends from a list it is not writing into.
+    */
+   template <typename T> std::vector<T> concat(const std::vector<T>& left, const std::vector<T>& right) {
+      std::vector<T> retval;
+      retval.reserve(left.size() + right.size());
+      retval.insert(retval.end(), left.begin(), left.end());
+      retval.insert(retval.end(), right.begin(), right.end());
+      return retval;
+   }
+
 }

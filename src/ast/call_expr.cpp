@@ -515,17 +515,22 @@ namespace {
     * What append_range() is given. A list extended with itself is copied first, since
     * the range may not overlap the vector, where python reads the list as it was.
     */
+   std::unique_ptr<ir::ArgumentListNode> loweredExtension(const ExpressionNode& list, const ExpressionNode& given) {
+      std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
+      if (!nameTheSameValue(&list, &given)) {
+         lowered->append(given.cloneAsIr());
+         return lowered;
+      }
+      std::unique_ptr<ir::ArgumentListNode> copied = std::make_unique<ir::ArgumentListNode>();
+      copied->append(given.cloneAsIr());
+      lowered->append(std::make_unique<ir::CallExpr>(runtimeFunction("auto", given.getType(), ""), std::move(copied)));
+      return lowered;
+   }
+
    std::unique_ptr<ir::ArgumentListNode> loweredExtension(const ExpressionNode& list,
                                                           const ArgumentListNode& arguments) {
       const ExpressionNode* const given = singleArgumentOf(&arguments);
-      if (given == nullptr || !nameTheSameValue(&list, given)) {
-         return arguments.cloneAsIr();
-      }
-      std::unique_ptr<ir::ArgumentListNode> copied = std::make_unique<ir::ArgumentListNode>();
-      copied->append(given->cloneAsIr());
-      std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
-      lowered->append(std::make_unique<ir::CallExpr>(runtimeFunction("auto", given->getType(), ""), std::move(copied)));
-      return lowered;
+      return given == nullptr ? arguments.cloneAsIr() : loweredExtension(list, *given);
    }
 
    /** A python method as the c++ member that does the same, spelled differently. */
@@ -1611,4 +1616,10 @@ namespace ir {
       return (myExpression != nullptr && myExpression->isUsingCommandLineArguments())
           || (myArguments != nullptr && myArguments->isUsingCommandLineArguments());
    }
+}
+
+std::unique_ptr<ir::ExpressionNode> loweredListExtension(const ExpressionNode& list, const ExpressionNode& added) {
+   std::unique_ptr<ir::ExpressionNode> member = std::make_unique<ir::MemberAccessExpr>(
+      list.cloneAsIr(), std::make_unique<ir::NameExpr>("append_range", BuiltinType::Unknown), BuiltinType::Unknown);
+   return std::make_unique<ir::CallExpr>(std::move(member), loweredExtension(list, added));
 }
