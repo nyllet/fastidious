@@ -947,7 +947,10 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    declarationSuppliesTheType = !asn->getDeclaredType().is(BuiltinType::Unknown);
    literalBeingDeclared = listBeingDeclared(*asn);
    noteConversionTarget(*asn);
+   const BinaryExpr* const enclosingExtension = extensionBeingWalked;
+   extensionBeingWalked = asn->isAugmented() ? dynamic_cast<const BinaryExpr*>(asn->getRightExpression()) : nullptr;
    asn->getRightExpression()->accept(this);
+   extensionBeingWalked = enclosingExtension;
    literalBeingDeclared = enclosingDeclared;
    declarationSuppliesTheType = enclosing;
    noteDeclaredContainer(*asn->getRightExpression(), asn->getDeclaredType());
@@ -1246,6 +1249,13 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
       return;
    }
    const std::string spelled = spelledOperator(be.getOperation());
+   //mypy's sentence: python would extend the list with whatever it was given
+   if (&be == extensionBeingWalked && left.is(BuiltinType::List) && right.is(BuiltinType::List)) {
+      report_error(be.getLocation(), "'" + spelled + "=' on " + describeWithArticle(left, true)
+                                        + " has incompatible type '" + describe(right, true) + "'; expected '"
+                                        + describe(left, true) + "'");
+      return;
+   }
    if (fit == OperandFit::RefusedByPython) {
       //python's own sentence, which is the one an author has already seen it raise
       report_error(be.getLocation(), "unsupported operand type(s) for " + spelled + ": '" + describe(left) + "' and '"

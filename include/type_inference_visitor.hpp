@@ -193,6 +193,9 @@ private:
    //the list literal a declaration is giving a name to, while its elements are walked.
    //A list of what ends is built one object at a time, which only a statement can do
    const ListExpr* literalBeingDeclared {nullptr};
+   //the sum 'values += more' stands for, while it is walked: a list is extended in
+   //place, so what it is given has to be what it holds
+   const BinaryExpr* extensionBeingWalked {nullptr};
    void refuseUnknownMethod(const MemberAccessExpr& access);
    void refuseAttributeOfABuiltin(const MemberAccessExpr& access);
    void refuseCallOfANonMethod(const MemberAccessExpr& access);
