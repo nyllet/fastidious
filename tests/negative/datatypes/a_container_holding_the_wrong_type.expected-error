@@ -1,0 +1,4 @@
+tests/negative/datatypes/a_container_holding_the_wrong_type.py:20.5-10 [ERROR] incompatible return type: a 'list[float]' cannot be returned from a function declared to return a 'list[int]'
+tests/negative/datatypes/a_container_holding_the_wrong_type.py:26.17-20 [ERROR] 'total' takes a 'list[list[int]]' as 'grid', and a 'list[list[float]]' was given
+tests/negative/datatypes/a_container_holding_the_wrong_type.py:28.5-8 [ERROR] list item has incompatible type 'float'; expected 'int'
+tests/negative/datatypes/a_container_holding_the_wrong_type.py:31.5-10 [ERROR] incompatible types in assignment: 'dict[str, float]' cannot be assigned to 'counts', which is a 'dict[str, int]'

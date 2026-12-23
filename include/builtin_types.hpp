@@ -430,9 +430,22 @@ inline bool needsTheFormatHeader(const Type& type) {
  * @brief The name of a type as the author would recognise it, for saying what is wrong.
  *
  * python's spelling, not c++'s - a diagnostic is about the program that was written.
- * type_to_string() in the code generator answers the other question.
+ * type_to_string() in the code generator answers the other question. In full, a
+ * container names what it holds, as mypy writes 'list[float]'.
  */
-inline std::string describe(const Type& type) {
+inline std::string describe(const Type& type, bool inFull = false) {
+   const bool holds = type.is(BuiltinType::List) || type.is(BuiltinType::Set) || type.is(BuiltinType::Dict)
+                   || type.is(BuiltinType::Tuple);
+   if (inFull && holds && !type.getParameters().empty()) {
+      std::string held;
+      for (const Type& parameter : type.getParameters()) {
+         held += (held.empty() ? "" : ", ") + describe(parameter, true);
+      }
+      return describe(type) + "[" + held + "]";
+   }
+   if (inFull && type.is(BuiltinType::Optional)) {
+      return describe(type.getValueType(), true) + " | None";
+   }
    switch (type.getKind()) {
       case BuiltinType::Bool:
          return "bool";
@@ -504,6 +517,11 @@ inline std::string cannotStoreAClass(BuiltinType storedBy, const std::string& cl
    return {};
 }
 
+/** Whether two types have to be described in full to be told apart, 'list' against 'list'. */
+inline bool describedAlike(const Type& one, const Type& other) {
+   return describe(one) == describe(other);
+}
+
 /**
  * @brief describe(), with the indefinite article that belongs in front of it.
  *
@@ -512,8 +530,8 @@ inline std::string cannotStoreAClass(BuiltinType storedBy, const std::string& cl
  * so the article is decided here rather than written into each message. A class name
  * can begin with either, which is why the test is on the text and not on the kind.
  */
-inline std::string describeWithArticle(const Type& type) {
-   const std::string name = describe(type);
+inline std::string describeWithArticle(const Type& type, bool inFull = false) {
+   const std::string name = describe(type, inFull);
    const char initial = name.empty() ? '\0' : static_cast<char>(std::tolower(static_cast<unsigned char>(name.front())));
    const bool startsWithAVowel = initial == 'a' || initial == 'e' || initial == 'i' || initial == 'o' || initial == 'u';
    return (startsWithAVowel ? "an '" : "a '") + name + "'";

@@ -129,9 +129,9 @@ namespace {
     *
     * Shared by an annotated assignment and a return, because both ask the same question
     * of different things: may this value stand where that type was declared. One answer
-    * keeps them from drifting apart.
+    * keeps them from drifting apart. Not deep, only the kinds are compared.
     */
-   bool fitsDeclaredType(const Type& wanted, const Type& given) {
+   bool fitsDeclaredType(const Type& wanted, const Type& given, bool deep = true) {
       if (wanted.is(BuiltinType::Unknown) || given.is(BuiltinType::Unknown)) {
          return true;
       }
@@ -142,7 +142,17 @@ namespace {
       if (wanted.is(BuiltinType::Float) && given.is(BuiltinType::Int)) {
          return true;
       }
-      return wanted.getKind() == given.getKind();
+      if (wanted.getKind() != given.getKind()) {
+         return false;
+      }
+      //a std::vector<double> is not a std::vector<int>, at any depth
+      if (!deep || (!wanted.is(BuiltinType::List) && !wanted.is(BuiltinType::Set) && !wanted.is(BuiltinType::Dict))) {
+         return true;
+      }
+      const std::vector<Type>& held = given.getParameters();
+      return wanted.getParameters().size() != held.size()
+          || std::ranges::equal(wanted.getParameters(), held,
+                                [](const Type& one, const Type& other) { return fitsDeclaredType(one, other); });
    }
 
    /**
@@ -838,9 +848,10 @@ void TypeInferenceVisitor::declareOrCheckTarget(const AssignStatementNode& asn, 
       return;
    }
    if (fitsTheAnnotation && !fitsDeclaredType(symbol->getType(), assigned)) {
-      report_error(asn.getLocation(), std::string("incompatible types in assignment: '") + describe(assigned)
+      const bool inFull = describedAlike(assigned, symbol->getType());
+      report_error(asn.getLocation(), std::string("incompatible types in assignment: '") + describe(assigned, inFull)
                                          + "' cannot be assigned to '" + target.getName() + "', which is "
-                                         + describeWithArticle(symbol->getType()));
+                                         + describeWithArticle(symbol->getType(), inFull));
    }
 }
 
@@ -985,10 +996,12 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
                                           + " cannot be stored as '" + directive.getCppName() + "'");
       return;
    }
-   const bool fitsTheAnnotation = fitsDeclaredType(annotation, assigned);
+   //what the elements hold is asked below, of each one in turn
+   const bool fitsTheAnnotation = fitsDeclaredType(annotation, assigned, false);
    if (!fitsTheAnnotation) {
-      report_error(asn->getLocation(), std::string("incompatible types in assignment: '") + describe(assigned)
-                                          + "' cannot be assigned to " + describeWithArticle(annotation));
+      const bool inFull = describedAlike(assigned, annotation);
+      report_error(asn->getLocation(), std::string("incompatible types in assignment: '") + describe(assigned, inFull)
+                                          + "' cannot be assigned to " + describeWithArticle(annotation, inFull));
    } else if (annotation.is(BuiltinType::Tuple) && assigned.is(BuiltinType::Tuple)) {
       validateTupleAssignment(asn->getLocation(), annotation, assigned);
    } else {
@@ -2600,9 +2613,11 @@ void TypeInferenceVisitor::refuseWrongArgumentTypes(const CallExpr& call, const 
                                            names[parameter]);
          continue;
       }
-      report_error(given[position]->getLocation(), "'" + named + "' takes " + describeWithArticle(wanted[parameter])
-                                                      + " as '" + names[parameter] + "', and "
-                                                      + describeWithArticle(carriedByTheArgument) + " was given");
+      const bool inFull = describedAlike(wanted[parameter], carriedByTheArgument);
+      report_error(given[position]->getLocation(),
+                   "'" + named + "' takes " + describeWithArticle(wanted[parameter], inFull) + " as '"
+                      + names[parameter] + "', and " + describeWithArticle(carriedByTheArgument, inFull)
+                      + " was given");
    }
 }
 
@@ -5244,9 +5259,10 @@ void TypeInferenceVisitor::visit(const ReturnStatement* rs) {
                       + describeWithArticle(returned) + " is not possible");
       return;
    }
-   report_error(rs->getLocation(), "incompatible return type: " + describeWithArticle(returned)
+   const bool inFull = describedAlike(returned, currentReturnType);
+   report_error(rs->getLocation(), "incompatible return type: " + describeWithArticle(returned, inFull)
                                       + " cannot be returned from a function declared to return "
-                                      + describeWithArticle(currentReturnType));
+                                      + describeWithArticle(currentReturnType, inFull));
 }
 
 /**
