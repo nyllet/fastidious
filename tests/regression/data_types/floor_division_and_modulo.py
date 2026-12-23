@@ -9,7 +9,8 @@ through `fastidious::floor_divide` and `fastidious::modulo` in
 usr/include/fastidious/arithmetic.hpp, since only a run knows an operand's sign. A
 float on either side answers a float, worked out from fmod as python does - so
 `1 // 0.1` is 9.0, where flooring the quotient would answer 10.0. `//=` and `%=` are
-the same calls assigned back.
+the same calls assigned back. fmod is not constexpr in libc++, so a module constant
+worked out with one, as `HALF_TURN` and `WHOLE_TURNS` are, is `inline const`.
 
 A divisor that turns out zero throws what `except ZeroDivisionError` catches, where
 c++'s own integer division would be undefined behaviour. One written out is refused,
@@ -17,6 +18,8 @@ see tests/negative/datatypes/floor_division_python_refuses.py.
 """
 
 MINUTES_PER_HOUR = 60
+HALF_TURN = 565 % 77.5
+WHOLE_TURNS = 565 // 77.5
 
 
 def on_the_clock(minutes: int) -> str:
@@ -36,6 +39,7 @@ def main() -> None:
     tenth = 0.1
     print(half_below // 2, half_below % 2, 7.5 % -2, 1 // tenth, below // 2.0)
     print(True // 2)
+    print(HALF_TURN, WHOLE_TURNS)
     print(on_the_clock(125), on_the_clock(59))
     count = 17
     count //= 5

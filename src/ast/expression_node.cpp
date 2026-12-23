@@ -295,9 +295,12 @@ namespace {
          if (binary->isRepetition()) {
             return binary->repeatedTextWrittenOut().has_value();
          }
-         //a float power is std::pow or std::sqrt, which libc++ does not make constexpr
-         //and gcc will not fold where the answer underflows
-         if (binary->getOperation() == BinaryOperation::Power && !binary->getType().is(BuiltinType::Int)) {
+         //a float power is std::pow or std::sqrt, and a float % or // is std::fmod, none of
+         //which libc++ makes constexpr. gcc will not fold a power where the answer underflows
+         const BinaryOperation operation = binary->getOperation();
+         if ((operation == BinaryOperation::Power || operation == BinaryOperation::Modulo
+              || operation == BinaryOperation::FloorDivide)
+             && !binary->getType().is(BuiltinType::Int)) {
             return false;
          }
          return isWrittenOut(binary->getLeftExpression()) && isWrittenOut(binary->getRightExpression());
