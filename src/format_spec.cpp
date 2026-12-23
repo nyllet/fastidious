@@ -119,6 +119,33 @@ namespace format_spec {
    }
 
    /**
+    * @brief The spec as c++ reads it for a number.
+    *
+    * python lets a width start with a zero after the '0' flag, as in '001'; c++ reads a
+    * width as a number with no leading zero, so it is written out from its value.
+    */
+   std::string asWrittenForANumber(const Parts& parts) {
+      std::string retval = parts.fill + parts.align;
+      if (parts.sign != '\0') {
+         retval += parts.sign;
+      }
+      if (parts.alternateForm) {
+         retval += '#';
+      }
+      if (parts.zeroFlag) {
+         retval += '0';
+      }
+      retval += std::to_string(parts.width);
+      if (!parts.precision.empty()) {
+         retval += "." + parts.precision;
+      }
+      if (parts.letter != '\0') {
+         retval += parts.letter;
+      }
+      return retval;
+   }
+
+   /**
     * @brief The spec as c++ reads it for a str, where python's '0' stands differently.
     *
     * python pads a str with zeros for a '0' in front of the width, keeping whatever

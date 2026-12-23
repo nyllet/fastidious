@@ -93,7 +93,7 @@ std::string FstringMiddleNode::loweredFormatSpec() const {
    //a width of nought pads nothing in python and cannot be written in c++ at all, the
    //width being checked while compiling. A spec that names a real width travels as the
    //author wrote it
-   return parts.width == 0 ? format_spec::asWrittenWithoutPadding(parts) : myFormatSpec;
+   return parts.width == 0 ? format_spec::asWrittenWithoutPadding(parts) : format_spec::asWrittenForANumber(parts);
 }
 
 /**

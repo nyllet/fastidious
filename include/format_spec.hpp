@@ -62,6 +62,7 @@ namespace format_spec {
 
    Parts partsOf(const std::string& spec);
    std::string asWrittenForAStr(const Parts& parts);
+   std::string asWrittenForANumber(const Parts& parts);
    std::string asWrittenWithoutPadding(const Parts& parts);
 
 }

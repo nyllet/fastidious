@@ -10,9 +10,11 @@ to, a fill, an alignment and the `0` flag each mean nothing; the sign, the alter
 form, the precision and the type letter are what the spec was really asking for, and
 they stay.
 
-**A real width travels exactly as it was written**, which is why `{:05}` stands here
-beside the rest along with a precision and a sign: a rule that rebuilt every spec could
-quietly lose a part of one, and these are the lines that would notice.
+**A real width is written out from its value.** python lets it start with a zero after
+the flag, reading `{:001}` as the flag and a width of 1, and c++ reads no width that
+starts with one. `{:05}` stands here beside the rest along with a precision and a sign
+because a spec rebuilt from its parts could quietly lose one of them, and these are the
+lines that would notice.
 
 Every arrangement a nought width can be written in is here, because the failure is in
 the build rather than in the output - a spec c++ cannot read never reaches a print.
@@ -26,6 +28,8 @@ def main() -> None:
     print(f"{count:00}")
     print(f"{count:0}")
     print(f"{count:000}")
+    print(f"{count:001}")
+    print(f"{count:+0004}")
     print(f"{count:00d}")
     print(f"{count:>00}")
     print(f"{ratio:00.2f}")
