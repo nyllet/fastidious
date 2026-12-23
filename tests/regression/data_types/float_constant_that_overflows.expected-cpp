@@ -1,0 +1,37 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(float_constant_that_overflows LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(float_constant_that_overflows ${SOURCES})
+
+==== src/float_constant_that_overflows.cpp
+#include "fastidious/format.hpp"
+#include <iostream>
+/** @brief A float constant whose value is too large for a double ... */
+inline const auto OVERFLOWED = 1e+308 * 10;
+inline const auto NEGATIVE = -1e+308 * 10 * 2;
+inline constexpr auto FITS = 1e+300 * 10;
+
+/** @brief Print each constant, and what an overflow does to a comparison ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+std::cout << fastidious::to_string(OVERFLOWED) << " " << fastidious::to_string(NEGATIVE) << " " << fastidious::to_string(FITS) << '\n';
+if (OVERFLOWED > 1e+308 * argc) {
+std::cout << "inf is larger than any double" << '\n';
+}
+
+
+}

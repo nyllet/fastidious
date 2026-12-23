@@ -34,6 +34,7 @@
 #include "symbol.hpp"
 #include "symbol_table.hpp"
 #include "location.hh"
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -276,6 +277,39 @@ std::unique_ptr<ir::ExpressionNode> cloneAsIrCondition(const ExpressionNode& exp
 
 namespace {
 
+   /** A float constant's value, worked out as c++ will; nothing where it cannot be. */
+   std::optional<double> floatValueOf(const ExpressionNode& value) {
+      if (const auto* const number = dynamic_cast<const NumberExpr*>(&value); number != nullptr) {
+         return std::visit([](auto held) { return static_cast<double>(held); }, number->getNumber());
+      }
+      if (const auto* const unary = dynamic_cast<const UnaryExpr*>(&value);
+          unary != nullptr && unary->getOperation() == UnaryOperation::Minus) {
+         const std::optional<double> operand = floatValueOf(*unary->getExpression());
+         return operand.has_value() ? std::optional<double>(-*operand) : std::nullopt;
+      }
+      const auto* const binary = dynamic_cast<const BinaryExpr*>(&value);
+      if (binary == nullptr) {
+         return std::nullopt;
+      }
+      const std::optional<double> left = floatValueOf(*binary->getLeftExpression());
+      const std::optional<double> right = floatValueOf(*binary->getRightExpression());
+      if (!left.has_value() || !right.has_value()) {
+         return std::nullopt;
+      }
+      switch (binary->getOperation()) {
+         case BinaryOperation::Plus:
+            return *left + *right;
+         case BinaryOperation::Minus:
+            return *left - *right;
+         case BinaryOperation::Star:
+            return *left * *right;
+         case BinaryOperation::Slash:
+            return *left / *right;
+         default:
+            return std::nullopt;
+      }
+   }
+
    /** Whether the value is written out rather than worked out while the program runs. */
    bool isWrittenOut(const ExpressionNode* value) {
       if (value == nullptr) {
@@ -301,6 +335,11 @@ namespace {
          if ((operation == BinaryOperation::Power || operation == BinaryOperation::Modulo
               || operation == BinaryOperation::FloorDivide)
              && !binary->getType().is(BuiltinType::Int)) {
+            return false;
+         }
+         //python's float overflows to inf, where a c++ constant expression may not
+         if (const std::optional<double> answered = floatValueOf(*binary);
+             binary->getType().is(BuiltinType::Float) && answered.has_value() && !std::isfinite(*answered)) {
             return false;
          }
          return isWrittenOut(binary->getLeftExpression()) && isWrittenOut(binary->getRightExpression());
