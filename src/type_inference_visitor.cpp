@@ -629,21 +629,52 @@ void TypeInferenceVisitor::validateElementAssignment(const NameExpr& target, con
    if (symbol == nullptr) {
       return;
    }
-   const Type container = symbol->getType();
-   const std::string& name = target.getName();
+   validateWriteInto(symbol->getType(), "'" + target.getName() + "'", target.getSubscript()->getType(), assigned, loc);
+}
+
+/**
+ * @brief Refuses writing into 'grid[0][1]' what python would refuse, as for 'grid[0]'.
+ *
+ * The question is about what holds the element, which is 'grid[0]' here: the messages
+ * call it an element of the name the subscripts are taken of.
+ */
+void TypeInferenceVisitor::validateElementOfAnElementAssignment(const SubscriptExpr& target, const Type& assigned,
+                                                                const yy::location& loc) {
+   const ExpressionNode* const named = target.namedContainer();
+   std::string root = "it";
+   if (const auto* const name = dynamic_cast<const NameExpr*>(named); name != nullptr) {
+      root = name->getName();
+   } else if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(named); access != nullptr) {
+      const auto* const owner = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+      if (owner != nullptr && field != nullptr) {
+         root = owner->getName() + "." + field->getName();
+      }
+   }
+   validateWriteInto(target.getContainer()->getType(), "an element of '" + root + "'", target.getIndex()->getType(),
+                     assigned, loc);
+}
+
+/**
+ * @brief Refuses writing an element python would refuse, of a container 'what' describes.
+ *
+ * 'given' is the type of the index or key the element is written at.
+ */
+void TypeInferenceVisitor::validateWriteInto(const Type& container, const std::string& what, const Type& given,
+                                             const Type& assigned, const yy::location& loc) {
    //python raises TypeError for all three of these, so there is no element to check:
    //what is wrong is the assignment itself
    if (container.is(BuiltinType::Str)) {
-      report_error(loc, "'" + name + "' is a str, which cannot be changed in place - build a new one instead");
+      report_error(loc, what + " is a str, which cannot be changed in place - build a new one instead");
       return;
    }
    if (container.is(BuiltinType::Tuple)) {
-      report_error(
-         loc, "'" + name + "' is a tuple, whose contents are fixed when it is built - use a list if it has to change");
+      report_error(loc,
+                   what + " is a tuple, whose contents are fixed when it is built - use a list if it has to change");
       return;
    }
    if (container.is(BuiltinType::Set)) {
-      report_error(loc, "'" + name + "' is a set, which has no positions - use add() to put a value in");
+      report_error(loc, what + " is a set, which has no positions - use add() to put a value in");
       return;
    }
    //a list is indexed by position, which is an int; a dict by whatever its keys are
@@ -658,21 +689,20 @@ void TypeInferenceVisitor::validateElementAssignment(const NameExpr& target, con
    }
    const Type index = isDict && !holds.empty() ? holds.front() : Type(BuiltinType::Int);
    const Type element = isDict ? (holds.size() > 1 ? holds.back() : Type()) : (holds.empty() ? Type() : holds.front());
-   const Type given = target.getSubscript()->getType();
    if (!fitsDeclaredType(index, given)) {
-      report_error(loc, "'" + name + "' is indexed by " + describeWithArticle(index) + ", so "
-                           + describeWithArticle(given) + " cannot be used");
+      report_error(loc, what + " is indexed by " + describeWithArticle(index) + ", so " + describeWithArticle(given)
+                           + " cannot be used");
       return;
    }
    const std::string ends = current_symbol_table->classThatEndsIn(element);
    if (!ends.empty()) {
-      report_error(loc, "nothing can be assigned over an element of '" + name + "': it holds a '" + ends
+      report_error(loc, "nothing can be assigned over an element of " + what + ": it holds a '" + ends
                            + "', which ends with a destructor, so there is nothing to assign over one with");
       return;
    }
    if (!fitsDeclaredType(element, assigned)) {
       report_error(loc, std::string("incompatible types in assignment: '") + describe(assigned)
-                           + "' cannot be stored in '" + name + "', which holds " + describeWithArticle(element));
+                           + "' cannot be stored in " + what + ", which holds " + describeWithArticle(element));
    }
 }
 
@@ -966,6 +996,20 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    }
    const Type held = annotation.is(BuiltinType::Unknown) ? asn->getLeftExpression()->getType() : annotation;
    refuseSlicing(held.is(BuiltinType::Unknown) ? assigned : held, *asn->getRightExpression(), asn->getLocation());
+   if (const auto* const element = dynamic_cast<const SubscriptExpr*>(asn->getLeftExpression()); element != nullptr) {
+      //the subscripts read on the way to the element are walked as any read is; the
+      //name they start from is changed rather than read, and the last subscript is
+      //the write the checks below are about
+      const ExpressionNode* const named = element->namedContainer();
+      const NameExpr* const enclosingTarget = changeTargetBeingWalked;
+      changeTargetBeingWalked = dynamic_cast<const NameExpr*>(named);
+      element->getContainer()->accept(this);
+      changeTargetBeingWalked = enclosingTarget;
+      element->getIndex()->accept(this);
+      noteChangeInPlace(named);
+      validateElementOfAnElementAssignment(*element, assigned, asn->getLocation());
+      return;
+   }
    //a subscripted target is an element rather than the name itself - 'scores["a"] = 4'
    //says nothing about what 'scores' is, and everything about what it holds
    const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());

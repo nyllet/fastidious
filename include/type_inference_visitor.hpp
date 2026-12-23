@@ -330,5 +330,9 @@ private:
    void refuseSecondNameForWhatEnds(const AssignStatementNode& assignment, const NameExpr& target);
    void validateListOfWhatEnds(const ListExpr& literal);
    void validateElementAssignment(const NameExpr& target, const Type& assigned, const yy::location& loc);
+   void validateWriteInto(const Type& container, const std::string& what, const Type& given, const Type& assigned,
+                          const yy::location& loc);
+   void validateElementOfAnElementAssignment(const SubscriptExpr& target, const Type& assigned,
+                                             const yy::location& loc);
    void validateTupleAssignment(const yy::location& loc, const Type& annotation, const Type& assigned);
 };

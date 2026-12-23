@@ -36,11 +36,14 @@ namespace ir {
       std::set<std::string> getSourceIncludes() const override;
       Type getType() const override;
       bool isUsingCommandLineArguments() const override;
+      void setSubscriptCreates();
+      bool subscriptCreates() const;
 
    private:
       std::unique_ptr<ExpressionNode> myContainer;
       std::unique_ptr<ExpressionNode> myIndex;
       Type myType;
+      bool myCreates {false};
    };
 
 }
@@ -61,6 +64,8 @@ public:
    const ExpressionNode* getContainer() const;
    const ExpressionNode* getIndex() const;
    Type getType() const override;
+   /** The name or attribute the subscripts are taken of, or nullptr where it is a value with no name. */
+   const ExpressionNode* namedContainer() const;
 
 private:
    std::unique_ptr<ExpressionNode> myContainer;

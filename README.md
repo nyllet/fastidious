@@ -426,7 +426,8 @@ ASCII), the list methods `append`, `extend`, `insert`, `pop`, `remove`, `index`,
 container being false
 (an optional too, when what it holds is), a subscript of anything that has elements - a
 name, a literal such as `"abc"[i]`, a call such as `line.split()[0]` or another subscript
-such as `grid[1][0]` - read with `at()`, which raises as python does,
+such as `grid[1][0]` - read with `at()`, which raises as python does, and an element of
+an element written into, as in `grid[0][1] = value`,
 `str | None` as `std::optional` with `is None` and a `None` default, `import`
 (fastidious follows the import graph and transpiles the whole project),
 comments carried through to the output, and generated code that compiles
@@ -440,7 +441,7 @@ a nested function that calls itself or is a generator,
 `async` and `await`, which are to be written with c++26's `std::execution` once a
 standard library ships it,
 every decorator but `@staticmethod`, deriving from more than one class,
-slicing, assigning to or deleting an element of an element, ordering lists, tuples
+slicing, deleting an element of an element, `+=` and the rest into any element, ordering lists, tuples
 and objects, joining two lists or two tuples, repeating a tuple, the difference of
 two sets, and most of the standard library.
 

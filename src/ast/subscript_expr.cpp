@@ -18,6 +18,7 @@
 
 #include "ast/subscript_expr.hpp"
 #include "ast/expression_node.hpp"
+#include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
@@ -56,6 +57,14 @@ namespace ir {
 
    Type SubscriptExpr::getType() const {
       return myType;
+   }
+
+   void SubscriptExpr::setSubscriptCreates() {
+      myCreates = true;
+   }
+
+   bool SubscriptExpr::subscriptCreates() const {
+      return myCreates;
    }
 
    bool SubscriptExpr::isUsingCommandLineArguments() const {
@@ -100,4 +109,15 @@ std::unique_ptr<ir::ExpressionNode> SubscriptExpr::cloneAsIr() const {
       return special;
    }
    return std::make_unique<ir::SubscriptExpr>(lowerContainer(), loweredAsAnOwnedString(*myIndex), getType());
+}
+
+const ExpressionNode* SubscriptExpr::namedContainer() const {
+   if (const auto* const inner = dynamic_cast<const SubscriptExpr*>(myContainer.get()); inner != nullptr) {
+      return inner->namedContainer();
+   }
+   if (dynamic_cast<const NameExpr*>(myContainer.get()) != nullptr
+       || dynamic_cast<const MemberAccessExpr*>(myContainer.get()) != nullptr) {
+      return myContainer.get();
+   }
+   return nullptr;
 }

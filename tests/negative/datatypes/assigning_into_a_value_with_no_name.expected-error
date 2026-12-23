@@ -1,0 +1,1 @@
+tests/negative/datatypes/assigning_into_a_value_with_no_name.py:19.5-16 [ERROR] this assigns into a value with no name, so nothing can read what it changed

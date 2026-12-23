@@ -274,8 +274,6 @@ void CodeGeneratingVisitor::visit(const ir::AssignStatementNode* asn) {
       if (asn->hasTypeDeclaration()) {
          writeDeclarationOf(*asn, *target);
       }
-   } else if (dynamic_cast<const ir::MemberAccessExpr*>(asn->getLeftExpression()) == nullptr) {
-      throw std::logic_error("ir::AssignStatementNode is not handled by CodeGeneratingVisitor");
    }
    asn->getLeftExpression()->accept(this);
    //a std::string is empty before anything is assigned to it, so '= ""' on a
@@ -1932,9 +1930,10 @@ void CodeGeneratingVisitor::visit(const ir::NameExpr* ne) {
 void CodeGeneratingVisitor::visit(const ir::SubscriptExpr* se) {
    //at(), as for a subscripted name: python raises for an index or a key that is not there
    se->getContainer()->accept(this);
-   *currentStream.top() << ".at(";
+   const bool creates = se->subscriptCreates();
+   *currentStream.top() << (creates ? "[" : ".at(");
    writeUnwrapped(se->getIndex());
-   *currentStream.top() << ")";
+   *currentStream.top() << (creates ? "]" : ")");
 }
 
 void CodeGeneratingVisitor::visit(const ir::NoneExpr*) {

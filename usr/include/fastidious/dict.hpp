@@ -128,12 +128,12 @@ namespace fastidious {
 
       /** @brief Reads, raising if the key is absent - what python's d[key] does. */
       const V& at(const K& key) const {
-         const auto& byKey = myEntries.template get<1>();
-         const auto found = byKey.find(key);
-         if (found == byKey.end()) {
-            throw std::out_of_range("no such key in dict");
-         }
-         return found->second;
+         return valueAt(key);
+      }
+
+      /** @brief The value to write into, as in python's d[key][i] = x, raising if the key is absent. */
+      V& at(const K& key) {
+         return valueAt(key);
       }
 
       /**
@@ -288,6 +288,16 @@ namespace fastidious {
                    boost::multi_index::sequenced<>,
                    boost::multi_index::hashed_unique< boost::multi_index::member<entry, K, &entry::first>>>>
          myEntries;
+
+      /** @brief The value under a key, raising if there is none. The value is mutable, see entry. */
+      V& valueAt(const K& key) const {
+         const auto& byKey = myEntries.template get<1>();
+         const auto found = byKey.find(key);
+         if (found == byKey.end()) {
+            throw std::out_of_range("no such key in dict");
+         }
+         return found->second;
+      }
    };
 
    /**

@@ -62,7 +62,7 @@ namespace fastidious {
     * enormous unsigned one - so the index arrives signed, which is the whole reason this
     * exists. An index still out of range after counting back throws, as python raises for.
     */
-   template <typename Container> decltype(auto) at(const Container& container, std::ptrdiff_t index) {
+   template <typename Container> decltype(auto) at(Container&& container, std::ptrdiff_t index) {
       const std::ptrdiff_t wanted = index < 0 ? std::ssize(container) + index : index;
       return container.at(static_cast<std::size_t>(wanted));
    }

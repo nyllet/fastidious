@@ -48,6 +48,35 @@ namespace {
       return (base != nullptr && base->lookupMember(name) != nullptr)
           || classTable.lookup_or_insert(loc, name) != nullptr;
    }
+
+   /** Declares what 'self.x = v' sets; false when the target is not an attribute of self. */
+   bool assignsAnAttributeOfSelf(yy::parser* const myparser, SymbolTable* const st, const yy::location& loc,
+                                 const MemberAccessExpr& mae) {
+      const auto* const owner = dynamic_cast<const NameExpr*>(mae.getLeftExpression());
+      const auto* const attribute = dynamic_cast<const NameExpr*>(mae.getRightExpression());
+      if (owner == nullptr || attribute == nullptr || owner->getName() != "self") {
+         return false;
+      }
+      const std::string& leftName(owner->getName());
+      const std::string& rightName(attribute->getName());
+      SymbolTable* class_table = st->getClosestClass();
+      if (class_table == nullptr) {
+         myparser->error(loc, "'" + leftName + "." + rightName
+                                 + "' is set outside a class, and only a method has an object of its class "
+                                   "to call 'self'");
+         return true;
+      }
+      //'self.d[k] = v' writes into what the attribute already holds and declares
+      //nothing, so inserting the name here would make an attribute out of a typo
+      //and leave the rule that asks whether the class has one with nothing to say
+      if (attribute->getSubscript() != nullptr) {
+         return true;
+      }
+      if (!declaredUnlessInherited(*class_table, loc, rightName)) {
+         myparser->error(loc, std::string("failed to insert ") + rightName + " into symbol table");
+      }
+      return true;
+   }
 }
 
 AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable* const st, const yy::location& loc,
@@ -83,35 +112,14 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
       sym->bindText(text == nullptr ? nullptr : &text->getString());
       return;
    }
-   if (dynamic_cast<const MemberAccessExpr*>(leftExpression.get()) != nullptr) {
-      const MemberAccessExpr* mae = dynamic_cast<const MemberAccessExpr*>(leftExpression.get());
-      if (dynamic_cast<const NameExpr*>(mae->getLeftExpression()) != nullptr
-          && dynamic_cast<const NameExpr*>(mae->getRightExpression()) != nullptr) {
-         const std::string& leftName(dynamic_cast<const NameExpr*>(mae->getLeftExpression())->getName());
-         const std::string& rightName(dynamic_cast<const NameExpr*>(mae->getRightExpression())->getName());
-         if (leftName == "self") {
-            SymbolTable* class_table = st->getClosestClass();
-            if (class_table == nullptr) {
-               myparser->error(loc, "'" + leftName + "." + rightName
-                                       + "' is set outside a class, and only a method has an object of its class "
-                                         "to call 'self'");
-               return;
-            }
-            //'self.d[k] = v' writes into what the attribute already holds and declares
-            //nothing, so inserting the name here would make an attribute out of a typo
-            //and leave the rule that asks whether the class has one with nothing to say
-            if (dynamic_cast<const NameExpr*>(mae->getRightExpression())->getSubscript() != nullptr) {
-               return;
-            }
-            if (!declaredUnlessInherited(*class_table, loc, rightName)) {
-               myparser->error(loc, std::string("failed to insert ") + rightName + " into symbol table");
-            }
-            return;
-         }
-      }
+   if (const auto* const mae = dynamic_cast<const MemberAccessExpr*>(leftExpression.get());
+       mae != nullptr && assignsAnAttributeOfSelf(myparser, st, loc, *mae)) {
+      return;
    }
-   if (dynamic_cast<const SubscriptExpr*>(leftExpression.get()) != nullptr) {
-      myparser->error(loc, "assigning to an element of an element, as in 'grid[0][1] = value', is not supported yet");
+   if (const auto* const element = dynamic_cast<const SubscriptExpr*>(leftExpression.get()); element != nullptr) {
+      if (element->namedContainer() == nullptr) {
+         myparser->error(loc, "this assigns into a value with no name, so nothing can read what it changed");
+      }
       return;
    }
    myparser->error(loc, "illegal lvalue in assignment");
@@ -247,6 +255,12 @@ namespace ir {
       if (reached != nullptr && field != nullptr && field->getSubscript() != nullptr
           && access->getAttributeType().is(BuiltinType::Dict)) {
          reached->setSubscriptCreates();
+      }
+      //'grid["a"]["b"] = v' creates the inner entry and reads the outer one
+      const auto* const element = dynamic_cast<const ::SubscriptExpr*>(le);
+      auto* const written = dynamic_cast<SubscriptExpr*>(leftExpression.get());
+      if (written != nullptr && element != nullptr && element->getContainer()->getType().is(BuiltinType::Dict)) {
+         written->setSubscriptCreates();
       }
    }
 

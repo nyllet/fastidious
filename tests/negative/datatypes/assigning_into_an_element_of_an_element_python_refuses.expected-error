@@ -1,0 +1,6 @@
+tests/negative/datatypes/assigning_into_an_element_of_an_element_python_refuses.py:21.5-15 [ERROR] an element of 'words' is a str, which cannot be changed in place - build a new one instead
+tests/negative/datatypes/assigning_into_an_element_of_an_element_python_refuses.py:23.5-15 [ERROR] an element of 'pairs' is a tuple, whose contents are fixed when it is built - use a list if it has to change
+tests/negative/datatypes/assigning_into_an_element_of_an_element_python_refuses.py:25.5-14 [ERROR] an element of 'sets' is a set, which has no positions - use add() to put a value in
+tests/negative/datatypes/assigning_into_an_element_of_an_element_python_refuses.py:27.5-14 [ERROR] incompatible types in assignment: 'str' cannot be stored in an element of 'grid', which holds an 'int'
+tests/negative/datatypes/assigning_into_an_element_of_an_element_python_refuses.py:28.5-16 [ERROR] an element of 'grid' is indexed by an 'int', so a 'str' cannot be used
+tests/negative/datatypes/assigning_into_an_element_of_an_element_python_refuses.py:30.5-17 [ERROR] an element of 'table' is indexed by a 'str', so an 'int' cannot be used

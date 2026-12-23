@@ -305,6 +305,12 @@ namespace {
  * the name the statement declares; a subscripted one never is.
  */
 void SemanticValidator::validateSubscriptedTarget(const AssignStatementNode& assignment) {
+   //'grid[0][1] = v' reads grid[0] on the way to the element it writes
+   if (const auto* const element = dynamic_cast<const SubscriptExpr*>(assignment.getLeftExpression());
+       element != nullptr) {
+      element->accept(this);
+      return;
+   }
    const auto* const subscripted = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
    if (subscripted == nullptr || subscripted->getSubscript() == nullptr) {
       return;
