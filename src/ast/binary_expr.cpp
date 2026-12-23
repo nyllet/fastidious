@@ -510,16 +510,24 @@ namespace {
  * false, about the widths rather than about the program. Both values are known here
  * and python answers from the values, so the answer is what is written.
  *
- * Only where the two widths differ: '5 == 5' and a comparison of two wide constants
- * each say what the author said, and c++ reads both of those quite happily. It is the
- * same boundary the arithmetic below draws - worked out where it must be, and left
- * alone everywhere else.
+ * A side that is a constant '&' or '|' is the same story told by the bits: gcc reads
+ * them and reports '(x | 711) != 3' as always true.
+ *
+ * Only there: '5 == 5' and a comparison of two wide constants each say what the author
+ * said, and c++ reads both of those quite happily. It is the same boundary the
+ * arithmetic below draws - worked out where it must be, and left alone everywhere else.
  */
 std::unique_ptr<ir::ExpressionNode> BinaryExpr::loweredConstantComparison() const {
    const ConstantNumber left = wholeNumberValueOf(*leftExpression);
    const ConstantNumber right = wholeNumberValueOf(*rightExpression);
+   const auto combinesBits = [](const ExpressionNode& side) {
+      const auto* const binary = dynamic_cast<const BinaryExpr*>(&side);
+      return binary != nullptr
+          && (binary->getOperation() == BinaryOperation::BitAnd || binary->getOperation() == BinaryOperation::BitOr);
+   };
    if (!left.isConstant || !right.isConstant || left.overflowed || right.overflowed
-       || left.exceededInt == right.exceededInt) {
+       || (left.exceededInt == right.exceededInt && !combinesBits(*leftExpression)
+           && !combinesBits(*rightExpression))) {
       return nullptr;
    }
    const std::optional<bool> answered = comparedConstants(myOperation, left.value, right.value);

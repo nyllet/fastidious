@@ -1,0 +1,45 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(constant_bitwise_comparison LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(constant_bitwise_comparison ${SOURCES})
+
+==== src/constant_bitwise_comparison.cpp
+#include <iostream>
+#include <string>
+/** @brief A comparison of a constant '&' or '|' with a number ... */
+std::string said(bool answer);
+
+inline constexpr auto EITHER = true;
+inline constexpr auto BOTH = true;
+inline constexpr auto SAME = true;
+/** @brief The answer in words, the same in both languages ... */
+std::string said(bool answer) {
+if (answer) {
+return "true";
+}
+
+return "false";
+
+}
+
+
+/** @brief Print each answer ... */
+int main() {
+std::cout << said(EITHER) << " " << said(BOTH) << " " << said(SAME) << '\n';
+
+}
