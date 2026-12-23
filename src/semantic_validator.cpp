@@ -311,6 +311,14 @@ void SemanticValidator::validateSubscriptedTarget(const AssignStatementNode& ass
       element->accept(this);
       return;
    }
+   if (const auto* const attribute = dynamic_cast<const MemberAccessExpr*>(assignment.getLeftExpression());
+       attribute != nullptr) {
+      const auto* const field = dynamic_cast<const NameExpr*>(attribute->getRightExpression());
+      if (field != nullptr && field->getSubscript() != nullptr) {
+         field->getSubscript()->accept(this);
+      }
+      return;
+   }
    const auto* const subscripted = dynamic_cast<const NameExpr*>(assignment.getLeftExpression());
    if (subscripted == nullptr || subscripted->getSubscript() == nullptr) {
       return;
@@ -3517,6 +3525,10 @@ void SemanticValidator::visit(const MemberAccessExpr* mae) {
    mae->getLeftExpression()->accept(this);
    reachedReceiverBeingWalked = enclosingReached;
    receiverBeingWalked = enclosingReceiver;
+   if (const auto* const field = dynamic_cast<const NameExpr*>(mae->getRightExpression());
+       field != nullptr && field->getSubscript() != nullptr) {
+      field->getSubscript()->accept(this);
+   }
    //the right hand side names an attribute of the object on the left, not something in
    //the current scope, so it cannot be checked as a plain name. Whether the class has
    //it is asked in TypeInferenceVisitor, the receiver's type being what names the class
