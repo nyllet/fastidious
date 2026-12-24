@@ -26,6 +26,7 @@
 #include "ast/name_expr.hpp"
 #include "ast/parameter_list.hpp"
 #include "ast/parameter_node.hpp"
+#include "ast/statement_list.hpp"
 #include "symbol_table.hpp"
 #include "builtin_types.hpp"
 #include "builtins.hpp"
@@ -535,8 +536,12 @@ namespace ir {
       return name == "__exit__" || name == "__del__";
    }
 
-   void FunctionDefNode::appendToBody(std::unique_ptr<StatementNode> statement) {
-      myStatements->append(std::move(statement));
+   void FunctionDefNode::runAfterwards(std::unique_ptr<StatementList> enter) {
+      auto body = std::make_unique<StatementList>();
+      body->setSymbolTable(myStatements->getSymbolTable());
+      body->append(std::make_unique<Block>(std::move(myStatements)));
+      body->append(std::make_unique<Block>(std::move(enter)));
+      myStatements = std::move(body);
    }
 
    bool FunctionDefNode::isPrivate() const {

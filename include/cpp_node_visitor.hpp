@@ -22,6 +22,7 @@ namespace ir {
    class ArgumentListNode;
    class AssignStatementNode;
    class BinaryExpr;
+   class Block;
    class BoolExpr;
    class CallExpr;
    class ClassDef;
@@ -127,6 +128,7 @@ protected:
    virtual void visit(const ir::YieldStatement*) = 0;
    virtual void visit(const ir::SetExpr*) = 0;
    virtual void visit(const ir::StatementList*) = 0;
+   virtual void visit(const ir::Block*) = 0;
    virtual void visit(const ir::StringExpr*) = 0;
    virtual void visit(const ir::TupleExpr*) = 0;
    virtual void visit(const ir::LambdaExpr*) = 0;

@@ -2227,6 +2227,14 @@ void CodeGeneratingVisitor::visit(const ir::SetExpr* se) {
    *currentStream.top() << "}";
 }
 
+void CodeGeneratingVisitor::visit(const ir::Block* block) {
+   *currentStream.top() << "{\n";
+   SymbolTable* const enclosing = std::exchange(current_symbol_table, block->getStatements()->getSymbolTable());
+   block->getStatements()->accept(this);
+   current_symbol_table = enclosing;
+   *currentStream.top() << "}";
+}
+
 void CodeGeneratingVisitor::visit(const ir::StatementList* sl) {
    for (const auto& item : sl->getStatements()) {
       item->accept(this);

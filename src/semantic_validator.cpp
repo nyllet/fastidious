@@ -3222,21 +3222,15 @@ void SemanticValidator::validateLifetimeDunder(const FunctionDefNode& fdn) {
    }
    for (const auto& statement : fdn.getStatements()->getStatements()) {
       const auto* const returned = dynamic_cast<const ReturnStatement*>(statement.get());
-      if (returned != nullptr) {
-         const auto* const name = dynamic_cast<const NameExpr*>(returned->getExpression());
-         if (name == nullptr || name->getName() != "self") {
-            report_error(returned->getLocation(),
-                         "__enter__ has to return self here, or return nothing. The with variable "
-                         "is the object itself, built where the block begins, so there is nowhere "
-                         "for a different object to go");
-         }
+      if (returned == nullptr) {
          continue;
       }
-      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement.get());
-      if (assignment != nullptr && dynamic_cast<const NameExpr*>(assignment->getLeftExpression()) != nullptr) {
-         report_error(assignment->getLocation(),
-                      "__enter__ cannot declare a variable of its own here. Its body is run by the "
-                      "constructor, which has no scope to put one in - assign to self instead");
+      const auto* const name = dynamic_cast<const NameExpr*>(returned->getExpression());
+      if (name == nullptr || name->getName() != "self") {
+         report_error(returned->getLocation(),
+                      "__enter__ has to return self here, or return nothing. The with variable "
+                      "is the object itself, built where the block begins, so there is nowhere "
+                      "for a different object to go");
       }
    }
 }

@@ -25,6 +25,7 @@
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
 #include "ast/return_statement.hpp"
+#include "ast/statement_list.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
@@ -336,12 +337,15 @@ namespace {
          std::unique_ptr<ir::FunctionDefNode> method = i->cloneAsIrFunctionDef();
          if (enterMethod != nullptr && method->isConstructor()) {
             collectMemberVariables(enterMethod->getStatements(), base, members);
+            auto entered = std::make_unique<ir::StatementList>();
+            entered->setSymbolTable(enterMethod->getStatements()->getSymbolTable());
             for (const auto& statement : enterMethod->getStatements()->getStatements()) {
                if (isReturnOfSelf(statement.get())) {
                   continue;   //a constructor has nothing to return; the object IS self
                }
-               method->appendToBody(statement->cloneAsIr());
+               entered->append(statement->cloneAsIr());
             }
+            method->runAfterwards(std::move(entered));
          }
          lowered->push_back(std::move(method));
       }

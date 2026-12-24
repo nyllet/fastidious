@@ -94,8 +94,13 @@ namespace ir {
       /** Whether this is __str__ or __repr__, written as the class's operator<<. */
       bool isStreamOperator() const;
       void setStreamOperator(bool);
-      /** Statements from __enter__, run by the constructor after __init__'s own. */
-      void appendToBody(std::unique_ptr<StatementNode>);
+      /**
+       * @brief Run __enter__'s statements after __init__'s own.
+       *
+       * Each body is put in a block of its own, since python gives each method its
+       * own locals and the two may well declare the same name.
+       */
+      void runAfterwards(std::unique_ptr<StatementList> enter);
       /** The base a constructor builds before its body runs, or empty. */
       const std::string& getBaseName() const;
       const ArgumentListNode* getBaseArguments() const;

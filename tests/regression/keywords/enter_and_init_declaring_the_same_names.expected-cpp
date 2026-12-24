@@ -1,0 +1,97 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(enter_and_init_declaring_the_same_names LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(enter_and_init_declaring_the_same_names ${SOURCES})
+
+==== include/Counter.hpp
+#pragma once
+
+#include <utility>
+#include <vector>
+
+/** @brief Count something when the block is entered ... */
+class Counter {
+public:
+/** @brief Remember the values ... */
+explicit Counter(const std::vector<int>& values_);
+
+/** @brief Say what was counted ... */
+~Counter();
+
+
+Counter(const Counter&) = delete;
+Counter& operator=(const Counter&) = delete;
+Counter(Counter&& other) noexcept : values(std::move(other.values)), total(std::move(other.total)), moved_from(std::exchange(other.moved_from, true)) {}
+Counter& operator=(Counter&&) = delete;
+std::vector<int> values;
+int total;
+
+private:
+bool moved_from {false};
+};
+
+==== src/classes/Counter.cpp
+#include "Counter.hpp"
+#include "fastidious/arithmetic.hpp"
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+Counter::Counter(const std::vector<int>& values_) {
+{
+auto running = static_cast<int>(std::ssize(values_));
+this->values = values_;
+this->total = running;
+}
+{
+auto values__ = this->values;
+auto running = fastidious::sum(values__);
+if (running > 3) {
+constexpr auto extra = 1;
+this->total = running + extra;
+}
+
+}
+
+}
+
+Counter::~Counter() {
+if (moved_from) {
+return;
+}
+std::cout << "counted " << std::to_string(this->total) << '\n';
+
+}
+
+==== src/enter_and_init_declaring_the_same_names.cpp
+#include "Counter.hpp"
+#include <iostream>
+#include <string>
+#include <vector>
+/** @brief __init__ and __enter__ declaring the same names ... */
+
+/** @brief Count inside a block ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+{
+Counter counter{std::vector<int>{argc, 2, 3}};
+std::cout << "inside, total is " << std::to_string(counter.total) << '\n';
+}
+
+
+}

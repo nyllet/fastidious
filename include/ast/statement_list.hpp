@@ -47,6 +47,20 @@ namespace ir {
       std::vector<std::unique_ptr<StatementNode>> myStatements;
       SymbolTable* mySymbolTable {nullptr};
    };
+
+   /** Statements written inside a pair of braces of their own, with no python statement as their twin. */
+   class Block : public StatementNode {
+   public:
+      explicit Block(std::unique_ptr<StatementList> statements);
+      void accept(CodeGeneratingVisitor*) const override;
+      std::set<std::string> getSourceIncludes() const override;
+      const StatementList* getStatements() const;
+      bool isUsingCommandLineArguments() const override;
+      bool needsStatementTerminator() const override;
+
+   private:
+      std::unique_ptr<StatementList> myStatements;
+   };
 }
 
 class StatementList : public FastidiousAbstractSyntaxNode {

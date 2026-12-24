@@ -42,6 +42,7 @@ namespace ir {
    class ArgumentListNode;
    class AssignStatementNode;
    class BinaryExpr;
+   class Block;
    class BoolExpr;
    class CallExpr;
    class ClassDef;
@@ -150,6 +151,7 @@ public:
    void visit(const ir::YieldStatement*) override;
    void visit(const ir::SetExpr*) override;
    void visit(const ir::StatementList*) override;
+   void visit(const ir::Block*) override;
    void visit(const ir::StringExpr*) override;
    void visit(const ir::TupleExpr*) override;
    void visit(const ir::LambdaExpr*) override;

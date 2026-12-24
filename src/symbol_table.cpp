@@ -388,10 +388,32 @@ std::string SymbolTable::generatedNameFor(std::string_view name, const SymbolTab
    if (body == nullptr) {
       return generated;
    }
-   while (body->declaresGeneratedName(generated)) {
+   const SymbolTable* const constructor = scope->constructorBesideEnter();
+   while (body->declaresGeneratedName(generated)
+          || (constructor != nullptr && constructor->declaresGeneratedParameter(generated))) {
       generated += '_';
    }
    return generated;
+}
+
+const SymbolTable* SymbolTable::constructorBesideEnter() const {
+   const SymbolTable* method = this;
+   while (method->parent_ != nullptr && !method->parent_->isClass) {
+      method = method->parent_;
+   }
+   if (method->parent_ == nullptr || method->table_name_ != "__enter__") {
+      return nullptr;
+   }
+   const auto& methods = method->parent_->children_;
+   const auto found = std::ranges::find_if(methods, [](const auto& inner) { return inner->table_name_ == "__init__"; });
+   return found == methods.end() ? nullptr : found->get();
+}
+
+bool SymbolTable::declaresGeneratedParameter(std::string_view generated) const {
+   return std::ranges::any_of(symbols_, [this, generated](const auto& entry) {
+      //self is written as this, not as a parameter
+      return entry.second->isParameter() && entry.first != "self" && generatedNameFor(entry.first, this) == generated;
+   });
 }
 
 std::string SymbolTable::classNameProblem(std::string_view name) {

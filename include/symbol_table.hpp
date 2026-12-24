@@ -129,7 +129,8 @@ public:
     * c++ puts a class's members in scope inside a member function where python does
     * not, so a parameter named after the attribute it sets would shadow it although
     * the python keeps the two apart. The member keeps the python name, 'self.x' having
-    * to reach it, so it is the local that gives way.
+    * to reach it, so it is the local that gives way. One of __enter__'s gives way to
+    * __init__'s parameters as well, the constructor holding both bodies.
     */
    static std::string generatedNameFor(std::string_view name, const SymbolTable* scope);
    static bool isPrivateName(std::string_view name);
@@ -147,6 +148,10 @@ public:
 
 private:
    [[nodiscard]] const SymbolTable* findClassBelow(const std::string& name) const;
+   /** __init__'s scope where this one is __enter__'s or inside it, since the constructor runs both. */
+   [[nodiscard]] const SymbolTable* constructorBesideEnter() const;
+   /** Whether one of this scope's parameters is written under this name in the c++. */
+   [[nodiscard]] bool declaresGeneratedParameter(std::string_view generated) const;
    static bool has_errors_;
    /** Whether this scope, or any scope inside it, declares the name. */
    [[nodiscard]] bool declaresAtOrBelow(const std::string& name) const;

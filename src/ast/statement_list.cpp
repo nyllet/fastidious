@@ -216,6 +216,31 @@ namespace ir {
    }
 }
 
+namespace ir {
+   Block::Block(std::unique_ptr<StatementList> statements) : myStatements(std::move(statements)) {
+   }
+
+   void Block::accept(CodeGeneratingVisitor* cv) const {
+      cv->visit(this);
+   }
+
+   std::set<std::string> Block::getSourceIncludes() const {
+      return myStatements->getSourceIncludes();
+   }
+
+   const StatementList* Block::getStatements() const {
+      return myStatements.get();
+   }
+
+   bool Block::isUsingCommandLineArguments() const {
+      return myStatements->isUsingCommandLineArguments();
+   }
+
+   bool Block::needsStatementTerminator() const {
+      return false;
+   }
+}
+
 void StatementList::setSymbolTable(SymbolTable* st) {
    mySymbolTable = st;
 }
