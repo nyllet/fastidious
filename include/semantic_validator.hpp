@@ -209,7 +209,7 @@ public:
    void validateSubscriptedTarget(const AssignStatementNode& assignment);
    void refuseSecondDeclaration(const AssignStatementNode& assignment, std::set<std::string>& declared,
                                 const std::string& where);
-   void refuseParametersNothingUses(const FunctionDefNode& function, bool isExit);
+   void refuseParametersNothingUses(const FunctionDefNode& function);
    void refuseEndlessRecursion(const FunctionDefNode& function);
    void refuseComparisonOfConstants(const BinaryExpr& be);
    void refuseCallOfSomethingThatIsNotAFunction(const CallExpr&);

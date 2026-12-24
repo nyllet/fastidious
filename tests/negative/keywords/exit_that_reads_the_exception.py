@@ -33,7 +33,7 @@ class Guard:
         print('entered ' + self.name)
         return self
 
-    def __exit__(self, kind: object, value: object, trace: object) -> None:
+    def __exit__(self, kind: object, _value: object, _trace: object) -> None:
         """Announce the end of the block, and say what ended it"""
         print('left ' + self.name + ' because of ' + str(kind))
 

@@ -27,7 +27,7 @@ class Forgiving:
         print('entered ' + self.name)
         return self
 
-    def __exit__(self, kind: object, value: object, trace: object) -> bool:
+    def __exit__(self, _kind: object, _value: object, _trace: object) -> bool:
         """Swallow anything that went wrong"""
         print('left ' + self.name)
         return True

@@ -1,0 +1,3 @@
+tests/negative/keywords/exit_with_parameters_nothing_uses.py:23.24-27 [ERROR] 'kind' is a parameter of '__exit__' that nothing in it uses: python requires it, so rename it '_kind' to say so on purpose
+tests/negative/keywords/exit_with_parameters_nothing_uses.py:23.38-42 [ERROR] 'value' is a parameter of '__exit__' that nothing in it uses: python requires it, so rename it '_value' to say so on purpose
+tests/negative/keywords/exit_with_parameters_nothing_uses.py:23.53-57 [ERROR] 'trace' is a parameter of '__exit__' that nothing in it uses: python requires it, so rename it '_trace' to say so on purpose

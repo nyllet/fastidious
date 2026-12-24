@@ -2555,11 +2555,9 @@ void SemanticValidator::refuseLoopVariablesNothingReads(const ForStatementNode& 
  * because that is how both languages say a parameter is there to be ignored, and such
  * a one is generated '[[maybe_unused]]'.
  */
-void SemanticValidator::refuseParametersNothingUses(const FunctionDefNode& function, bool isExit) {
+void SemanticValidator::refuseParametersNothingUses(const FunctionDefNode& function) {
    const ParameterList* const parameters = function.getParameters();
-   //__exit__'s three vanish into a destructor that takes nothing, so nothing can use
-   //them and python requires them anyway
-   if (parameters == nullptr || isExit) {
+   if (parameters == nullptr) {
       return;
    }
    for (const auto& parameter : parameters->getParameters()) {
@@ -2577,8 +2575,11 @@ void SemanticValidator::refuseParametersNothingUses(const FunctionDefNode& funct
          continue;
       }
       if (!namesUsed.contains(name)) {
+         //python hands __exit__ its three whether they are read or not
+         const std::string remedy
+            = function.getName() == "__exit__" ? "python requires it, so rename it '_" : "drop it, or rename it '_";
          report_error(parameter->getLocation(), "'" + name + "' is a parameter of '" + function.getName()
-                                                   + "' that nothing in it uses: drop it, or rename it '_" + name
+                                                   + "' that nothing in it uses: " + remedy + name
                                                    + "' to say so on purpose");
       }
    }
@@ -3005,7 +3006,7 @@ void SemanticValidator::visit(const FunctionDefNode* fdn) {
    permitBaseInitialiser(*fdn);
    fdn->getStatements()->accept(this);
    refuseMissingBaseInitialiser(*fdn);
-   refuseParametersNothingUses(*fdn, isExit);
+   refuseParametersNothingUses(*fdn);
    refuseEndlessRecursion(*fdn);
    markNamesAssignedMoreThanOnce(*fdn->getStatements());
    refuseScopeThatCanBeReduced();

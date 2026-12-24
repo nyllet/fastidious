@@ -30,7 +30,7 @@ class Announcer:
         print('entered ' + self.name)
         return self
 
-    def __exit__(self, kind: object, value: object, trace: object) -> None:
+    def __exit__(self, _kind: object, _value: object, _trace: object) -> None:
         """Announce the end of the block"""
         print('left ' + self.name)
 
