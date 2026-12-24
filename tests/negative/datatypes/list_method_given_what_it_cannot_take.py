@@ -1,9 +1,8 @@
 """List, set and dict methods given what they cannot take
 
 python raises TypeError for most of these, in the words fastidious borrows, and mypy
-refuses extending a list of int with an int or a list of str in its own. Two are python
-that fastidious has no c++ for yet: index() between a start and an end, and extend()
-of a tuple, which is no range in c++.
+refuses extending a list of int with an int, a list of str or a tuple holding a str in its
+own. One is python that fastidious has no c++ for yet: index() between a start and an end.
 
 The expected diagnostic is checked in beside this file.
 """
@@ -21,7 +20,7 @@ def main() -> None:
     numbers.extend()
     numbers.extend(1)
     numbers.extend(words)
-    numbers.extend((1, 2))
+    numbers.extend((1, 'a'))
     numbers.insert(1)
     numbers.insert('x', 1)
     print(numbers.index(), numbers.index(1, 0), numbers.count())

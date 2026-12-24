@@ -527,6 +527,52 @@ namespace {
       return lowered;
    }
 
+   /**
+    * `list.insert(list.end(), {...})`, the elements of a tuple appended. A tuple is no
+    * range in c++, and its width is known here, so each element is reached by position.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredTupleInsertion(const ExpressionNode& list, const ExpressionNode& tuple) {
+      const Type held = heldByTheReceiver(list.getType());
+      const Type element = held.getParameters().empty() ? Type() : held.getParameters().front();
+      std::unique_ptr<ir::ExpressionList> elements;
+      if (const auto* const literal = dynamic_cast<const TupleExpr*>(&tuple); literal != nullptr) {
+         elements = literal->getElements()->cloneAsIr(element);
+      } else {
+         elements = std::make_unique<ir::ExpressionList>();
+         const std::vector<Type> parts = tuple.getType().getParameters();
+         for (std::size_t at = 0; at < parts.size(); ++at) {
+            std::unique_ptr<ir::ArgumentListNode> reached = std::make_unique<ir::ArgumentListNode>();
+            reached->append(tuple.cloneAsIr());
+            std::unique_ptr<ir::ExpressionNode> part = std::make_unique<ir::CallExpr>(
+               std::make_unique<ir::NameExpr>("std::get<" + std::to_string(at) + ">", parts[at]), std::move(reached));
+            //a braced list refuses the narrowing an int standing for a double is
+            if (element.is(BuiltinType::Float) && parts[at].is(BuiltinType::Int)) {
+               const std::string& named = element.getCppName();
+               std::unique_ptr<ir::ArgumentListNode> widened = std::make_unique<ir::ArgumentListNode>();
+               widened->append(std::move(part));
+               part = std::make_unique<ir::CallExpr>(
+                  runtimeFunction("static_cast<" + (named.empty() ? std::string("double") : named) + ">", element, ""),
+                  std::move(widened));
+            }
+            elements->append(std::move(part));
+         }
+      }
+      auto braced = std::make_unique<ir::ListExpr>(std::move(elements), element);
+      braced->writeAsAnInitializerList();
+      std::unique_ptr<ir::ExpressionNode> end = std::make_unique<ir::CallExpr>(
+         std::make_unique<ir::MemberAccessExpr>(
+            loweredReceiver(list), std::make_unique<ir::NameExpr>("end", BuiltinType::Unknown), BuiltinType::Unknown),
+         std::make_unique<ir::ArgumentListNode>());
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::move(end));
+      arguments->append(std::move(braced));
+      return std::make_unique<ir::CallExpr>(
+         std::make_unique<ir::MemberAccessExpr>(loweredReceiver(list),
+                                                std::make_unique<ir::NameExpr>("insert", BuiltinType::Unknown),
+                                                BuiltinType::Unknown),
+         std::move(arguments));
+   }
+
    std::unique_ptr<ir::ArgumentListNode> loweredExtension(const ExpressionNode& list,
                                                           const ArgumentListNode& arguments) {
       const ExpressionNode* const given = singleArgumentOf(&arguments);
@@ -552,6 +598,10 @@ namespace {
          loweredReceiver(*method.getLeftExpression()), std::make_unique<ir::NameExpr>(member, answered), answered);
       if (arguments == nullptr) {
          return std::make_unique<ir::CallExpr>(std::move(renamed), std::make_unique<ir::ArgumentListNode>());
+      }
+      if (const ExpressionNode* const given = singleArgumentOf(arguments);
+          python == "extend" && given != nullptr && given->getType().is(BuiltinType::Tuple)) {
+         return loweredTupleInsertion(*method.getLeftExpression(), *given);
       }
       return std::make_unique<ir::CallExpr>(
          std::move(renamed),
@@ -1619,6 +1669,9 @@ namespace ir {
 }
 
 std::unique_ptr<ir::ExpressionNode> loweredListExtension(const ExpressionNode& list, const ExpressionNode& added) {
+   if (added.getType().is(BuiltinType::Tuple)) {
+      return loweredTupleInsertion(list, added);
+   }
    std::unique_ptr<ir::ExpressionNode> member = std::make_unique<ir::MemberAccessExpr>(
       list.cloneAsIr(), std::make_unique<ir::NameExpr>("append_range", BuiltinType::Unknown), BuiltinType::Unknown);
    return std::make_unique<ir::CallExpr>(std::move(member), loweredExtension(list, added));

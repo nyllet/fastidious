@@ -1230,6 +1230,40 @@ namespace {
  * python joins or subtracts them it is fastidious that has nothing to write, and a
  * backlog entry names what it waits for.
  */
+namespace {
+
+   /** What a list holds, Unknown where nothing says. */
+   Type elementOf(const Type& list) {
+      return list.getParameters().empty() ? Type() : list.getParameters().front();
+   }
+
+   /** Whether every element of a tuple may stand where the list's elements do. */
+   bool tupleFitsTheList(const Type& list, const Type& tuple) {
+      const Type element = elementOf(list);
+      return std::ranges::all_of(tuple.getParameters(),
+                                 [&](const Type& held) { return fitsDeclaredType(element, held); });
+   }
+
+}
+
+/**
+ * @brief Refuses extending a list with a tuple a call answers, answering whether it did.
+ *
+ * Each element is reached with std::get, so anything but a tuple written out, a name or
+ * an attribute would be worked out once per element.
+ */
+bool TypeInferenceVisitor::refuseTupleWorkedOutPerElement(const ExpressionNode& added) {
+   const ExpressionNode* const tuple = expressionInside(added);
+   const auto* const name = dynamic_cast<const NameExpr*>(tuple);
+   if (dynamic_cast<const TupleExpr*>(tuple) != nullptr || (name != nullptr && name->getSubscript() == nullptr)
+       || dynamic_cast<const MemberAccessExpr*>(tuple) != nullptr) {
+      return false;
+   }
+   report_error(tuple->getLocation(),
+                "python works out this tuple once, and the c++ would once per element: put it in a name first");
+   return true;
+}
+
 void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
    const Type left = be.getLeftExpression()->getType();
    const Type right = be.getRightExpression()->getType();
@@ -1249,11 +1283,17 @@ void TypeInferenceVisitor::refuseOperandsThatDoNotFit(const BinaryExpr& be) {
       return;
    }
    const std::string spelled = spelledOperator(be.getOperation());
-   //mypy's sentence: python would extend the list with whatever it was given
-   if (&be == extensionBeingWalked && left.is(BuiltinType::List) && right.is(BuiltinType::List)) {
+   //python extends the list in place with whatever it was given, a tuple as well
+   if (&be == extensionBeingWalked && left.is(BuiltinType::List)
+       && (right.is(BuiltinType::List) || right.is(BuiltinType::Tuple))) {
+      if (right.is(BuiltinType::Tuple) && tupleFitsTheList(left, right)) {
+         refuseTupleWorkedOutPerElement(*be.getRightExpression());
+         return;
+      }
+      //mypy's sentence
       report_error(be.getLocation(), "'" + spelled + "=' on " + describeWithArticle(left, true)
-                                        + " has incompatible type '" + describe(right, true) + "'; expected '"
-                                        + describe(left, true) + "'");
+                                        + " has incompatible type '" + describe(right, true) + "'; expected 'Iterable["
+                                        + describe(elementOf(left), true) + "]'");
       return;
    }
    if (fit == OperandFit::RefusedByPython) {
@@ -3972,13 +4012,23 @@ void TypeInferenceVisitor::refuseWrongInsertArguments(const CallExpr& call) {
 }
 
 /**
- * extend() is append_range(), which takes a list or a set of what the list holds. A
- * tuple is no range in c++, and a str would add its chars where the list holds strs.
+ * extend() is append_range(), which takes a list or a set of what the list holds, or
+ * insert() of the elements of a tuple. A str would add its chars where the list holds strs.
  */
 void TypeInferenceVisitor::refuseWhatCannotExtend(const Type& list, const CallExpr& call) {
    const Type given = expressionInside(*call.getArguments()->getArguments().front())->getType();
    const Type element = list.getParameters().empty() ? Type() : list.getParameters().front();
    if (given.is(BuiltinType::Unknown)) {
+      return;
+   }
+   if (given.is(BuiltinType::Tuple)) {
+      if (!tupleFitsTheList(list, given)) {
+         report_error(call.getLocation(), "Argument 1 to \"extend\" of \"list\" has incompatible type \""
+                                             + describe(given, true) + "\"; expected \"Iterable["
+                                             + describe(element, true) + "]\"");
+         return;
+      }
+      refuseTupleWorkedOutPerElement(*call.getArguments()->getArguments().front());
       return;
    }
    const bool aRange = given.is(BuiltinType::List) || given.is(BuiltinType::Set);

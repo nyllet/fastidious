@@ -1,15 +1,15 @@
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:18.5-17 [ERROR] list.clear() takes no arguments (1 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:19.5-14 [ERROR] set.clear() takes no arguments (1 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:20.5-13 [ERROR] dict.copy() takes no arguments (1 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:21.5-18 [ERROR] list.extend() takes exactly one argument (0 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:22.5-18 [ERROR] Argument 1 to "extend" of "list" has incompatible type "int"; expected "Iterable[int]"
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:23.5-18 [ERROR] Argument 1 to "extend" of "list" has incompatible type "list[str]"; expected "Iterable[int]"
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:24.5-18 [ERROR] extend() is understood for a list or a set so far, and this is a 'tuple'
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:25.5-18 [ERROR] insert expected 2 arguments, got 1
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:26.5-18 [ERROR] 'str' object cannot be interpreted as an integer
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:27.11-23 [ERROR] index expected at least 1 argument, got 0
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:27.28-40 [ERROR] index() between a start and an end is not implemented yet
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:27.49-61 [ERROR] list.count() takes exactly one argument (0 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:28.5-19 [ERROR] list.reverse() takes no arguments (1 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:29.5-18 [ERROR] list.remove() takes exactly one argument (0 given)
-tests/negative/datatypes/list_method_given_what_it_cannot_take.py:30.5-16 [ERROR] list.copy() takes no arguments (1 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:17.5-17 [ERROR] list.clear() takes no arguments (1 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:18.5-14 [ERROR] set.clear() takes no arguments (1 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:19.5-13 [ERROR] dict.copy() takes no arguments (1 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:20.5-18 [ERROR] list.extend() takes exactly one argument (0 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:21.5-18 [ERROR] Argument 1 to "extend" of "list" has incompatible type "int"; expected "Iterable[int]"
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:22.5-18 [ERROR] Argument 1 to "extend" of "list" has incompatible type "list[str]"; expected "Iterable[int]"
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:23.5-18 [ERROR] Argument 1 to "extend" of "list" has incompatible type "tuple[int, str]"; expected "Iterable[int]"
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:24.5-18 [ERROR] insert expected 2 arguments, got 1
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:25.5-18 [ERROR] 'str' object cannot be interpreted as an integer
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:26.11-23 [ERROR] index expected at least 1 argument, got 0
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:26.28-40 [ERROR] index() between a start and an end is not implemented yet
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:26.49-61 [ERROR] list.count() takes exactly one argument (0 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:27.5-19 [ERROR] list.reverse() takes no arguments (1 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:28.5-18 [ERROR] list.remove() takes exactly one argument (0 given)
+tests/negative/datatypes/list_method_given_what_it_cannot_take.py:29.5-16 [ERROR] list.copy() takes no arguments (1 given)

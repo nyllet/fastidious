@@ -374,8 +374,8 @@ functions with type annotations, a function nested in another, which becomes a
 lambda held in a local and captures by reference what it uses of the function
 around it - so `nonlocal` asks nothing more of the c++ - `if`/`elif`/`else`, `while`, `break`,
 `continue`, `pass`, f-strings with format specifications and `!r` and any expression
-in a placeholder, lists (`del v[i]`, `+` joining two into a new one and `+=` extending
-one in place), sets, tuples,
+in a placeholder, lists (`del v[i]`, `+` joining two into a new one, and `+=` or `extend()`
+extending one in place with a list or a tuple), sets, tuples,
 dicts (`.items()`, `.keys()`, `.values()`, `del d[k]`), `for` over any of them
 as well as over strings, `range` and an open file, `for a, b in` a dict's `.items()` or
 tuples, a name to each part, `for a, b in zip(xs, ys)` over lists as `std::views::zip`,

@@ -1,0 +1,114 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(extending_a_list_with_a_tuple LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(extending_a_list_with_a_tuple ${SOURCES})
+
+==== include/Bag.hpp
+#pragma once
+
+#include <string>
+#include <tuple>
+#include <vector>
+
+/** @brief Names kept on an object ... */
+class Bag {
+public:
+/** @brief Start with one ... */
+explicit Bag();
+
+/** @brief Add a pair ... */
+void fill();
+
+/** @brief How many ... */
+int size() const;
+
+std::vector<std::string> names;
+std::tuple<std::string, std::string> pair;
+};
+
+==== src/classes/Bag.cpp
+#include "Bag.hpp"
+#include <iterator>
+#include <string>
+#include <tuple>
+#include <vector>
+
+void grow(std::vector<int>& values, const std::tuple<int, int>& pair);
+
+Bag::Bag() {
+this->names = std::vector<std::string>{"a"};
+this->pair = std::tuple<std::string, std::string>{"x", "y"};
+
+}
+
+void Bag::fill() {
+this->names.insert(this->names.end(), {std::get<0>(this->pair), std::get<1>(this->pair)});
+this->names.insert(this->names.end(), {"p", "q"});
+
+}
+
+int Bag::size() const {
+return static_cast<int>(std::ssize(this->names));
+
+}
+
+==== src/extending_a_list_with_a_tuple.cpp
+#include "Bag.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <tuple>
+#include <vector>
+/** @brief Extend a list with the elements of a tuple ... */
+void grow(std::vector<int>& values, const std::tuple<int, int>& pair);
+
+
+/** @brief Add to the caller's list ... */
+void grow(std::vector<int>& values, const std::tuple<int, int>& pair) {
+values.insert(values.end(), {std::get<0>(pair), std::get<1>(pair)});
+
+}
+
+
+/** @brief Extend with tuples ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto n = argc;
+auto xs = std::vector<int>{1, 2};
+xs.insert(xs.end(), {3, n});
+xs.insert(xs.end(), {5});
+xs.insert(xs.end(), {});
+std::cout << fastidious::to_string(xs) << '\n';
+auto pair = std::tuple<int, int>{n, 7};
+xs.insert(xs.end(), {std::get<0>(pair), std::get<1>(pair)});
+xs.insert(xs.end(), {std::get<0>(pair), std::get<1>(pair)});
+xs.insert(xs.end(), {8, 9});
+std::cout << fastidious::to_string(xs) << '\n';
+grow(xs, std::tuple<int, int>{10, 11});
+std::cout << fastidious::to_string(xs) << '\n';
+auto fs = std::vector<double>{0.5};
+fs.insert(fs.end(), {1, static_cast<double>(n)});
+fs.insert(fs.end(), {static_cast<double>(std::get<0>(pair)), static_cast<double>(std::get<1>(pair))});
+fs.insert(fs.end(), {2, 2.5});
+std::cout << fastidious::to_string(fs) << '\n';
+auto grid = std::vector<std::vector<int>>{std::vector<int>{1}, std::vector<int>{2}};
+grid.at(0).insert(grid.at(0).end(), {4, 5});
+std::cout << fastidious::to_string(grid) << '\n';
+Bag bag;
+bag.fill();
+std::cout << fastidious::to_string(bag.names) << " " << bag.size() << '\n';
+
+}

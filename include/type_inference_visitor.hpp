@@ -273,6 +273,7 @@ private:
    void validateContainerMethod(const CallExpr& call);
    void refuseWrongInsertArguments(const CallExpr& call);
    void refuseWhatCannotExtend(const Type& list, const CallExpr& call);
+   bool refuseTupleWorkedOutPerElement(const ExpressionNode& added);
    void refuseCopyingWhatEnds(const Type& container, const yy::location& loc);
    void refuseWrongReplaceArguments(const CallExpr& call);
    void refuseWrongSplitArguments(const CallExpr& call);

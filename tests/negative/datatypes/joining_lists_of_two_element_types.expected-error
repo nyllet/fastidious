@@ -1,3 +1,3 @@
 tests/negative/datatypes/joining_lists_of_two_element_types.py:19.11-25 [ERROR] fastidious has no c++ meaning for 'list[int]' + 'list[float]' yet
-tests/negative/datatypes/joining_lists_of_two_element_types.py:20.5-10 [ERROR] '+=' on a 'list[int]' has incompatible type 'list[float]'; expected 'list[int]'
-tests/negative/datatypes/joining_lists_of_two_element_types.py:23.5-11 [ERROR] '+=' on a 'list[int]' has incompatible type 'list[float]'; expected 'list[int]'
+tests/negative/datatypes/joining_lists_of_two_element_types.py:20.5-10 [ERROR] '+=' on a 'list[int]' has incompatible type 'list[float]'; expected 'Iterable[int]'
+tests/negative/datatypes/joining_lists_of_two_element_types.py:23.5-11 [ERROR] '+=' on a 'list[int]' has incompatible type 'list[float]'; expected 'Iterable[int]'

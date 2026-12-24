@@ -1,0 +1,4 @@
+tests/negative/datatypes/extending_a_list_with_a_tuple_that_does_not_fit.py:22.5-11 [ERROR] '+=' on a 'list[int]' has incompatible type 'tuple[float, int]'; expected 'Iterable[int]'
+tests/negative/datatypes/extending_a_list_with_a_tuple_that_does_not_fit.py:23.5-18 [ERROR] Argument 1 to "extend" of "list" has incompatible type "tuple[str, int]"; expected "Iterable[int]"
+tests/negative/datatypes/extending_a_list_with_a_tuple_that_does_not_fit.py:24.16-22 [ERROR] python works out this tuple once, and the c++ would once per element: put it in a name first
+tests/negative/datatypes/extending_a_list_with_a_tuple_that_does_not_fit.py:25.20-26 [ERROR] python works out this tuple once, and the c++ would once per element: put it in a name first
