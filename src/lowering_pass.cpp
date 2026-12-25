@@ -86,15 +86,6 @@ namespace {
    }
 }
 
-/**
- * A module's header, in a directory of its own: python spells a module snake_case and a
- * class PascalCase, so 'counter.py' declaring 'Counter' would otherwise write
- * counter.hpp beside Counter.hpp, which are one file on macOS and on windows.
- */
-std::string LoweringPass::headerOf(const std::string& module) {
-   return "modules/" + module + ".hpp";
-}
-
 LoweringPass::LoweringPass(std::string mainFileName, bool isRootModule, const SymbolTable* symbols)
    : hasErrors(false), myMainFileName(std::move(mainFileName)), myIsRootModule(isRootModule), mySymbols(symbols) {
 }
@@ -120,11 +111,12 @@ void LoweringPass::placeConstants(const FastModuleNode& fmn, bool aClassReadsACo
    }
    std::unique_ptr<ir::FunctionDefList> declarations = std::make_unique<ir::FunctionDefList>();
    if (!myIsRootModule) {
-      extraIncludes.insert('"' + headerOf(myMainFileName) + '"'); //a definition checked against its own declaration
+      extraIncludes.insert('"' + SymbolTable::headerOf(myMainFileName)
+                           + '"'); //a definition checked against its own declaration
       declarations = moduleFunctionDeclarations(&fmn);
    }
    files.push_back(std::make_unique<ir::OutputFile>(
-      "include/" + headerOf(myMainFileName),
+      "include/" + SymbolTable::headerOf(myMainFileName),
       std::make_unique<ir::ModuleHeader>(fmn.getMainDocString(), std::move(declarations), std::move(constants))));
 }
 
@@ -136,12 +128,13 @@ std::set<std::string> LoweringPass::importedHeaders(const FastModuleNode& fmn) c
    std::set<std::string> headers;
    for (const auto& statement : fmn.getStatements()->getStatements()) {
       const auto* const imported = dynamic_cast<const ImportStatement*>(statement.get());
+      //a module imported whole is reached through its name, which brings what it reaches
       if (imported == nullptr || isStandardLibraryModule(imported->getModuleName())
-          || (mySymbols != nullptr && !imported->getImportedName().empty()
-              && mySymbols->findClass(imported->getImportedName()) != nullptr)) {
+          || imported->getImportedName().empty()
+          || (mySymbols != nullptr && mySymbols->findClass(imported->getImportedName()) != nullptr)) {
          continue;
       }
-      headers.insert('"' + headerOf(imported->getModuleName()) + '"');
+      headers.insert('"' + SymbolTable::headerOf(imported->getModuleName()) + '"');
    }
    return headers;
 }
@@ -168,7 +161,7 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
    for (const std::size_t at : hoisted) {
       constants->append(written[at]->cloneAsIr());
    }
-   const std::string ownHeader = '"' + headerOf(myMainFileName) + '"';
+   const std::string ownHeader = '"' + SymbolTable::headerOf(myMainFileName) + '"';
    bool aClassReadsAConstant = false;
    for (std::size_t at = 0; at < written.size(); ++at) {
       const auto& statement = written[at];

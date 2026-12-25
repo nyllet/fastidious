@@ -119,6 +119,14 @@ void Symbol::markModuleConstant() {
    myIsModuleConstant = true;
 }
 
+bool Symbol::isProjectModule() const {
+   return myIsProjectModule;
+}
+
+void Symbol::markProjectModule() {
+   myIsProjectModule = true;
+}
+
 bool Symbol::isOverridden() const {
    return myIsOverridden;
 }

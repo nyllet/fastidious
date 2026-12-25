@@ -70,6 +70,15 @@ void SymbolTable::setModuleName(std::string name) {
    module_name_ = std::move(name);
 }
 
+/**
+ * A module's header, in a directory of its own: python spells a module snake_case and a
+ * class PascalCase, so 'counter.py' declaring 'Counter' would otherwise write
+ * counter.hpp beside Counter.hpp, which are one file on macOS and on windows.
+ */
+std::string SymbolTable::headerOf(const std::string& module) {
+   return "modules/" + module + ".hpp";
+}
+
 const std::string& SymbolTable::getHeaderName() const {
    return parent_ == nullptr ? header_name_ : parent_->getHeaderName();
 }
@@ -222,6 +231,14 @@ namespace {
    }
    const auto imported = std::ranges::find(imported_classes_, name, &SymbolTable::table_name_);
    return imported == imported_classes_.end() ? nullptr : *imported;
+}
+
+void SymbolTable::importClassesOf(const SymbolTable& module) {
+   for (const auto& inner : module.children_) {
+      if (inner->isClass) {
+         importClass(inner.get());
+      }
+   }
 }
 
 void SymbolTable::importClass(const SymbolTable* declared) {

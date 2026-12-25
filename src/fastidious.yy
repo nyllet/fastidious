@@ -588,7 +588,9 @@ import_statement:
    IMPORT NAME NEWLINE {
       const std::string module($2);
       if (!python::builtins::is_builtin_module(module)) {
-         driver.getCurrentSymbolTable()->insert(@2, module);
+         if (Symbol* const imported = driver.getCurrentSymbolTable()->insert(@2, module); imported != nullptr) {
+            imported->markProjectModule();
+         }
       }
       $$ = std::make_unique<ImportStatement>(@1, module);
    }

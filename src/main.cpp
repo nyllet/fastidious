@@ -202,12 +202,16 @@ namespace {
       }
       for (const auto& statement : statements->getStatements()) {
          const auto* const imported = dynamic_cast<const ImportStatement*>(statement.get());
-         if (imported == nullptr || imported->getImportedName().empty()) {
+         if (imported == nullptr) {
             continue;
          }
          const auto exporter = byName.find(imported->getModuleName());
          if (exporter == byName.end()) {
             continue;   //a stdlib module, which has no symbol table of ours to ask
+         }
+         if (imported->getImportedName().empty()) {
+            module.symbols->importClassesOf(*exporter->second->symbols);
+            continue;
          }
          const Symbol* const declared = exporter->second->symbols->lookupInThisScope(imported->getImportedName());
          Symbol* const here = module.symbols->lookupInThisScope(imported->getImportedName());
@@ -341,7 +345,7 @@ namespace {
          into.symbolTables.push_back(std::make_unique<SymbolTable>(current.native()));
          SymbolTable* const symbols = into.symbolTables.back().get();
          symbols->setModuleName(module_name == main_file_name ? "__main__" : module_name);
-         symbols->setHeaderName(LoweringPass::headerOf(module_name));
+         symbols->setHeaderName(SymbolTable::headerOf(module_name));
          into.drivers.push_back(std::make_unique<Driver>(debug_level, symbols, current.native()));
          Driver* const driver = into.drivers.back().get();
 

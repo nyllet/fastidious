@@ -114,6 +114,18 @@ namespace {
 }
 
 std::unique_ptr<ir::ExpressionNode> MemberAccessExpr::cloneAsIr() const {
+   //'pieces.king' is the 'king' that 'from pieces import king' names: a module's
+   //functions, classes and constants have no namespace around them
+   const auto* const owner = dynamic_cast<const NameExpr*>(leftExpression.get());
+   const auto* const field = dynamic_cast<const NameExpr*>(rightExpression.get());
+   if (owner != nullptr && field != nullptr && owner->getSubscript() == nullptr && field->getSubscript() == nullptr
+       && owner->getSymbol() != nullptr && owner->getSymbol()->isProjectModule()) {
+      auto bare = std::make_unique<ir::NameExpr>(field->getName(), getType());
+      bare->setRuntimeHeader(owner->getSymbolTable()->findClass(field->getName()) != nullptr
+                                ? field->getName() + ".hpp"
+                                : SymbolTable::headerOf(owner->getName()));
+      return bare;
+   }
    auto lowered
       = std::make_unique<ir::MemberAccessExpr>(leftExpression->cloneAsIr(), rightExpression->cloneAsIr(), getType());
    //'Circle.ratio' reaches an attribute of the class rather than of an object, and c++

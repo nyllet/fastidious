@@ -48,8 +48,6 @@ namespace ir {
 class LoweringPass {
 public:
    LoweringPass(std::string mainFileName, bool isRootModule, const SymbolTable* symbols);
-   /** Where a module's header is included from. */
-   static std::string headerOf(const std::string& module);
    bool has_errors() const;
    std::vector<std::unique_ptr<ir::OutputFile>> lower(const FastModuleNode*);
 

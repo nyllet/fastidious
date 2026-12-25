@@ -188,6 +188,10 @@ public:
    //a class's methods, written apart from the module's own source, read it
    bool isModuleConstant() const;
    void markModuleConstant();
+   //a module of the project imported whole, whose functions and classes c++ reaches
+   //without its name, there being no namespace around them
+   bool isProjectModule() const;
+   void markProjectModule();
    //a method a derived class declares again, which c++ makes virtual, and a method that
    //is such a redeclaration, which c++ marks override
    bool isOverridden() const;
@@ -291,6 +295,7 @@ private:
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};
    bool myIsModuleConstant {false};
+   bool myIsProjectModule {false};
    bool myIsOverridden {false};
    bool myOverrides {false};
    bool myIsDerivedFrom {false};

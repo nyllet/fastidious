@@ -45,6 +45,8 @@ public:
    [[nodiscard]] const std::string& getHeaderName() const;
    /** Set on a module's own table. */
    void setHeaderName(std::string name);
+   /** Where a module's header is included from. */
+   static std::string headerOf(const std::string& module);
    static bool has_errors();
    /**
     * @brief Forgets every error reported so far.
@@ -64,6 +66,8 @@ public:
    [[nodiscard]] const SymbolTable* findClass(const std::string& name) const;
    /** A class another module declares and this one imports, found as its own classes are. */
    void importClass(const SymbolTable* declared);
+   /** Every class another module declares, that module being imported whole. */
+   void importClassesOf(const SymbolTable& module);
    /** Whether the class of this name declares a method of that name. */
    [[nodiscard]] bool classDeclares(const std::string& name, const std::string& method) const;
 
