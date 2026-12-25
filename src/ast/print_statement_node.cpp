@@ -89,6 +89,9 @@ namespace ir {
          const bool isAnElement = subscripted != nullptr && subscripted->getSubscript() != nullptr;
          if (needsTheFormatHeader(type) || (type.is(BuiltinType::Dict) && isAnElement)) {
             retval.insert("\"fastidious/format.hpp\"");
+         } else if (type.is(BuiltinType::Dict)) {
+            //its to_string is the dict's own, which an attribute's header only reaches
+            retval.insert("\"fastidious/dict.hpp\"");
          } else if (type.is(BuiltinType::Float)) {
             retval.insert("<format>"); //a float the author named keeps c++'s spelling
          }
