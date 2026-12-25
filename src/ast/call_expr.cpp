@@ -1474,6 +1474,12 @@ const ExpressionNode* CallExpr::getExpression() const {
 namespace ir {
    std::set<std::string> CallExpr::getSourceIncludes() const {
       std::set<std::string> set0 = myExpression->getSourceIncludes();
+      //building an object needs its class, which a method of another class may not have
+      const Type built = getType();
+      if (const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
+          callee != nullptr && built.is(BuiltinType::Instance) && callee->getName() == built.getClassName()) {
+         set0.merge(built.getSourceIncludes());
+      }
       if (myArguments != nullptr) {
          const std::set<std::string> set1 = myArguments->getSourceIncludes();
          set0.insert(set1.begin(), set1.end());
