@@ -1,2 +1,0 @@
-tests/negative/datatypes/slices_not_supported_yet.py:12.21 [ERROR] a slice with a step is not supported yet
-tests/negative/datatypes/slices_not_supported_yet.py:13.11-23 [ERROR] slicing a tuple is not supported yet

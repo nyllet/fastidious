@@ -1,0 +1,85 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(slices_with_a_step LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(slices_with_a_step ${SOURCES})
+
+==== src/slices_with_a_step.cpp
+#include "fastidious/element.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <optional>
+#include <ranges>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief Slices with a step ... */
+std::optional<int> step_of(int count);
+void sweep(const std::vector<int>& numbers, const std::string& text);
+
+inline constexpr std::string_view GREETING = "hello";
+
+/** @brief The count where it is large, and None, which is a step of one, where it is not ... */
+std::optional<int> step_of(int count) {
+if (count > 5) {
+return count;
+}
+
+return std::nullopt;
+
+}
+
+
+/** @brief Every start, stop and step in a range around the ends ... */
+void sweep(const std::vector<int>& numbers, const std::string& text) {
+auto steps = std::vector<int>{-3, -2, -1, 1, 2, 3};
+for (int start = -6; start < 7; ++start) {
+for (int stop = -6; stop < 7; ++stop) {
+for (const auto& step : steps) {
+std::cout << start << " " << stop << " " << step << " " << fastidious::to_string(fastidious::slice(numbers, start, stop, step)) << " " << fastidious::slice(text, start, stop, step) << '\n';
+}
+
+}
+
+}
+
+for (const auto& step : steps) {
+std::cout << step << " " << fastidious::to_string(fastidious::slice(std::vector<int>{0}, std::nullopt, std::nullopt, step)) << " " << fastidious::slice(std::string(""), std::nullopt, std::nullopt, step) << "|" << '\n';
+}
+
+
+}
+
+
+/** @brief Slice with a step ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto count = argc;
+auto numbers = std::vector<int>{count, count + 1, count + 2, count + 3, count + 4};
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::reverse)) << " " << std::ranges::to<std::string>(GREETING | std::views::reverse) << " " << std::ranges::to<std::string>(std::string("abc") | std::views::reverse) << " " << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(1) | std::views::take(2))) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, std::nullopt, std::nullopt, 2)) << " " << fastidious::to_string(fastidious::slice(numbers, 1, std::nullopt, 2)) << " " << fastidious::to_string(fastidious::slice(numbers, 4, 0, -1)) << " " << fastidious::to_string(fastidious::slice(numbers, std::nullopt, 2, -1)) << " " << fastidious::to_string(fastidious::slice(numbers, std::nullopt, std::nullopt, -2)) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, std::nullopt, std::nullopt, count + 1)) << " " << fastidious::to_string(fastidious::slice(numbers, std::nullopt, std::nullopt, step_of(count))) << " " << fastidious::to_string(fastidious::slice(numbers, std::nullopt, std::nullopt, -count)) << '\n';
+std::cout << fastidious::to_repr(std::ranges::to<std::string>(GREETING | std::views::reverse)) << '\n';
+sweep(numbers, "abcde");
+try {
+std::cout << fastidious::to_string(fastidious::slice(numbers, std::nullopt, std::nullopt, count - 1)) << '\n';
+} catch (const std::invalid_argument& error) {
+std::cout << error.what() << '\n';
+}
+
+
+}

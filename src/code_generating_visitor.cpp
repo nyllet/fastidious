@@ -1987,6 +1987,9 @@ void CodeGeneratingVisitor::visit(const ir::SliceExpr* se) {
    if (se->getTaken().has_value()) {
       out << " | std::views::take(" << *se->getTaken() << ")";
    }
+   if (se->isReversed()) {
+      out << " | std::views::reverse";
+   }
    out << ")";
 }
 

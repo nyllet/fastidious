@@ -36,13 +36,15 @@ namespace ir {
    class SliceExpr : public ExpressionNode {
    public:
       SliceExpr(std::unique_ptr<ExpressionNode> container, std::optional<long long> dropped,
-                std::optional<long long> taken, Type type);
+                std::optional<long long> taken, Type type, bool reversed);
       void accept(CodeGeneratingVisitor*) const override;
       const ExpressionNode* getContainer() const;
       /** How many elements are left out at the front, or nothing where none are. */
       const std::optional<long long>& getDropped() const;
       /** How many elements are kept after those, or nothing where the rest all are. */
       const std::optional<long long>& getTaken() const;
+      /** Whether what is kept is read back to front, which is python's `[::-1]`. */
+      bool isReversed() const;
       std::set<std::string> getSourceIncludes() const override;
       Type getType() const override;
       bool isUsingCommandLineArguments() const override;
@@ -52,6 +54,7 @@ namespace ir {
       std::optional<long long> myDropped;
       std::optional<long long> myTaken;
       Type myType;
+      bool myReversed;
    };
 
 }

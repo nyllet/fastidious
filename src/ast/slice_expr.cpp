@@ -39,8 +39,13 @@
 namespace ir {
 
    SliceExpr::SliceExpr(std::unique_ptr<ExpressionNode> container, std::optional<long long> dropped,
-                        std::optional<long long> taken, Type type)
-      : myContainer(std::move(container)), myDropped(dropped), myTaken(taken), myType(std::move(type)) {
+                        std::optional<long long> taken, Type type, bool reversed)
+      : myContainer(std::move(container)), myDropped(dropped), myTaken(taken), myType(std::move(type)),
+        myReversed(reversed) {
+   }
+
+   bool SliceExpr::isReversed() const {
+      return myReversed;
    }
 
    void SliceExpr::accept(CodeGeneratingVisitor* cv) const {
@@ -125,30 +130,50 @@ Type SliceExpr::getType() const {
    return container.is(BuiltinType::Str) ? Type(BuiltinType::Str) : Type(BuiltinType::Unknown);
 }
 
+namespace {
+
+   /** A bound lowered as an argument of fastidious::slice, where a left-out one is std::nullopt. */
+   std::unique_ptr<ir::ExpressionNode> loweredBound(const ExpressionNode* bound) {
+      return bound == nullptr ? std::make_unique<ir::NoneExpr>() : bound->cloneAsIr();
+   }
+
+}
+
 std::unique_ptr<ir::ExpressionNode> SliceExpr::cloneAsIr() const {
    //a literal is a char array, whose last element is the '\0' python's str does not hold
    std::unique_ptr<ir::ExpressionNode> container = dynamic_cast<const StringExpr*>(myContainer.get()) != nullptr
                                                     ? loweredAsAString(*myContainer)
                                                     : myContainer->cloneAsIr();
+   const std::optional<long long> step
+      = myStep == nullptr ? std::optional<long long>(1) : writtenOutIndex(myStep.get());
+   if (step == -1 && myStart == nullptr && myStop == nullptr) {
+      return std::make_unique<ir::SliceExpr>(std::move(container), std::nullopt, std::nullopt, getType(), true);
+   }
    const std::optional<long long> start
       = myStart == nullptr ? std::optional<long long>(0) : writtenOutIndex(myStart.get());
    const std::optional<long long> stop = myStop == nullptr ? std::nullopt : writtenOutIndex(myStop.get());
-   const bool known = start.value_or(-1) >= 0 && (myStop == nullptr || stop.value_or(-1) >= 0);
+   const bool known = step == 1 && start.value_or(-1) >= 0 && (myStop == nullptr || stop.value_or(-1) >= 0);
    if (!known) {
       //where a bound counts from the end, or is not known until the program runs, the
-      //length it is measured against is not known either
+      //length it is measured against is not known either; and a step has to be walked
       std::unique_ptr<ir::NameExpr> called = std::make_unique<ir::NameExpr>("fastidious::slice", getType());
       called->setRuntimeHeader("fastidious/element.hpp");
       std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
       arguments->append(std::move(container));
-      arguments->append(myStart == nullptr ? std::make_unique<ir::NumberExpr>(0) : myStart->cloneAsIr());
-      if (myStop != nullptr) {
-         arguments->append(myStop->cloneAsIr());
+      if (step == 1) {
+         arguments->append(myStart == nullptr ? std::make_unique<ir::NumberExpr>(0) : myStart->cloneAsIr());
+         if (myStop != nullptr) {
+            arguments->append(myStop->cloneAsIr());
+         }
+      } else {
+         arguments->append(loweredBound(myStart.get()));
+         arguments->append(loweredBound(myStop.get()));
+         arguments->append(myStep->cloneAsIr());
       }
       return std::make_unique<ir::CallExpr>(std::move(called), std::move(arguments));
    }
    const std::optional<long long> dropped = *start > 0 ? start : std::nullopt;
    const std::optional<long long> taken
       = stop.has_value() ? std::optional<long long>(std::max(*stop - *start, 0LL)) : std::nullopt;
-   return std::make_unique<ir::SliceExpr>(std::move(container), dropped, taken, getType());
+   return std::make_unique<ir::SliceExpr>(std::move(container), dropped, taken, getType(), false);
 }

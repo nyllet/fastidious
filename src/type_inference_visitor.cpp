@@ -5201,8 +5201,7 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
 }
 
 /**
- * @brief Types a slice, and refuses what it cannot be written as yet: a step, and a
- * slice of a tuple.
+ * @brief Types a slice, and refuses a slice of a tuple, which is not written yet.
  */
 void TypeInferenceVisitor::visit(const SliceExpr* se) {
    se->getContainer()->accept(this);
@@ -5239,7 +5238,7 @@ void TypeInferenceVisitor::visit(const SliceExpr* se) {
                                            "that ends has only one owner in c++. Read them where they are");
       return;
    }
-   for (const ExpressionNode* const bound : {se->getStart(), se->getStop()}) {
+   for (const ExpressionNode* const bound : {se->getStart(), se->getStop(), se->getStep()}) {
       if (bound == nullptr) {
          continue;
       }
@@ -5248,8 +5247,9 @@ void TypeInferenceVisitor::visit(const SliceExpr* se) {
          report_error(bound->getLocation(), "slice indices must be integers or None or have an __index__ method");
       }
    }
-   if (se->getStep() != nullptr) {
-      report_error(se->getStep()->getLocation(), "a slice with a step is not supported yet");
+   if (se->getStep() != nullptr && writtenOutIndex(se->getStep()) == 0) {
+      //python's ValueError, which a step written out as zero would raise every time
+      report_error(se->getStep()->getLocation(), "slice step cannot be zero");
    }
 }
 

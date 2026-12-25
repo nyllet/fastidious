@@ -93,6 +93,47 @@ namespace fastidious {
    }
 
    /**
+    * @brief python's `c[start:stop:step]`: every step-th element from start towards stop.
+    *
+    * A negative step walks backwards, and there the ends an absent position stands for
+    * swap: start is the last element and stop is one before the first. A position past
+    * either end is clamped as python clamps it, and a step of zero throws where python
+    * raises ValueError.
+    */
+   template <std::ranges::random_access_range Container>
+   auto slice(const Container& container, std::optional<std::ptrdiff_t> start, std::optional<std::ptrdiff_t> stop,
+              std::optional<std::ptrdiff_t> step) {
+      using Element = std::ranges::range_value_t<Container>;
+      using Picked = std::conditional_t<std::same_as<Element, char>, std::string, std::vector<Element>>;
+
+      const std::ptrdiff_t by = step.value_or(1);
+      if (by == 0) {
+         throw std::invalid_argument("slice step cannot be zero");
+      }
+      const std::ptrdiff_t size = std::ssize(container);
+      const auto element
+         = [&container](std::ptrdiff_t at) -> decltype(auto) { return std::ranges::begin(container)[at]; };
+      Picked picked;
+      if (by > 0) {
+         const auto within
+            = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {0}, size); };
+         const std::ptrdiff_t to = within(stop.value_or(size));
+         for (std::ptrdiff_t at = within(start.value_or(0)); at < to; at += by) {
+            picked.push_back(element(at));
+         }
+         return picked;
+      }
+      //walking backwards, -1 is one before the first element rather than the last one
+      const auto within
+         = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {-1}, size - 1); };
+      const std::ptrdiff_t to = stop.has_value() ? within(*stop) : -1;
+      for (std::ptrdiff_t at = within(start.value_or(size - 1)); at > to; at += by) {
+         picked.push_back(element(at));
+      }
+      return picked;
+   }
+
+   /**
     * @brief The first element python's `c.pop(0)` takes off the front, handed back as it goes.
     *
     * A vector has no `pop_front()` - taking from the front is linear, so the standard
