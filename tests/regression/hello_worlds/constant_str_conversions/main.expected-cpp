@@ -23,6 +23,26 @@ include_directories(${Boost_INCLUDE_DIRS})
 
 add_executable(main ${SOURCES})
 
+==== include/Tag.hpp
+#pragma once
+
+#include <string>
+
+/** @brief Something holding a str, which its constructor and a method are handed ... */
+class Tag {
+public:
+/** @brief Keep the text ... */
+explicit Tag(const std::string& text_);
+
+/** @brief Answer the text ... */
+std::string shown() const;
+
+/** @brief Answer the text, and the one it would be given instead ... */
+std::string relabelled(const std::string& text_) const;
+
+std::string text;
+};
+
 ==== include/labels.hpp
 #pragma once
 
@@ -40,6 +60,7 @@ std::string held();
 std::string joined();
 std::string placed();
 std::string passed_on();
+std::string constructed();
 void stored();
 std::unordered_set<std::string> gathered();
 std::string looked_up();
@@ -47,7 +68,43 @@ void keyed();
 std::string asked();
 void only_read();
 
+==== src/classes/Tag.cpp
+#include "Tag.hpp"
+#include <string>
+#include <unordered_set>
+
+std::string echoed(const std::string& what);
+std::string returned();
+std::string copied();
+std::string held();
+std::string joined();
+std::string placed();
+std::string passed_on();
+std::string constructed();
+void stored();
+std::unordered_set<std::string> gathered();
+std::string looked_up();
+void keyed();
+std::string asked();
+void only_read();
+
+Tag::Tag(const std::string& text_)
+: text(text_) {
+
+}
+
+std::string Tag::shown() const {
+return this->text;
+
+}
+
+std::string Tag::relabelled(const std::string& text_) const {
+return this->text + " to " + text_;
+
+}
+
 ==== src/labels.cpp
+#include "Tag.hpp"
 #include "fastidious/dict.hpp"
 #include "fastidious/format.hpp"
 #include "fastidious/str.hpp"
@@ -106,6 +163,14 @@ return std::string(LABEL) + "/" + std::format("{:>8}", LABEL);
 /** @brief Hand it to a parameter declared str, which binds a const std::string& ... */
 std::string passed_on() {
 return echoed(std::string(LABEL));
+
+}
+
+
+/** @brief Hand it to a constructor, in a declaration and in an expression, and to a ... */
+std::string constructed() {
+Tag tag{std::string(LABEL)};
+return Tag(std::string(LABEL)).shown() + " " + tag.relabelled(std::string(LABEL));
 
 }
 
@@ -178,6 +243,7 @@ std::cout << static_cast<int>(std::ssize(LABEL)) << '\n';
 
 
 
+
 int main() {
 std::cout << returned() << '\n';
 std::cout << copied() << '\n';
@@ -185,6 +251,7 @@ std::cout << held() << '\n';
 std::cout << joined() << '\n';
 std::cout << placed() << '\n';
 std::cout << passed_on() << '\n';
+std::cout << constructed() << '\n';
 std::cout << looked_up() << '\n';
 keyed();
 std::cout << asked() << '\n';

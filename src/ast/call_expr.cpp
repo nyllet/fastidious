@@ -608,6 +608,42 @@ namespace {
          python == "extend" ? loweredExtension(*method.getLeftExpression(), *arguments) : arguments->cloneAsIr());
    }
 
+   /** The function, constructor or method a call reaches, or nothing when it reaches none of the program's own. */
+   const Symbol* calledDefinition(const ExpressionNode& callee) {
+      if (const auto* const name = dynamic_cast<const NameExpr*>(&callee); name != nullptr) {
+         const SymbolTable* const scope = name->getSymbolTable();
+         const Symbol* const declared = scope == nullptr ? nullptr : scope->lookup(name->getName());
+         if (declared != nullptr && declared->isFunction()) {
+            return declared;
+         }
+         const SymbolTable* const built = scope == nullptr ? nullptr : scope->findClass(name->getName());
+         return built == nullptr ? nullptr : built->lookupMember("__init__");
+      }
+      const auto* const method = dynamic_cast<const MemberAccessExpr*>(&callee);
+      const auto* const field
+         = method == nullptr ? nullptr : dynamic_cast<const NameExpr*>(method->getRightExpression());
+      const Type receiver = method == nullptr ? Type() : method->getLeftExpression()->getType();
+      if (field == nullptr || field->getSymbolTable() == nullptr || !receiver.is(BuiltinType::Instance)) {
+         return nullptr;
+      }
+      const SymbolTable* const owner = field->getSymbolTable()->findClass(receiver.getClassName());
+      return owner == nullptr ? nullptr : owner->lookupMember(field->getName());
+   }
+
+   /** The types a call's arguments are handed to, in order, leaving out a method's self. */
+   std::vector<Type> parametersWanted(const ExpressionNode& callee) {
+      const Symbol* const definition = calledDefinition(callee);
+      if (definition == nullptr || !definition->isFunction()) {
+         return {};
+      }
+      std::vector<Type> wanted = definition->getParameterTypes();
+      const std::vector<std::string>& names = definition->getParameterNames();
+      if (!names.empty() && names.front() == "self" && !wanted.empty()) {
+         wanted.erase(wanted.begin());
+      }
+      return wanted;
+   }
+
    /**
     * The arguments as c++ spells them, reaching through value() where an optional
     * stands in front of a plain parameter.
@@ -615,16 +651,15 @@ namespace {
     * TypeInferenceVisitor has already refused an optional that was not checked, so one
     * still here is known to hold a value - this is only the spelling of that.
     */
-   std::unique_ptr<ir::ArgumentListNode> loweredArguments(const NameExpr* callee, const ArgumentListNode* arguments) {
+   std::unique_ptr<ir::ArgumentListNode> loweredArguments(const ExpressionNode& callee,
+                                                          const ArgumentListNode* arguments) {
       if (arguments == nullptr) {
          return std::make_unique<ir::ArgumentListNode>();
       }
-      const SymbolTable* const scope = callee == nullptr ? nullptr : callee->getSymbolTable();
-      const Symbol* const declared = scope == nullptr ? nullptr : scope->lookup(callee->getName());
-      if (declared == nullptr || !declared->isFunction()) {
+      const std::vector<Type> wanted = parametersWanted(callee);
+      if (wanted.empty()) {
          return arguments->cloneAsIr();
       }
-      const std::vector<Type>& wanted = declared->getParameterTypes();
       std::unique_ptr<ir::ArgumentListNode> lowered = std::make_unique<ir::ArgumentListNode>();
       std::size_t position = 0;
       for (const auto& argument : arguments->getArguments()) {
@@ -1381,9 +1416,13 @@ std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
       }
    }
    std::unique_ptr<ir::CallExpr> lowered
-      = std::make_unique<ir::CallExpr>(myExpression->cloneAsIr(), loweredArguments(callee, myArguments.get()));
+      = std::make_unique<ir::CallExpr>(myExpression->cloneAsIr(), loweredArgumentList());
    lowered->setResolvedType(getType());
    return lowered;
+}
+
+std::unique_ptr<ir::ArgumentListNode> CallExpr::loweredArgumentList() const {
+   return loweredArguments(*myExpression, myArguments.get());
 }
 
 namespace ir {

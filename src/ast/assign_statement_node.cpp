@@ -381,10 +381,7 @@ std::unique_ptr<ir::StatementNode> AssignStatementNode::cloneAsIr() const {
    const auto* const target = dynamic_cast<const NameExpr*>(leftExpression.get());
    if (!built.empty()) {
       const auto* const call = dynamic_cast<const CallExpr*>(rightExpression.get());
-      return std::make_unique<ir::ConstructStatement>(built, target->getName(),
-                                                      call->getArguments() == nullptr
-                                                         ? std::make_unique<ir::ArgumentListNode>()
-                                                         : call->getArguments()->cloneAsIr());
+      return std::make_unique<ir::ConstructStatement>(built, target->getName(), call->loweredArgumentList());
    }
    const auto* const literal = declaresTarget() ? dynamic_cast<const ListExpr*>(rightExpression.get()) : nullptr;
    //a list of what ends is given its elements one at a time rather than braced, and

@@ -121,6 +121,8 @@ public:
    void accept(SemanticValidator*) const override;
    void accept(TypeInferenceVisitor*) const override;
    const ArgumentListNode* getArguments() const;
+   /** The arguments, each as the parameter it is handed to takes it, a view made to own its characters among them. */
+   std::unique_ptr<ir::ArgumentListNode> loweredArgumentList() const;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
    const ExpressionNode* getExpression() const;
    Type getType() const override;

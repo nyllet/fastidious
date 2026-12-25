@@ -7,6 +7,7 @@ the generated project builds only on a machine that happens to have Boost on the
 default include path.
 """
 
+from labels import constructed
 from labels import copied
 from labels import asked
 from labels import held
@@ -26,6 +27,7 @@ if __name__ == '__main__':
     print(joined())
     print(placed())
     print(passed_on())
+    print(constructed())
     print(looked_up())
     keyed()
     print(asked())

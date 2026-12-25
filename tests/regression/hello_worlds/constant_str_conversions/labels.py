@@ -58,6 +58,29 @@ def passed_on() -> str:
     return echoed(LABEL)
 
 
+class Tag:
+    """Something holding a str, which its constructor and a method are handed"""
+
+    def __init__(self, text: str) -> None:
+        """Keep the text"""
+        self.text = text
+
+    def shown(self) -> str:
+        """Answer the text"""
+        return self.text
+
+    def relabelled(self, text: str) -> str:
+        """Answer the text, and the one it would be given instead"""
+        return self.text + " to " + text
+
+
+def constructed() -> str:
+    """Hand it to a constructor, in a declaration and in an expression, and to a
+    method, each of which binds a const std::string&"""
+    tag = Tag(LABEL)
+    return Tag(LABEL).shown() + " " + tag.relabelled(LABEL)
+
+
 def stored() -> None:
     """Hold it in each container, every one of which owns what it holds"""
     words = [LABEL, "other"]

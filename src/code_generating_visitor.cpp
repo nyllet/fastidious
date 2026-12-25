@@ -357,15 +357,33 @@ void CodeGeneratingVisitor::visit(const ir::PushedListStatement* pls) {
    }
 }
 
+namespace {
+   /** `std::string(label)`, which may as well be read as declaring a parameter called label. */
+   bool readsAsAParameter(const ir::ExpressionNode& argument) {
+      const auto* const owned = dynamic_cast<const ir::CallExpr*>(&argument);
+      if (owned == nullptr || !owned->ownsACopy() || owned->getArguments()->getArguments().size() != 1) {
+         return false;
+      }
+      const auto* const name = dynamic_cast<const ir::NameExpr*>(owned->getArguments()->getArguments().front().get());
+      return name != nullptr && name->getSubscript() == nullptr;
+   }
+}
+
 void CodeGeneratingVisitor::visit(const ir::ConstructStatement* cs) {
    *currentStream.top() << cs->getClassName() << " " << cs->getVariableName();
    //'Circle circle();' would declare a function rather than build anything, so a
-   //constructor that takes nothing is handed no parentheses at all
-   if (!cs->getArguments()->getArguments().empty()) {
-      *currentStream.top() << "(";
-      cs->getArguments()->accept(this);
-      *currentStream.top() << ")";
+   //constructor that takes nothing is handed no parentheses at all. Nor does one whose
+   //every argument reads as a parameter declaration, and braces cannot be read so;
+   //they refuse a narrowing conversion, which is why they are not written everywhere
+   const auto& arguments = cs->getArguments()->getArguments();
+   if (arguments.empty()) {
+      return;
    }
+   const bool braced
+      = std::ranges::all_of(arguments, [](const auto& argument) { return readsAsAParameter(*argument); });
+   *currentStream.top() << (braced ? "{" : "(");
+   cs->getArguments()->accept(this);
+   *currentStream.top() << (braced ? "}" : ")");
 }
 
 /**
