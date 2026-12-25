@@ -22,6 +22,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include "ast/argument_list_node.hpp"
 #include "ast/expression_node.hpp"
 #include "builtin_types.hpp"
 
@@ -79,8 +80,22 @@ public:
    /** A slice of a list is a list and one of a str a str. */
    Type getType() const override;
    void setContainer(std::unique_ptr<ExpressionNode> container, const yy::location& whole);
+   /** Whether a step other than one is written, which the runtime walks rather than counts. */
+   bool isStepped() const;
+   /** The name or the attribute a slice of it changes, and nothing where there is none. */
+   const ExpressionNode* namedContainer() const;
+   /**
+    * A call of the runtime function that changes the slice in place - erase_slice for a
+    * del, and assign_slice, given the value, for an assignment.
+    */
+   std::unique_ptr<ir::ExpressionNode> loweredChange(const std::string& function,
+                                                     std::unique_ptr<ir::ExpressionNode> value) const;
 
 private:
+   /** The container and the bounds, as the runtime's slice functions take them. */
+   std::unique_ptr<ir::ArgumentListNode> loweredArguments(std::unique_ptr<ir::ExpressionNode> container,
+                                                          bool stopWrittenOut) const;
+
    std::unique_ptr<ExpressionNode> myContainer;
    std::unique_ptr<ExpressionNode> myStart;
    std::unique_ptr<ExpressionNode> myStop;

@@ -318,6 +318,11 @@ private:
    void refuseNegativeShiftCount(const BinaryExpr& be);
    void refuseInversionOfWhatIsNoInt(const UnaryExpr& ue);
    void validateSubscript(const Type& container, const ExpressionNode& index, const yy::location& where);
+   void walkSliceParts(const SliceExpr& se);
+   bool refuseSliceOfADict(const SliceExpr& se);
+   void refuseSliceIndices(const SliceExpr& se);
+   bool validateSliceChange(const SliceExpr& se, const std::string& change);
+   void validateSliceAssignment(const SliceExpr& target, const ExpressionNode& value, const yy::location& where);
    void refuseUnusableFormatSpec(const FstringMiddleNode& placeholder);
    //the optionals a condition has proved hold a value, for as long as that proof
    //lasts. A name here may be read as what it holds; one that is not, may not

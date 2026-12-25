@@ -23,6 +23,7 @@
 #include "ast/expression_statement.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
+#include "ast/slice_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
@@ -82,6 +83,9 @@ const ExpressionNode* DelStatement::getTarget() const {
 }
 
 std::unique_ptr<ir::StatementNode> DelStatement::cloneAsIr() const {
+   if (const auto* const sliced = dynamic_cast<const SliceExpr*>(myTarget.get()); sliced != nullptr) {
+      return std::make_unique<ir::ExpressionStatement>(sliced->loweredChange("fastidious::erase_slice", nullptr));
+   }
    //'del d[key]' is parsed as a NameExpr carrying a subscript and 'del self.d[key]' as
    //a member access whose field carries one. Both become the two halves the generated
    //erase(key) needs, and the subscript is dropped from the name so that what is left

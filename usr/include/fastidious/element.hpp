@@ -68,69 +68,161 @@ namespace fastidious {
       return container.at(static_cast<std::size_t>(wanted));
    }
 
-   /**
-    * @brief python's `c[start:stop]`: a copy of the elements between two positions.
-    *
-    * Each position counts from the end when it is negative and is clamped to the ends,
-    * as python clamps it, where `drop()` and `take()` would be undefined behaviour for a
-    * negative count. An absent one is the end it stands for, as python's None is. A
-    * slice of a str is a std::string, whatever it was taken of.
-    */
-   template <std::ranges::random_access_range Container> auto slice(const Container& container,
-                                                                    std::optional<std::ptrdiff_t> start,
-                                                                    std::optional<std::ptrdiff_t> stop = std::nullopt) {
-      const std::ptrdiff_t size = std::ssize(container);
-      const auto within
-         = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {0}, size); };
-      const std::ptrdiff_t from = within(start.value_or(0));
-      const auto picked = container | std::views::drop(from)
-                        | std::views::take(std::max(within(stop.value_or(size)) - from, std::ptrdiff_t {0}));
-      if constexpr (std::same_as<std::ranges::range_value_t<Container>, char>) {
-         return std::ranges::to<std::string>(picked);
-      } else {
-         return std::ranges::to<std::vector>(picked);
+   namespace detail {
+      /**
+       * Where python's `c[start:stop]` begins and ends. Each position counts from the end
+       * when it is negative and is clamped to the ends, and an absent one is the end it
+       * stands for, as python's None is. The end is never before the beginning.
+       */
+      inline std::pair<std::ptrdiff_t, std::ptrdiff_t> sliceBounds(std::ptrdiff_t size,
+                                                                   std::optional<std::ptrdiff_t> start,
+                                                                   std::optional<std::ptrdiff_t> stop) {
+         const auto within
+            = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {0}, size); };
+         const std::ptrdiff_t from = within(start.value_or(0));
+         return {from, std::max(within(stop.value_or(size)), from)};
+      }
+
+      /**
+       * The positions python's `c[start:stop:step]` names, in the order it names them.
+       *
+       * A negative step walks backwards, and there the ends an absent position stands for
+       * swap: start is the last element and stop is one before the first. A step of zero
+       * throws where python raises ValueError.
+       */
+      inline std::vector<std::ptrdiff_t> slicePositions(std::ptrdiff_t size, std::optional<std::ptrdiff_t> start,
+                                                        std::optional<std::ptrdiff_t> stop, std::ptrdiff_t by) {
+         if (by == 0) {
+            throw std::invalid_argument("slice step cannot be zero");
+         }
+         std::vector<std::ptrdiff_t> positions;
+         if (by > 0) {
+            const auto [from, to] = sliceBounds(size, start, stop);
+            for (std::ptrdiff_t at = from; at < to; at += by) {
+               positions.push_back(at);
+            }
+            return positions;
+         }
+         //walking backwards, -1 is one before the first element rather than the last one
+         const auto within
+            = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {-1}, size - 1); };
+         const std::ptrdiff_t to = stop.has_value() ? within(*stop) : -1;
+         for (std::ptrdiff_t at = within(start.value_or(size - 1)); at > to; at += by) {
+            positions.push_back(at);
+         }
+         return positions;
+      }
+
+      /** A copy of some elements, as a std::string where they are chars, which is a str's slice. */
+      template <typename Element, std::ranges::input_range Picked> auto collected(Picked&& picked) {
+         if constexpr (std::same_as<Element, char>) {
+            return std::ranges::to<std::string>(std::forward<Picked>(picked));
+         } else {
+            return std::ranges::to<std::vector<Element>>(std::forward<Picked>(picked));
+         }
       }
    }
 
    /**
-    * @brief python's `c[start:stop:step]`: every step-th element from start towards stop.
+    * @brief python's `c[start:stop]`: a copy of the elements between two positions.
     *
-    * A negative step walks backwards, and there the ends an absent position stands for
-    * swap: start is the last element and stop is one before the first. A position past
-    * either end is clamped as python clamps it, and a step of zero throws where python
-    * raises ValueError.
+    * Each position is clamped as python clamps it, where `drop()` and `take()` would be
+    * undefined behaviour for a negative count. A slice of a str is a std::string,
+    * whatever it was taken of.
     */
+   template <std::ranges::random_access_range Container> auto slice(const Container& container,
+                                                                    std::optional<std::ptrdiff_t> start,
+                                                                    std::optional<std::ptrdiff_t> stop = std::nullopt) {
+      const auto [from, to] = detail::sliceBounds(std::ssize(container), start, stop);
+      return detail::collected<std::ranges::range_value_t<Container>>(container | std::views::drop(from)
+                                                                      | std::views::take(to - from));
+   }
+
+   /** @brief python's `c[start:stop:step]`: every step-th element from start towards stop. */
    template <std::ranges::random_access_range Container>
    auto slice(const Container& container, std::optional<std::ptrdiff_t> start, std::optional<std::ptrdiff_t> stop,
               std::optional<std::ptrdiff_t> step) {
-      using Element = std::ranges::range_value_t<Container>;
-      using Picked = std::conditional_t<std::same_as<Element, char>, std::string, std::vector<Element>>;
+      const std::vector<std::ptrdiff_t> positions
+         = detail::slicePositions(std::ssize(container), start, stop, step.value_or(1));
+      return detail::collected<std::ranges::range_value_t<Container>>(
+         positions | std::views::transform([&container](std::ptrdiff_t at) -> decltype(auto) {
+         return std::ranges::begin(container)[at];
+      }));
+   }
 
-      const std::ptrdiff_t by = step.value_or(1);
-      if (by == 0) {
-         throw std::invalid_argument("slice step cannot be zero");
-      }
+   /** @brief python's `del c[start:stop:step]`: every step-th element from start towards stop taken out. */
+   template <typename Container> void erase_slice(Container& container, std::optional<std::ptrdiff_t> start,
+                                                  std::optional<std::ptrdiff_t> stop,
+                                                  std::optional<std::ptrdiff_t> step) {
       const std::ptrdiff_t size = std::ssize(container);
-      const auto element
-         = [&container](std::ptrdiff_t at) -> decltype(auto) { return std::ranges::begin(container)[at]; };
-      Picked picked;
-      if (by > 0) {
-         const auto within
-            = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {0}, size); };
-         const std::ptrdiff_t to = within(stop.value_or(size));
-         for (std::ptrdiff_t at = within(start.value_or(0)); at < to; at += by) {
-            picked.push_back(element(at));
+      std::vector<bool> doomed(static_cast<std::size_t>(size));
+      for (const std::ptrdiff_t at : detail::slicePositions(size, start, stop, step.value_or(1))) {
+         doomed[static_cast<std::size_t>(at)] = true;
+      }
+      std::remove_cvref_t<Container> kept;
+      for (std::size_t at = 0; at < doomed.size(); ++at) {
+         if (!doomed[at]) {
+            kept.push_back(std::move(container[at]));
          }
-         return picked;
       }
-      //walking backwards, -1 is one before the first element rather than the last one
-      const auto within
-         = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {-1}, size - 1); };
-      const std::ptrdiff_t to = stop.has_value() ? within(*stop) : -1;
-      for (std::ptrdiff_t at = within(start.value_or(size - 1)); at > to; at += by) {
-         picked.push_back(element(at));
+      container = std::move(kept);
+   }
+
+   /**
+    * @brief python's `del c[start:stop]`: the elements between two positions taken out.
+    *
+    * `erase()` moves the elements after them down by assigning, which an object of a
+    * class that ends cannot be, so the list is built again around them instead.
+    */
+   template <typename Container> void erase_slice(Container& container, std::optional<std::ptrdiff_t> start,
+                                                  std::optional<std::ptrdiff_t> stop = std::nullopt) {
+      if constexpr (std::is_move_assignable_v<std::ranges::range_value_t<Container>>) {
+         const auto [from, to] = detail::sliceBounds(std::ssize(container), start, stop);
+         container.erase(std::ranges::next(container.begin(), from), std::ranges::next(container.begin(), to));
+      } else {
+         erase_slice(container, start, stop, 1);
       }
-      return picked;
+   }
+
+   /**
+    * @brief python's `c[start:stop] = values`: the elements between two positions
+    * replaced by the values, however many there are of each.
+    *
+    * The values are copied first, as python copies them: they may be the container itself.
+    */
+   template <typename Container, std::ranges::input_range Values = std::remove_cvref_t<Container>>
+   void assign_slice(Container& container, std::optional<std::ptrdiff_t> start, std::optional<std::ptrdiff_t> stop,
+                     const Values& values) {
+      const auto copied = std::ranges::to<std::remove_cvref_t<Container>>(values);
+      const auto [from, to] = detail::sliceBounds(std::ssize(container), start, stop);
+      const auto replaced
+         = container.erase(std::ranges::next(container.begin(), from), std::ranges::next(container.begin(), to));
+      container.insert(replaced, copied.begin(), copied.end());
+   }
+
+   /**
+    * @brief python's `c[start:stop:step] = values`: every step-th element from start
+    * towards stop given a value in turn.
+    *
+    * A step of one is the slice without one, as it is in python. Any other has to be
+    * given exactly as many values as it names, and throws python's words where it is not.
+    */
+   template <typename Container, std::ranges::input_range Values = std::remove_cvref_t<Container>>
+   void assign_slice(Container& container, std::optional<std::ptrdiff_t> start, std::optional<std::ptrdiff_t> stop,
+                     std::optional<std::ptrdiff_t> step, const Values& values) {
+      if (step.value_or(1) == 1) {
+         assign_slice(container, start, stop, values);
+         return;
+      }
+      const auto copied = std::ranges::to<std::remove_cvref_t<Container>>(values);
+      const std::vector<std::ptrdiff_t> positions = detail::slicePositions(std::ssize(container), start, stop, *step);
+      if (positions.size() != copied.size()) {
+         throw std::invalid_argument("attempt to assign sequence of size " + std::to_string(copied.size())
+                                     + " to extended slice of size " + std::to_string(positions.size()));
+      }
+      for (const auto& [at, value] : std::views::zip(positions, copied)) {
+         container[static_cast<std::size_t>(at)] = value;
+      }
    }
 
    /**

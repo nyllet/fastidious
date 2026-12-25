@@ -946,7 +946,10 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    //declaration will use, so asking it is asking exactly the right question.
    const bool enclosing = declarationSuppliesTheType;
    const ListExpr* const enclosingDeclared = literalBeingDeclared;
-   declarationSuppliesTheType = !asn->getDeclaredType().is(BuiltinType::Unknown);
+   //a list literal given to a slice is told its type by the list the slice is of
+   declarationSuppliesTheType = !asn->getDeclaredType().is(BuiltinType::Unknown)
+                             || (dynamic_cast<const SliceExpr*>(asn->getLeftExpression()) != nullptr
+                                 && dynamic_cast<const ListExpr*>(asn->getRightExpression()) != nullptr);
    literalBeingDeclared = listBeingDeclared(*asn);
    noteConversionTarget(*asn);
    const BinaryExpr* const enclosingExtension = extensionBeingWalked;
@@ -956,6 +959,10 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
    literalBeingDeclared = enclosingDeclared;
    declarationSuppliesTheType = enclosing;
    noteDeclaredContainer(*asn->getRightExpression(), asn->getDeclaredType());
+   if (const auto* const sliced = dynamic_cast<const SliceExpr*>(asn->getLeftExpression()); sliced != nullptr) {
+      validateSliceAssignment(*sliced, *asn->getRightExpression(), asn->getLocation());
+      return;
+   }
    //a check proved something of the value the name held, and the name holds another
    //one now
    if (const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
@@ -4334,6 +4341,10 @@ void TypeInferenceVisitor::settleAcrossTheHierarchy() {
 }
 
 void TypeInferenceVisitor::visit(const DelStatement* ds) {
+   if (const auto* const sliced = dynamic_cast<const SliceExpr*>(ds->getTarget()); sliced != nullptr) {
+      validateSliceChange(*sliced, "deletion");
+      return;
+   }
    //removing an entry changes the container rather than reading it, and the name is
    //reached through the ordinary walk, so it has to be told apart there
    const NameExpr* const enclosingTarget = changeTargetBeingWalked;
@@ -5205,27 +5216,13 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
  */
 void TypeInferenceVisitor::visit(const SliceExpr* se) {
    se->getContainer()->accept(this);
-   for (const ExpressionNode* const part : {se->getStart(), se->getStop(), se->getStep()}) {
-      if (part != nullptr) {
-         part->accept(this);
-      }
-   }
+   walkSliceParts(*se);
    const Type container = se->getContainer()->getType();
    if (container.is(BuiltinType::Tuple)) {
       report_error(se->getLocation(), "slicing a tuple is not supported yet");
       return;
    }
-   if (container.is(BuiltinType::Dict)) {
-      //mypy's words, a dict being looked up by key and a slice not being one
-      std::string slice = "slice[";
-      const char* separator = "";
-      for (const ExpressionNode* const part : {se->getStart(), se->getStop(), se->getStep()}) {
-         slice += separator + (part == nullptr ? std::string("None") : describe(part->getType(), true));
-         separator = ", ";
-      }
-      report_error(se->getLocation(), "Invalid index type \"" + slice + "]\" for \"" + describe(container, true)
-                                         + "\"; expected type \"" + describe(container.getParameters().front(), true)
-                                         + "\"");
+   if (refuseSliceOfADict(*se)) {
       return;
    }
    if (!container.is(BuiltinType::List) && !container.is(BuiltinType::Str) && !container.is(BuiltinType::Unknown)) {
@@ -5238,18 +5235,111 @@ void TypeInferenceVisitor::visit(const SliceExpr* se) {
                                            "that ends has only one owner in c++. Read them where they are");
       return;
    }
-   for (const ExpressionNode* const bound : {se->getStart(), se->getStop(), se->getStep()}) {
-      if (bound == nullptr) {
-         continue;
+   refuseSliceIndices(*se);
+}
+
+void TypeInferenceVisitor::walkSliceParts(const SliceExpr& se) {
+   for (const ExpressionNode* const part : {se.getStart(), se.getStop(), se.getStep()}) {
+      if (part != nullptr) {
+         part->accept(this);
       }
-      if (!bound->getType().is(BuiltinType::Int) && !bound->getType().is(BuiltinType::Optional)
+   }
+}
+
+/** @brief Refuses a slice of a dict, in mypy's words: a dict is looked up by key, and a slice is not one. */
+bool TypeInferenceVisitor::refuseSliceOfADict(const SliceExpr& se) {
+   const Type container = se.getContainer()->getType();
+   if (!container.is(BuiltinType::Dict)) {
+      return false;
+   }
+   std::string slice = "slice[";
+   const char* separator = "";
+   for (const ExpressionNode* const part : {se.getStart(), se.getStop(), se.getStep()}) {
+      slice += separator + (part == nullptr ? std::string("None") : describe(part->getType(), true));
+      separator = ", ";
+   }
+   report_error(se.getLocation(), "Invalid index type \"" + slice + "]\" for \"" + describe(container, true)
+                                     + "\"; expected type \"" + describe(container.getParameters().front(), true)
+                                     + "\"");
+   return true;
+}
+
+/** @brief Refuses a bound or a step that is not a number, and a step written out as zero. */
+void TypeInferenceVisitor::refuseSliceIndices(const SliceExpr& se) {
+   for (const ExpressionNode* const bound : {se.getStart(), se.getStop(), se.getStep()}) {
+      if (bound != nullptr && !bound->getType().is(BuiltinType::Int) && !bound->getType().is(BuiltinType::Optional)
           && !bound->getType().is(BuiltinType::Unknown)) {
          report_error(bound->getLocation(), "slice indices must be integers or None or have an __index__ method");
       }
    }
-   if (se->getStep() != nullptr && writtenOutIndex(se->getStep()) == 0) {
+   if (se.getStep() != nullptr && writtenOutIndex(se.getStep()) == 0) {
       //python's ValueError, which a step written out as zero would raise every time
-      report_error(se->getStep()->getLocation(), "slice step cannot be zero");
+      report_error(se.getStep()->getLocation(), "slice step cannot be zero");
+   }
+}
+
+/**
+ * @brief Checks a slice that is assigned to or deleted, which changes the list rather
+ * than reading it. Only a list can be changed so; a str cannot, in python's words.
+ */
+bool TypeInferenceVisitor::validateSliceChange(const SliceExpr& se, const std::string& change) {
+   const ExpressionNode* const named = se.namedContainer();
+   const NameExpr* const enclosingTarget = changeTargetBeingWalked;
+   changeTargetBeingWalked = dynamic_cast<const NameExpr*>(named);
+   se.getContainer()->accept(this);
+   changeTargetBeingWalked = enclosingTarget;
+   walkSliceParts(se);
+   if (named == nullptr) {
+      report_error(se.getLocation(), "this changes a value with no name, so nothing can read what it changed");
+      return false;
+   }
+   noteChangeInPlace(named);
+   if (refuseSliceOfADict(se)) {
+      return false;
+   }
+   const Type container = se.getContainer()->getType();
+   if (!container.is(BuiltinType::List) && !container.is(BuiltinType::Unknown)) {
+      report_error(se.getLocation(), "'" + describe(container) + "' object does not support item " + change);
+      return false;
+   }
+   refuseSliceIndices(se);
+   return true;
+}
+
+/**
+ * @brief Checks the list a slice is given, whose elements replace the slice's.
+ *
+ * They are copied in, so a list of objects of a class that ends, which cannot be
+ * copied, is refused.
+ */
+void TypeInferenceVisitor::validateSliceAssignment(const SliceExpr& target, const ExpressionNode& value,
+                                                   const yy::location& where) {
+   if (!validateSliceChange(target, "assignment")) {
+      return;
+   }
+   const Type container = target.getContainer()->getType();
+   noteDeclaredContainer(value, container);
+   const Type assigned = value.getType();
+   if (const std::string ends = current_symbol_table->classThatEndsIn(container); !ends.empty()) {
+      report_error(where, "a slice of a list of '" + ends
+                             + "' cannot be given other elements: they would be copies, and an object of a class "
+                               "that ends has only one owner in c++");
+      return;
+   }
+   if (assigned.is(BuiltinType::Tuple) || assigned.is(BuiltinType::Str) || assigned.is(BuiltinType::Set)
+       || assigned.is(BuiltinType::Dict)) {
+      report_error(where, "assigning " + describeWithArticle(assigned)
+                             + " to a slice is not supported yet: make it a list first");
+      return;
+   }
+   if (!assigned.is(BuiltinType::List) && !assigned.is(BuiltinType::Unknown)) {
+      //python's TypeError
+      report_error(where, "can only assign an iterable");
+      return;
+   }
+   if (!fitsDeclaredType(container, assigned)) {
+      report_error(where, "incompatible types in assignment: '" + describe(assigned, true)
+                             + "' cannot be assigned to a slice of '" + describe(container, true) + "'");
    }
 }
 

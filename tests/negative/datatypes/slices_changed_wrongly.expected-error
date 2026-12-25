@@ -1,0 +1,8 @@
+tests/negative/datatypes/slices_changed_wrongly.py:22.5-16 [ERROR] can only assign an iterable
+tests/negative/datatypes/slices_changed_wrongly.py:23.5-16 [ERROR] incompatible types in assignment: 'list[str]' cannot be assigned to a slice of 'list[int]'
+tests/negative/datatypes/slices_changed_wrongly.py:24.5-16 [ERROR] assigning a 'tuple' to a slice is not supported yet: make it a list first
+tests/negative/datatypes/slices_changed_wrongly.py:25.5-13 [ERROR] 'str' object does not support item assignment
+tests/negative/datatypes/slices_changed_wrongly.py:26.9-17 [ERROR] 'str' object does not support item deletion
+tests/negative/datatypes/slices_changed_wrongly.py:27.9-17 [ERROR] Invalid index type "slice[int, int, None]" for "dict[str, int]"; expected type "str"
+tests/negative/datatypes/slices_changed_wrongly.py:28.15 [ERROR] slice step cannot be zero
+tests/negative/datatypes/slices_changed_wrongly.py:29.9-19 [ERROR] this changes a value with no name, so nothing can read what it changed

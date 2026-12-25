@@ -1,0 +1,1 @@
+tests/negative/datatypes/slice_assigned_with_no_name.py:15.5-15 [ERROR] this assigns into a value with no name, so nothing can read what it changed

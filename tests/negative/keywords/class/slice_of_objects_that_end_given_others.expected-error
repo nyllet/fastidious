@@ -1,0 +1,1 @@
+tests/negative/keywords/class/slice_of_objects_that_end_given_others.py:26.5-13 [ERROR] a slice of a list of 'Noisy' cannot be given other elements: they would be copies, and an object of a class that ends has only one owner in c++

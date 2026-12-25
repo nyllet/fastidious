@@ -26,6 +26,7 @@
 #include "ast/list_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
+#include "ast/slice_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/subscript_expr.hpp"
 #include "builtin_types.hpp"
@@ -116,6 +117,12 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
    }
    if (const auto* const mae = dynamic_cast<const MemberAccessExpr*>(leftExpression.get());
        mae != nullptr && assignsAnAttributeOfSelf(myparser, st, loc, *mae)) {
+      return;
+   }
+   if (const auto* const sliced = dynamic_cast<const SliceExpr*>(leftExpression.get()); sliced != nullptr) {
+      if (sliced->namedContainer() == nullptr) {
+         myparser->error(loc, "this assigns into a value with no name, so nothing can read what it changed");
+      }
       return;
    }
    if (const auto* const element = dynamic_cast<const SubscriptExpr*>(leftExpression.get()); element != nullptr) {
@@ -374,6 +381,17 @@ void AssignStatementNode::accept(TypeInferenceVisitor* tiv) const {
 }
 
 std::unique_ptr<ir::StatementNode> AssignStatementNode::cloneAsIr() const {
+   if (const auto* const sliced = dynamic_cast<const SliceExpr*>(leftExpression.get()); sliced != nullptr) {
+      //an empty list put in place of a slice is the slice taken out, which a step aside
+      //is all that python does with it
+      const auto* const emptied = dynamic_cast<const ListExpr*>(rightExpression.get());
+      if (emptied != nullptr && emptied->getElements()->begin() == emptied->getElements()->end()
+          && !sliced->isStepped()) {
+         return std::make_unique<ir::ExpressionStatement>(sliced->loweredChange("fastidious::erase_slice", nullptr));
+      }
+      return std::make_unique<ir::ExpressionStatement>(
+         sliced->loweredChange("fastidious::assign_slice", rightExpression->cloneAsIr()));
+   }
    if (const ExpressionNode* const added = addedToAList(); added != nullptr) {
       return std::make_unique<ir::ExpressionStatement>(loweredListExtension(*leftExpression, *added));
    }
