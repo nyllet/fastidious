@@ -138,8 +138,8 @@
        * @brief The target of '+=' or '-=' read again, for the '+' or '-' it stands for.
        *
        * Only what reads the same the second time is built again: a name, an attribute,
-       * a literal, and an element whose every index is one of those. Anything else
-       * answers nothing, a call being worked out twice.
+       * a literal, arithmetic on those, and an element whose every index is one of
+       * those. Anything else answers nothing, a call being worked out twice.
        */
       std::unique_ptr<ExpressionNode> readAgain(const ExpressionNode& target, const yy::location& loc,
                                                 SymbolTable* const table) {
@@ -177,6 +177,20 @@
          }
          if (const auto* const number = dynamic_cast<const NumberExpr*>(&target); number != nullptr) {
             return std::make_unique<NumberExpr>(loc, number->getNumber(), number->getSpelling());
+         }
+         if (const auto* const arithmetic = dynamic_cast<const BinaryExpr*>(&target);
+             arithmetic != nullptr && !isAComparison(arithmetic->getOperation())
+             && arithmetic->getOperation() != BinaryOperation::And && arithmetic->getOperation() != BinaryOperation::Or) {
+            std::unique_ptr<ExpressionNode> left = readAgain(*arithmetic->getLeftExpression(), loc, table);
+            std::unique_ptr<ExpressionNode> right = readAgain(*arithmetic->getRightExpression(), loc, table);
+            if (left == nullptr || right == nullptr) {
+               return nullptr;
+            }
+            auto copy = std::make_unique<BinaryExpr>(loc, std::move(left), arithmetic->getOperation(), std::move(right));
+            if (arithmetic->isBracketed()) {
+               copy->markBracketed();
+            }
+            return copy;
          }
          if (const auto* const text = dynamic_cast<const StringExpr*>(&target); text != nullptr) {
             return std::make_unique<StringExpr>(loc, text->getString());
