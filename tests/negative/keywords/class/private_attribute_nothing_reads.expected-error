@@ -1,0 +1,1 @@
+tests/negative/keywords/class/private_attribute_nothing_reads.py:18.9-18 [ERROR] Unused private member 'Dog.__age': nothing in the class reads it - drop it, or make it public

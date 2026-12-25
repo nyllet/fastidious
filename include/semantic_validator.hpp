@@ -189,6 +189,7 @@ public:
    void refusePassInADocumentedBody(const FunctionDefNode& function);
    void refuseModuleFunctionAsAValue(const MemberAccessExpr& access);
    void refuseAttributesNotSetInTheConstructor(const ClassDef& definition);
+   void refuseUnusedPrivateAttributes(const ClassDef& definition);
    void refuseHalfAContextManager(const ClassDef& definition);
    void refuseTwoDestructors(const ClassDef& definition);
    void refuseUnwritableTextForm(const ClassDef& definition);
@@ -300,6 +301,8 @@ private:
    unsigned int loopDepth {0};
    /** Whether the method being walked has mentioned 'self' yet. */
    bool selfWasUsed {false};
+   /** The private attributes read anywhere in the class being walked. */
+   std::set<std::string> privateAttributesRead;
    //what the statement says a container literal is to hold, while that literal is walked.
    //Unknown where nothing was declared, which is what tells the two complaints apart
    Type declaredForTheLiteral;

@@ -454,6 +454,12 @@ void SemanticValidator::visit(const AssignStatementNode* asn) {
    if (object != nullptr && object->getName() == "self") {
       selfWasUsed = true;
    }
+   //'self.__items[0] = v' reads the list it changes an element of
+   const auto* const field
+      = attribute == nullptr ? nullptr : dynamic_cast<const NameExpr*>(attribute->getRightExpression());
+   if (field != nullptr && field->getSubscript() != nullptr && SymbolTable::isPrivateName(field->getName())) {
+      privateAttributesRead.insert(field->getName());
+   }
 }
 
 namespace {
@@ -1416,6 +1422,33 @@ void SemanticValidator::refuseAttributesNotSetInTheConstructor(const ClassDef& d
 }
 
 /**
+ * @brief Refuses a private attribute nothing in the class reads.
+ *
+ * pylint says W0238 unused-private-member, and clang refuses the field it becomes
+ * (-Wunused-private-field). Only the class can read it, so the class is all there is
+ * to look through.
+ */
+void SemanticValidator::refuseUnusedPrivateAttributes(const ClassDef& definition) {
+   const FunctionDefList* const methods = definition.getMemberFunctions();
+   if (methods == nullptr) {
+      return;
+   }
+   std::vector<AttributeAssignment> assigned;
+   for (const auto& method : *methods) {
+      collectAttributeAssignments(method->getStatements(), assigned);
+   }
+   std::set<std::string> reported;
+   for (const auto& [attribute, where] : assigned) {
+      if (!SymbolTable::isPrivateName(attribute) || privateAttributesRead.contains(attribute)
+          || !reported.insert(attribute).second) {
+         continue;
+      }
+      report_error(where, "Unused private member '" + definition.getName() + "." + attribute
+                             + "': nothing in the class reads it - drop it, or make it public");
+   }
+}
+
+/**
  * @brief Refuses a class declaring one of '__enter__' and '__exit__' without the other.
  *
  * The pair is what python means by a context manager, and it is the pair that makes the
@@ -1561,12 +1594,15 @@ void SemanticValidator::visit(const ClassDef* cd) {
    refuseHalfAContextManager(*cd);
    refuseTwoDestructors(*cd);
    refuseUnwritableTextForm(*cd);
+   std::set<std::string> enclosingRead = std::exchange(privateAttributesRead, {});
    const FunctionDefList* fdl = cd->getMemberFunctions();
    if (fdl != nullptr) {
       for (const auto& i : *fdl) {
          i->accept(this);
       }
    }
+   refuseUnusedPrivateAttributes(*cd);
+   privateAttributesRead = std::move(enclosingRead);
    current_symbol_table = cd->getSymbolTable()->getParent();
 }
 
@@ -3512,6 +3548,10 @@ void SemanticValidator::visit(const MemberAccessExpr* mae) {
          report_error(mae->getLocation(), "fastidious has no c++ meaning for '" + firstName + "." + lastName + "' yet");
          return;
       }
+   }
+   if (const auto* const field = dynamic_cast<const NameExpr*>(mae->getRightExpression());
+       field != nullptr && SymbolTable::isPrivateName(field->getName())) {
+      privateAttributesRead.insert(field->getName());
    }
    const NameExpr* const enclosingReceiver = receiverBeingWalked;
    const MemberAccessExpr* const enclosingReached = reachedReceiverBeingWalked;
