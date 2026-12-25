@@ -1790,6 +1790,12 @@ with_statement:
       $$ = std::make_unique<WithStatement>(@1, std::move($2), std::move($4), std::move(statements));
       $$->add_comment(std::move($6));
    }
+ | WITH expression COLON end_of_line INDENT statements DEDENT {
+      std::unique_ptr<StatementList> statements(std::move($6));
+      statements->setSymbolTable($5);
+      $$ = std::make_unique<WithStatement>(@1, std::move($2), std::string(), std::move(statements));
+      $$->add_comment(std::move($4));
+   }
 ;
 
 %%

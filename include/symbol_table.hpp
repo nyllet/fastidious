@@ -105,6 +105,13 @@ public:
     */
    [[nodiscard]] std::string nameNoScopeDeclares(std::string wanted) const;
    /**
+    * @brief A name to declare in this scope that nothing around it or inside it is written as.
+    *
+    * Narrower than the one above, so two blocks side by side may both use it: -Wshadow
+    * asks only that a name hide nothing in scope and that nothing inside hide it.
+    */
+   [[nodiscard]] std::string nameFreeHere(std::string wanted) const;
+   /**
     * @brief Whether a member of this scope, or of a class it derives from, is written under this name in the c++.
     *
     * The question is about the GENERATED name rather than the python one: a private
@@ -150,6 +157,9 @@ private:
    [[nodiscard]] const SymbolTable* findClassBelow(const std::string& name) const;
    /** __init__'s scope where this one is __enter__'s or inside it, since the constructor runs both. */
    [[nodiscard]] const SymbolTable* constructorBesideEnter() const;
+   /** Whether something this scope declares is written under this name in the c++. */
+   [[nodiscard]] bool writes(std::string_view generated) const;
+   [[nodiscard]] bool writesAtOrBelow(std::string_view generated) const;
    /** Whether one of this scope's parameters is written under this name in the c++. */
    [[nodiscard]] bool declaresGeneratedParameter(std::string_view generated) const;
    static bool has_errors_;

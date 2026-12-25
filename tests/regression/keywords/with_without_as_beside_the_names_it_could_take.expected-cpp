@@ -1,0 +1,149 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(with_without_as_beside_the_names_it_could_take LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(with_without_as_beside_the_names_it_could_take ${SOURCES})
+
+==== include/Register.hpp
+#pragma once
+
+#include <string>
+#include <utility>
+
+/** @brief Record entering and leaving ... */
+class Register {
+public:
+/** @brief Remember the name ... */
+explicit Register(const std::string& name_);
+
+/** @brief Say the block has ended ... */
+~Register();
+
+
+Register(const Register&) = delete;
+Register& operator=(const Register&) = delete;
+Register(Register&& other) noexcept : name(std::move(other.name)), moved_from(std::exchange(other.moved_from, true)) {}
+Register& operator=(Register&&) = delete;
+std::string name;
+
+private:
+bool moved_from {false};
+};
+
+==== include/TimedBlock.hpp
+#pragma once
+
+#include <string>
+#include <utility>
+
+/** @brief Mark the start and stop of something timed ... */
+class TimedBlock {
+public:
+/** @brief Remember the name ... */
+explicit TimedBlock(const std::string& name_);
+
+/** @brief Say the clock has stopped ... */
+~TimedBlock();
+
+
+TimedBlock(const TimedBlock&) = delete;
+TimedBlock& operator=(const TimedBlock&) = delete;
+TimedBlock(TimedBlock&& other) noexcept : name(std::move(other.name)), moved_from(std::exchange(other.moved_from, true)) {}
+TimedBlock& operator=(TimedBlock&&) = delete;
+std::string name;
+
+private:
+bool moved_from {false};
+};
+
+==== src/classes/Register.cpp
+#include "Register.hpp"
+#include <iostream>
+#include <string>
+
+Register::Register(const std::string& name_) {
+{
+this->name = name_;
+}
+{
+std::cout << "enter " << this->name << '\n';
+}
+
+}
+
+Register::~Register() {
+if (moved_from) {
+return;
+}
+std::cout << "exit " << this->name << '\n';
+
+}
+
+==== src/classes/TimedBlock.cpp
+#include "TimedBlock.hpp"
+#include <iostream>
+#include <string>
+
+TimedBlock::TimedBlock(const std::string& name_) {
+{
+this->name = name_;
+}
+{
+std::cout << "start " << this->name << '\n';
+}
+
+}
+
+TimedBlock::~TimedBlock() {
+if (moved_from) {
+return;
+}
+std::cout << "stop " << this->name << '\n';
+
+}
+
+==== src/with_without_as_beside_the_names_it_could_take.cpp
+#include "Register.hpp"
+#include "TimedBlock.hpp"
+#include <iostream>
+/** @brief Names invented for a with that names nothing ... */
+
+/** @brief Nest blocks, and put two side by side ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+{
+TimedBlock timed_block_{"outer"};
+auto timed_block = argc;
+{
+TimedBlock timed_block__{"inner"};
+std::cout << timed_block << '\n';
+}
+
+std::cout << timed_block + 1 << '\n';
+}
+
+{
+TimedBlock timed_block{"again"};
+std::cout << "again" << '\n';
+}
+
+{
+Register register_{"the register"};
+std::cout << "registered" << '\n';
+}
+
+
+}

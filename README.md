@@ -395,7 +395,7 @@ keyword arguments that name the parameter they already stand in front of,
 `print()`'s `end=` and `sep=`,
 `with` — over a file for reading or writing, and over a context manager of
 your own, whose `__enter__` becomes the constructor and `__exit__` the
-destructor — exceptions, `raise` and `try`/`except`, which become `throw`
+destructor, with or without `as` — exceptions, `raise` and `try`/`except`, which become `throw`
 and a `catch` by const reference, for a class derived from `Exception`,
 `ValueError`, `IndexError` or `ZeroDivisionError` and for those four themselves, and `finally`,
 which runs from the destructor of a guard declared before the `try` —

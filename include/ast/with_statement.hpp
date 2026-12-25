@@ -130,10 +130,14 @@ public:
    /** The call to open() this with opens, or nothing when it is something else. */
    const CallExpr* getOpenCall() const;
    const StatementList* getStatements() const;
+   /** The name after 'as', or empty where the with names nothing. */
    const std::string& getVariableName() const;
 
 private:
+   std::string loweredVariableName() const;
+
    std::unique_ptr<ExpressionNode> myExpression;
    std::unique_ptr<StatementList> myStatements;
    std::string myVariable;
+   mutable std::string myInventedVariable;
 };

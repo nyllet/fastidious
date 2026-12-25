@@ -33,18 +33,21 @@
 #include "semantic_validator.hpp"
 #include "symbol_table.hpp"
 #include "type_inference_visitor.hpp"
+#include <cctype>
 #include <cstddef>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 WithStatement::WithStatement(const yy::location& loc, std::unique_ptr<ExpressionNode> en, const std::string& nm,
                              std::unique_ptr<StatementList> sl)
    : StatementNode(loc), myExpression(std::move(en)), myStatements(std::move(sl)), myVariable(nm) {
-   SymbolTable* st = myStatements->getSymbolTable();
-   st->insert(loc, myVariable);
+   if (!myVariable.empty()) {
+      myStatements->getSymbolTable()->insert(loc, myVariable);
+   }
 }
 
 namespace {
@@ -155,12 +158,55 @@ void WithStatement::accept(TypeInferenceVisitor* tiv) const {
    tiv->visit(this);
 }
 
+namespace {
+
+   /** 'TimedBlock' as 'timed_block', and 'HTTPServer' as 'http_server'. */
+   std::string snakeCased(std::string_view pascal) {
+      const auto upper = [](char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; };
+      const auto lower = [](char c) { return std::islower(static_cast<unsigned char>(c)) != 0; };
+      pascal.remove_prefix(std::min(pascal.find_first_not_of('_'), pascal.size()));
+      std::string snake;
+      for (std::size_t i = 0; i < pascal.size(); ++i) {
+         const char c = pascal[i];
+         const bool wordStarts
+            = i > 0 && upper(c) && (!upper(pascal[i - 1]) || (i + 1 < pascal.size() && lower(pascal[i + 1])));
+         if (wordStarts) {
+            snake += '_';
+         }
+         snake += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      }
+      return snake;
+   }
+
+}
+
+/**
+ * @brief The variable the block declares, invented where the with names none.
+ *
+ * c++ has to call it something all the same: a temporary would be destroyed at the end
+ * of its full expression rather than at the end of the block. The name is declared in
+ * the block's scope once chosen, so that a with nested inside it chooses another.
+ */
+std::string WithStatement::loweredVariableName() const {
+   if (!myVariable.empty()) {
+      return myVariable;
+   }
+   if (myInventedVariable.empty()) {
+      const std::string className = getManagerClassName();
+      SymbolTable* const block = myStatements->getSymbolTable();
+      myInventedVariable = block->nameFreeHere(className.empty() ? "file" : snakeCased(className));
+      block->insert(getLocation(), myInventedVariable);
+   }
+   return myInventedVariable;
+}
+
 std::unique_ptr<ir::StatementNode> WithStatement::cloneAsIr() const {
+   const std::string variable = loweredVariableName();
    if (!getManagerClassName().empty()) {
       //a context manager of the author's own: the object IS the resource, so the
       //block declares one and its destructor is the __exit__. Nothing can fail to
       //open, so there is no check and nothing to throw
-      return std::make_unique<ir::WithStatement>(myVariable, myExpression->getType(), false,
+      return std::make_unique<ir::WithStatement>(variable, myExpression->getType(), false,
                                                  getCall()->getArguments()->cloneAsIr(), nullptr,
                                                  myStatements->cloneAsIr());
    }
@@ -183,7 +229,7 @@ std::unique_ptr<ir::StatementNode> WithStatement::cloneAsIr() const {
    const std::string mode = getMode();
    std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
    arguments->append(std::move(resource));
-   return std::make_unique<ir::WithStatement>(myVariable, Type::fileOpenedFor(mode), mode == "a", std::move(arguments),
+   return std::make_unique<ir::WithStatement>(variable, Type::fileOpenedFor(mode), mode == "a", std::move(arguments),
                                               std::move(message), myStatements->cloneAsIr());
 }
 

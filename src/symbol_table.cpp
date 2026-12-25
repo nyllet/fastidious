@@ -217,6 +217,36 @@ std::string SymbolTable::nameNoScopeDeclares(std::string wanted) const {
    return wanted;
 }
 
+std::string SymbolTable::nameFreeHere(std::string wanted) const {
+   const auto taken = [this](const std::string& name) {
+      if (isCppKeyword(name) || writesAtOrBelow(name)) {
+         return true;
+      }
+      for (const SymbolTable* scope = parent_; scope != nullptr; scope = scope->parent_) {
+         if (scope->writes(name)) {
+            return true;
+         }
+      }
+      return false;
+   };
+   while (taken(wanted)) {
+      wanted += '_';
+   }
+   return wanted;
+}
+
+bool SymbolTable::writes(std::string_view generated) const {
+   return isClass ? declaresGeneratedName(generated)
+                  : std::ranges::any_of(symbols_, [this, generated](const auto& entry) {
+      return generatedNameFor(entry.first, this) == generated;
+   });
+}
+
+bool SymbolTable::writesAtOrBelow(std::string_view generated) const {
+   return writes(generated)
+       || std::ranges::any_of(children_, [generated](const auto& inner) { return inner->writesAtOrBelow(generated); });
+}
+
 Symbol* SymbolTable::lookupInThisScope(const std::string& name) const {
    const auto iter = symbols_.find(name);
    return iter == symbols_.end() ? nullptr : iter->second.get();
