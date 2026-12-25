@@ -69,6 +69,7 @@ namespace ir {
    class StringExpr;
    class TupleExpr;
    class LambdaExpr;
+   class SliceExpr;
    class SubscriptExpr;
    class UnaryExpr;
    class RaiseStatement;
@@ -132,6 +133,7 @@ protected:
    virtual void visit(const ir::StringExpr*) = 0;
    virtual void visit(const ir::TupleExpr*) = 0;
    virtual void visit(const ir::LambdaExpr*) = 0;
+   virtual void visit(const ir::SliceExpr*) = 0;
    virtual void visit(const ir::SubscriptExpr*) = 0;
    virtual void visit(const ir::UnaryExpr*) = 0;
    virtual void visit(const ir::RaiseStatement*) = 0;

@@ -51,6 +51,7 @@
 
 #include "ast/return_statement.hpp"
 #include "ast/set_expr.hpp"
+#include "ast/slice_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/subscript_expr.hpp"
@@ -516,7 +517,8 @@ namespace {
  */
 void TypeInferenceVisitor::refuseSecondNameForWhatEnds(const AssignStatementNode& assignment, const NameExpr& target) {
    const ExpressionNode* const value = assignment.getRightExpression();
-   if (builtHere(*value)) {
+   //a slice of them is refused where it is written, whatever it is given to
+   if (builtHere(*value) || dynamic_cast<const SliceExpr*>(value) != nullptr) {
       return;
    }
    const std::string ends = current_symbol_table->classThatEndsIn(value->getType());
@@ -5196,6 +5198,69 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
    const Symbol* const holder = ne->getSymbol();
    validateSubscript(holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType(), *ne->getSubscript(),
                      ne->getLocation());
+}
+
+/**
+ * @brief Types a slice, and refuses what it cannot be written as yet.
+ *
+ * Only a list and a str, and only bounds that are whole numbers written out and not
+ * negative: one counted from the end, or known only while running, is not written
+ * yet, nor is a step.
+ */
+void TypeInferenceVisitor::visit(const SliceExpr* se) {
+   se->getContainer()->accept(this);
+   for (const ExpressionNode* const part : {se->getStart(), se->getStop(), se->getStep()}) {
+      if (part != nullptr) {
+         part->accept(this);
+      }
+   }
+   const Type container = se->getContainer()->getType();
+   if (container.is(BuiltinType::Tuple)) {
+      report_error(se->getLocation(), "slicing a tuple is not supported yet");
+      return;
+   }
+   if (container.is(BuiltinType::Dict)) {
+      //mypy's words, a dict being looked up by key and a slice not being one
+      std::string slice = "slice[";
+      const char* separator = "";
+      for (const ExpressionNode* const part : {se->getStart(), se->getStop(), se->getStep()}) {
+         slice += separator + (part == nullptr ? std::string("None") : describe(part->getType(), true));
+         separator = ", ";
+      }
+      report_error(se->getLocation(), "Invalid index type \"" + slice + "]\" for \"" + describe(container, true)
+                                         + "\"; expected type \"" + describe(container.getParameters().front(), true)
+                                         + "\"");
+      return;
+   }
+   if (!container.is(BuiltinType::List) && !container.is(BuiltinType::Str) && !container.is(BuiltinType::Unknown)) {
+      report_error(se->getLocation(), "'" + describe(container) + "' object is not subscriptable");
+      return;
+   }
+   if (const std::string ends = current_symbol_table->classThatEndsIn(container); !ends.empty()) {
+      report_error(se->getLocation(), "a slice of a list of '" + ends
+                                         + "' would hold the very objects the list holds, and an object of a class "
+                                           "that ends has only one owner in c++. Read them where they are");
+      return;
+   }
+   for (const ExpressionNode* const bound : {se->getStart(), se->getStop()}) {
+      if (bound == nullptr) {
+         continue;
+      }
+      if (!bound->getType().is(BuiltinType::Int) && !bound->getType().is(BuiltinType::Unknown)) {
+         report_error(bound->getLocation(), "slice indices must be integers or None or have an __index__ method");
+         continue;
+      }
+      const std::optional<long long> written = writtenOutIndex(bound);
+      if (!written.has_value()) {
+         report_error(bound->getLocation(),
+                      "a slice bound that is not a whole number written out is not supported yet");
+      } else if (*written < 0) {
+         report_error(bound->getLocation(), "a negative slice bound is not supported yet");
+      }
+   }
+   if (se->getStep() != nullptr) {
+      report_error(se->getStep()->getLocation(), "a slice with a step is not supported yet");
+   }
 }
 
 void TypeInferenceVisitor::visit(const SubscriptExpr* se) {

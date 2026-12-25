@@ -274,6 +274,7 @@ add_library(
     src/ast/statement_node.cpp
     src/ast/string_expr.cpp
     src/ast/tuple_expr.cpp
+    src/ast/slice_expr.cpp
     src/ast/subscript_expr.cpp
     src/ast/unary_expr.cpp
     src/ast/unpacking_assignment.cpp

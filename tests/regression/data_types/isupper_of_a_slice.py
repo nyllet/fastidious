@@ -1,8 +1,12 @@
-"""Test the isupper function"""
+"""Whether a str starts with a capital, asked of a slice of its first character
+
+A slice of an empty str is empty rather than an IndexError, which is what makes
+`[:1]` the safe way to ask about a first character that may not be there.
+"""
 
 
 def main() -> None:
-    """chack some strings"""
+    """Check some strings"""
     text1 = "Hello"
     text2 = "hello"
     text3 = ""

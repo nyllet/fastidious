@@ -1,0 +1,1 @@
+tests/negative/keywords/class/slice_of_objects_that_end.py:26.15-23 [ERROR] a slice of a list of 'Noisy' would hold the very objects the list holds, and an object of a class that ends has only one owner in c++. Read them where they are

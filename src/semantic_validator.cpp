@@ -52,6 +52,7 @@
 #include "ast/return_statement.hpp"
 #include "ast/set_expr.hpp"
 #include "ast/statement_list.hpp"
+#include "ast/slice_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
 #include "ast/subscript_expr.hpp"
@@ -4294,6 +4295,15 @@ namespace {
       }
    }
 
+}
+
+void SemanticValidator::visit(const SliceExpr* se) {
+   se->getContainer()->accept(this);
+   for (const ExpressionNode* const part : {se->getStart(), se->getStop(), se->getStep()}) {
+      if (part != nullptr) {
+         part->accept(this);
+      }
+   }
 }
 
 void SemanticValidator::visit(const SubscriptExpr* se) {

@@ -171,6 +171,7 @@ if (!driver.lexer_state.indent_stack.size())
 
 <FSTRING_DOUBLE_QUOTED,FSTRING_SINGLE_QUOTED>\{ {
     driver.lexer_state.brace_depth = 1;
+    driver.lexer_state.placeholder_bracket_depth = driver.lexer_state.bracket_depth;
     yy_push_state(FSTRING_EXPR);
     return yy::parser::make_LBRACE(driver.location);
 }
@@ -203,9 +204,10 @@ if (!driver.lexer_state.indent_stack.size())
 
  /* everything after the ':' of a placeholder is a format specification rather
   * than an expression, so it is taken as literal text. A colon inside a dict
-  * literal in the placeholder is not one */
+  * literal or a slice in the placeholder is not one */
 <FSTRING_EXPR>":" {
-    if (driver.lexer_state.brace_depth > 1) {
+    if (driver.lexer_state.brace_depth > 1
+        || driver.lexer_state.bracket_depth > driver.lexer_state.placeholder_bracket_depth) {
        return yy::parser::make_COLON(driver.location);
     }
     yy_push_state(FSTRING_FORMAT);

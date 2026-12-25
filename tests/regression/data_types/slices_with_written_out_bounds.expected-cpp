@@ -1,0 +1,62 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(slices_with_written_out_bounds LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(slices_with_written_out_bounds ${SOURCES})
+
+==== src/slices_with_written_out_bounds.cpp
+#include "fastidious/format.hpp"
+#include <format>
+#include <iostream>
+#include <iterator>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief Slices of lists and strs whose bounds are written out ... */
+std::vector<std::string> words();
+
+inline constexpr std::string_view GREETING = "hello";
+
+/** @brief Some words, built where the caller cannot see them ... */
+std::vector<std::string> words() {
+return std::vector<std::string>{"alpha", "beta", "gamma", "delta"};
+
+}
+
+
+/** @brief Slice in every shape the bounds allow ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto first = argc;
+auto numbers = std::vector<int>{first, first + 1, first + 2, first + 3, first + 4};
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(1))) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::take(2))) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(1) | std::views::take(2))) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(3) | std::views::take(0))) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(2) | std::views::take(98))) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(10))) << '\n';
+std::cout << static_cast<int>(std::ssize(std::ranges::to<std::vector>(numbers | std::views::drop(2)))) << '\n';
+auto copy = std::ranges::to<std::vector>(numbers);
+copy.push_back(0);
+std::cout << fastidious::to_string(numbers) << " " << fastidious::to_string(copy) << '\n';
+std::string text = words().at(0) + std::to_string(first);
+std::cout << std::ranges::to<std::string>(text | std::views::drop(1)) << " " << std::ranges::to<std::string>(text | std::views::take(4)) << "!" << '\n';
+std::cout << std::ranges::to<std::string>(GREETING | std::views::drop(1) | std::views::take(2)) << " " << std::ranges::to<std::string>(std::string("abcdef") | std::views::drop(2) | std::views::take(2)) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(words() | std::views::drop(1) | std::views::take(2))) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::drop(1) | std::views::take(2))) << " and " << fastidious::to_repr(std::ranges::to<std::string>(GREETING | std::views::drop(1) | std::views::take(2))) << " and " << std::format("{:>5}", std::ranges::to<std::string>(GREETING | std::views::take(2))) << '\n';
+
+}

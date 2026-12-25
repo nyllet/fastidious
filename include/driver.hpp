@@ -31,6 +31,8 @@ struct LexerState {
    int brace_depth = 0;
    int bracket_depth = 0;
    int paren_depth = 0;
+   /** The brackets open where an f-string placeholder began, past which a colon is part of a slice. */
+   int placeholder_bracket_depth = 0;
    bool isOpeningClassSymbolTable = false;
    /** The base the class being opened derives from, which its scope has to know before its body. */
    std::string baseOfClassBeingOpened;

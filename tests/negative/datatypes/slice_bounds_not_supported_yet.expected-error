@@ -1,0 +1,4 @@
+tests/negative/datatypes/slice_bounds_not_supported_yet.py:16.19 [ERROR] a negative slice bound is not supported yet
+tests/negative/datatypes/slice_bounds_not_supported_yet.py:17.20-24 [ERROR] a slice bound that is not a whole number written out is not supported yet
+tests/negative/datatypes/slice_bounds_not_supported_yet.py:18.21 [ERROR] a slice with a step is not supported yet
+tests/negative/datatypes/slice_bounds_not_supported_yet.py:19.11-23 [ERROR] slicing a tuple is not supported yet

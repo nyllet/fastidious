@@ -45,6 +45,7 @@
 #include "ast/return_statement.hpp"
 #include "ast/set_expr.hpp"
 #include "ast/tuple_expr.hpp"
+#include "ast/slice_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/subscript_expr.hpp"
 #include "ast/unary_expr.hpp"
@@ -1968,6 +1969,25 @@ void CodeGeneratingVisitor::visit(const ir::NameExpr* ne) {
    *currentStream.top() << (creates ? "[" : ".at(");
    writeUnwrapped(subscript);
    *currentStream.top() << (creates ? "]" : ")");
+}
+
+/**
+ * @brief A slice, as the container its elements are copied into.
+ *
+ * Called rather than piped into, so that nothing written around it can bind more
+ * tightly than the pipe: `==` does.
+ */
+void CodeGeneratingVisitor::visit(const ir::SliceExpr* se) {
+   std::ostream& out = *currentStream.top();
+   out << (se->getType().is(BuiltinType::Str) ? "std::ranges::to<std::string>(" : "std::ranges::to<std::vector>(");
+   se->getContainer()->accept(this);
+   if (se->getDropped().has_value()) {
+      out << " | std::views::drop(" << *se->getDropped() << ")";
+   }
+   if (se->getTaken().has_value()) {
+      out << " | std::views::take(" << *se->getTaken() << ")";
+   }
+   out << ")";
 }
 
 void CodeGeneratingVisitor::visit(const ir::SubscriptExpr* se) {

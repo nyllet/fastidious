@@ -84,6 +84,7 @@
     #include "ast/statement_node.hpp"
     #include "ast/string_expr.hpp"
     #include "ast/tuple_expr.hpp"
+    #include "ast/slice_expr.hpp"
     #include "ast/subscript_expr.hpp"
     #include "ast/unary_expr.hpp"
     #include "ast/try_statement.hpp"
@@ -411,6 +412,8 @@
 %type <std::vector<std::string>> names lambda_parameters
 %type <std::unique_ptr<JoinedStringExpr>> joined_string
 %type <std::unique_ptr<ExpressionNode>> list_literal
+%type <std::unique_ptr<SliceExpr>> slice
+%type <std::unique_ptr<ExpressionNode>> slice_bound
 %type <std::unique_ptr<ParameterNode>> parameter
 %type <std::unique_ptr<ParameterList>> parameter_list optional_parameter_list
 %type <std::unique_ptr<SetExpr>> set_literal
@@ -822,10 +825,9 @@ postfix_expression:
          $$ = subscripted(std::move($1), std::move($3), @$);
      }
     | postfix_expression LSQB slice RSQB {
-         //slicing is not implemented. The rules are kept so the diagnostic names the
-         //construct rather than saying "unexpected COLON"
-         error(@$, "slicing is not supported yet");
-         $$ = std::move($1);
+         std::unique_ptr<SliceExpr> sliced = $3;
+         sliced->setContainer(std::move($1), @$);
+         $$ = std::move(sliced);
      }
 ;
 
@@ -967,16 +969,23 @@ unary_expression:
     }
 ;
 
-/**
- * Every shape python's slice notation takes. It carries no value: the one place it is
- * used reports that slicing is unsupported, and all four shapes deserve that message
- * rather than one of them getting it and the other three an unexpected COLON.
- */
+/** Every shape python's slice notation takes, each of the three parts able to be left out. */
 slice:
-     expression COLON
-   | expression COLON expression
-   | COLON expression
-   | COLON
+     slice_bound COLON slice_bound {
+        $$ = std::make_unique<SliceExpr>(@$, std::move($1), std::move($3), nullptr);
+     }
+   | slice_bound COLON slice_bound COLON slice_bound {
+        $$ = std::make_unique<SliceExpr>(@$, std::move($1), std::move($3), std::move($5));
+     }
+;
+
+slice_bound:
+     %empty {
+        $$ = nullptr;
+     }
+   | expression {
+        $$ = std::move($1);
+     }
 ;
 
 list_literal:
