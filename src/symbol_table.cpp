@@ -70,6 +70,14 @@ void SymbolTable::setModuleName(std::string name) {
    module_name_ = std::move(name);
 }
 
+const std::string& SymbolTable::getHeaderName() const {
+   return parent_ == nullptr ? header_name_ : parent_->getHeaderName();
+}
+
+void SymbolTable::setHeaderName(std::string name) {
+   header_name_ = std::move(name);
+}
+
 SymbolTable* SymbolTable::getParent() const {
    return parent_;
 }

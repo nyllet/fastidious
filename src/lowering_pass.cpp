@@ -99,6 +99,31 @@ bool LoweringPass::has_errors() const {
    return hasErrors;
 }
 
+/**
+ * An imported module needs a header for whoever imports it, and the root module one for
+ * its constants where a class reads them. Its functions need none: nothing includes it,
+ * and 'main' is nobody else's business. Otherwise the constants open its source.
+ */
+void LoweringPass::placeConstants(const FastModuleNode& fmn, bool aClassReadsAConstant,
+                                  std::unique_ptr<ir::StatementList> constants,
+                                  std::unique_ptr<ir::StatementList>& moduleStatements,
+                                  std::set<std::string>& extraIncludes,
+                                  std::vector<std::unique_ptr<ir::OutputFile>>& files) const {
+   if (myIsRootModule && !aClassReadsAConstant) {
+      constants->append(std::move(*moduleStatements));
+      moduleStatements = std::move(constants);
+      return;
+   }
+   std::unique_ptr<ir::FunctionDefList> declarations = std::make_unique<ir::FunctionDefList>();
+   if (!myIsRootModule) {
+      extraIncludes.insert('"' + myMainFileName + ".hpp\""); //a definition checked against its own declaration
+      declarations = moduleFunctionDeclarations(&fmn);
+   }
+   files.push_back(std::make_unique<ir::OutputFile>(
+      "include/" + myMainFileName + ".hpp",
+      std::make_unique<ir::ModuleHeader>(fmn.getMainDocString(), std::move(declarations), std::move(constants))));
+}
+
 std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModuleNode* fmn) {
    std::vector<std::unique_ptr<ir::OutputFile>> retval;
    if (fmn == nullptr) {
@@ -115,9 +140,9 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
       }
    }
    //an imported module's constants are DEFINED in its header rather than in its source,
-   //so that a module reading one can see it. 'inline' is what keeps that one definition
-   //however many files include it; the root module needs none of this, nothing
-   //including it
+   //so that a module reading one can see it, and so are the root module's where one of
+   //its classes reads one from a source of its own. 'inline' is what keeps that one
+   //definition however many files include it
    std::unique_ptr<ir::StatementList> constants = std::make_unique<ir::StatementList>();
    //the root module's constants come first, in the order they were written, so that a
    //function above one in the python can read it: python finds a module name when the
@@ -125,8 +150,10 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
    const std::vector<std::unique_ptr<StatementNode>>& written = fmn->getStatements()->getStatements();
    const std::set<std::size_t> hoisted = myIsRootModule ? constantsAndTheirComments(written) : std::set<std::size_t>();
    for (const std::size_t at : hoisted) {
-      moduleStatements->append(written[at]->cloneAsIr());
+      constants->append(written[at]->cloneAsIr());
    }
+   const std::string ownHeader = '"' + myMainFileName + ".hpp\"";
+   bool aClassReadsAConstant = false;
    for (std::size_t at = 0; at < written.size(); ++at) {
       const auto& statement = written[at];
       if (hoisted.contains(at)) {
@@ -145,11 +172,14 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
       //source holding the method bodies - which is where they can see what the module
       //declares, the header being included above all of it
       const std::string headerName(cd->getName() + ".hpp");
-      retval.push_back(std::make_unique<ir::OutputFile>("include/" + headerName, statement->cloneAsIr()));
+      std::unique_ptr<ir::StatementNode> header = statement->cloneAsIr();
+      aClassReadsAConstant = aClassReadsAConstant || header->getSourceIncludes().contains(ownHeader);
+      retval.push_back(std::make_unique<ir::OutputFile>("include/" + headerName, std::move(header)));
       if (!reachedOnlyThroughDerivedClasses(*cd, written)) {
          extraIncludes.insert('"' + headerName + '"');
       }
       std::unique_ptr<ir::ClassSource> source = cd->cloneAsIrSource(moduleFunctionDeclarations(fmn));
+      aClassReadsAConstant = aClassReadsAConstant || source->getSourceIncludes().contains(ownHeader);
       //a class whose methods are all inlined away - an __enter__ folded into a
       //constructor that has nothing else - would leave an empty translation unit
       if (!source->getMemberFunctions()->empty()) {
@@ -159,15 +189,7 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
          retval.push_back(std::make_unique<ir::OutputFile>("src/classes/" + cd->getName() + ".cpp", std::move(source)));
       }
    }
-   //an imported module needs a header for whoever imports it. the module being
-   //transpiled needs none: nothing includes it. 'main' is nobody else's business.
-   if (!myIsRootModule) {
-      std::unique_ptr<ir::FunctionDefList> declarations = moduleFunctionDeclarations(fmn);
-      extraIncludes.insert('"' + myMainFileName + ".hpp\""); //a definition checked against its own declaration
-      retval.push_back(std::make_unique<ir::OutputFile>(
-         "include/" + myMainFileName + ".hpp",
-         std::make_unique<ir::ModuleHeader>(fmn->getMainDocString(), std::move(declarations), std::move(constants))));
-   }
+   placeConstants(*fmn, aClassReadsAConstant, std::move(constants), moduleStatements, extraIncludes, retval);
    //the root module declares its own functions above its definitions, so a call may
    //stand above the definition it reaches, as it does in python. An imported module
    //needs none: it includes its own header, which is that list already
@@ -176,6 +198,9 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
    std::unique_ptr<ir::FastModuleNode> moduleNode = std::make_unique<ir::FastModuleNode>(
       fmn->getLeadingComment(), fmn->getMainDocString(), std::move(moduleStatements), std::move(extraIncludes),
       std::move(ownDeclarations), myIsRootModule);
+   if (myIsRootModule && !aClassReadsAConstant) {
+      moduleNode->setDefinedHere(ownHeader);
+   }
    retval.push_back(std::make_unique<ir::OutputFile>("src/" + myMainFileName + ".cpp", std::move(moduleNode)));
    return retval;
 }

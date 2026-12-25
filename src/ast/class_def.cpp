@@ -224,6 +224,10 @@ namespace ir {
       for (const auto& i : myClassAttributes) {
          const std::set<std::string> tmp = i.type.getSourceIncludes();
          retval.insert(tmp.begin(), tmp.end());
+         //the value is written here too, and may read a module's constant
+         if (i.value != nullptr) {
+            retval.merge(i.value->getSourceIncludes());
+         }
       }
       if (!myInertFlag.empty()) {
          retval.insert("<utility>");   //std::exchange, in the move constructor
@@ -282,10 +286,12 @@ namespace {
             continue; //assigned more than once, it is still one attribute
          }
          const Type& annotation = assignment->getAnnotation();
-         members.push_back(ir::MemberVariable {
-            .name = name,
-            .type = annotation.is(BuiltinType::Unknown) ? assignment->getRightExpression()->getType() : annotation,
-            .isPrivate = SymbolTable::isPrivateName(pythonName)});
+         const Type given
+            = annotation.is(BuiltinType::Unknown) ? assignment->getRightExpression()->getType() : annotation;
+         //a member stores what it is given, where a constant str is a view of text it does not own
+         members.push_back(ir::MemberVariable {.name = name,
+                                               .type = given.isAStringView() ? Type(BuiltinType::Str) : given,
+                                               .isPrivate = SymbolTable::isPrivateName(pythonName)});
       }
    }
 

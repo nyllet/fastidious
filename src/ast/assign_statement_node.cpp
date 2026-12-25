@@ -162,6 +162,9 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
       }
       const auto* const text = dynamic_cast<const StringExpr*>(rightExpression.get());
       sym->bindText(text == nullptr ? nullptr : &text->getString());
+      if (st->getParent() == nullptr) {
+         sym->markModuleConstant();
+      }
       return;
    }
    if (const auto* const mae = dynamic_cast<const MemberAccessExpr*>(leftExpression.get());

@@ -1,0 +1,97 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(module_constants_read_by_a_class LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(module_constants_read_by_a_class ${SOURCES})
+
+==== include/Rank.hpp
+#pragma once
+
+#include "module_constants_read_by_a_class.hpp"
+#include <string>
+#include <vector>
+
+/** @brief One rank of a board ... */
+class Rank {
+public:
+static inline const int WIDTH = FILES;
+/** @brief An empty rank with a king on it ... */
+explicit Rank(int king);
+
+/** @brief Print the rank and what stands on it ... */
+void show() const;
+
+std::string empty;
+std::vector<std::string> squares;
+};
+
+==== include/module_constants_read_by_a_class.hpp
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <tuple>
+
+/** @brief Constants of the module read by a class, in its methods and in its own attributes ... */
+inline constexpr std::string_view EMPTY = ".";
+inline constexpr auto FILES = 8;
+inline const auto SQUARES = FILES * FILES;
+inline const auto PIECES = std::tuple<std::string, std::string, std::string>{"king", "queen", "rook"};
+
+==== src/classes/Rank.cpp
+#include "Rank.hpp"
+#include "fastidious/str.hpp"
+#include "module_constants_read_by_a_class.hpp"
+#include <iostream>
+#include <string>
+#include <vector>
+
+int board_size();
+
+Rank::Rank(int king)
+: empty(std::string(EMPTY))
+, squares(fastidious::repeat(std::vector<std::string>{std::string(EMPTY)}, FILES)) {
+this->squares.at(king) = "K";
+
+}
+
+void Rank::show() const {
+std::cout << fastidious::join("", this->squares) << " " << this->WIDTH << " " << std::get<1>(PIECES) << " " << this->empty << '\n';
+
+}
+
+==== src/module_constants_read_by_a_class.cpp
+#include "Rank.hpp"
+#include "module_constants_read_by_a_class.hpp"
+#include <iostream>
+/** @brief Constants of the module read by a class, in its methods and in its own attributes ... */
+int board_size();
+
+
+/** @brief Read a constant from a function ... */
+int board_size() {
+return SQUARES;
+
+}
+
+
+/** @brief Show a rank, and the size of the board ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+Rank(argc + 3).show();
+std::cout << board_size() << " " << EMPTY << '\n';
+
+}

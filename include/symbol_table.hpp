@@ -41,6 +41,10 @@ public:
    [[nodiscard]] const std::string& getModuleName() const;
    /** Set on a module's own table: `__main__` for the file being run, its name otherwise. */
    void setModuleName(std::string name);
+   /** The header a module's constants are defined in, where one is written. */
+   [[nodiscard]] const std::string& getHeaderName() const;
+   /** Set on a module's own table. */
+   void setHeaderName(std::string name);
    static bool has_errors();
    /**
     * @brief Forgets every error reported so far.
@@ -180,5 +184,6 @@ private:
    std::vector<std::pair<yy::location, const SymbolTable*>> coverings_;
    std::string table_name_;
    std::string module_name_;
+   std::string header_name_;
    std::unordered_map<std::string, std::unique_ptr<Symbol> > symbols_;
 };

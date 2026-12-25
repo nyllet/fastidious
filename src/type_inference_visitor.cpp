@@ -945,7 +945,8 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
    //an annotation says what the attribute holds where the value cannot - an empty list,
    //or a None that a number will replace
    const Type& annotation = asn.getAnnotation();
-   attribute->setType(annotation.is(BuiltinType::Unknown) ? asn.getRightExpression()->getType() : annotation);
+   const Type given = annotation.is(BuiltinType::Unknown) ? asn.getRightExpression()->getType() : annotation;
+   attribute->setType(given.isAStringView() ? Type(BuiltinType::Str) : given);
 }
 
 void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {

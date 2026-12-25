@@ -151,7 +151,12 @@ namespace ir {
    std::set<std::string> FastModuleNode::getSourceIncludes() const {
       std::set<std::string> retval = myStatements->getSourceIncludes();
       retval.insert(myExtraIncludes.begin(), myExtraIncludes.end());
+      retval.erase(myDefinedHere);
       return retval;
+   }
+
+   void FastModuleNode::setDefinedHere(std::string header) {
+      myDefinedHere = std::move(header);
    }
 }
 

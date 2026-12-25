@@ -184,6 +184,10 @@ public:
    //base that only its derived classes name is reached through their headers
    bool isNamedOutsideAClass() const;
    void markNamedOutsideAClass();
+   //a name the module binds, which is a constant: the module's header defines it where
+   //a class's methods, written apart from the module's own source, read it
+   bool isModuleConstant() const;
+   void markModuleConstant();
    //a method a derived class declares again, which c++ makes virtual, and a method that
    //is such a redeclaration, which c++ marks override
    bool isOverridden() const;
@@ -286,6 +290,7 @@ private:
    bool myIsStaticMethod {false};
    bool myIsClassAttribute {false};
    bool myIsNamedOutsideAClass {false};
+   bool myIsModuleConstant {false};
    bool myIsOverridden {false};
    bool myOverrides {false};
    bool myIsDerivedFrom {false};

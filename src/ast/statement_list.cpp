@@ -39,6 +39,7 @@
 #include "type_comment.hpp"
 #include "type_inference_visitor.hpp"
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <ranges>
 #include <set>
@@ -74,6 +75,11 @@ namespace ir {
       if (sn) {
          myStatements.push_back(std::move(sn));
       }
+   }
+
+   void StatementList::append(StatementList&& others) {
+      std::ranges::move(others.myStatements, std::back_inserter(myStatements));
+      others.myStatements.clear();
    }
 }
 

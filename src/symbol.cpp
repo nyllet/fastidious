@@ -111,6 +111,14 @@ void Symbol::markNamedOutsideAClass() {
    myIsNamedOutsideAClass = true;
 }
 
+bool Symbol::isModuleConstant() const {
+   return myIsModuleConstant;
+}
+
+void Symbol::markModuleConstant() {
+   myIsModuleConstant = true;
+}
+
 bool Symbol::isOverridden() const {
    return myIsOverridden;
 }

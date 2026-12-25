@@ -19,6 +19,7 @@
 #pragma once
 
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,7 @@ class FastModuleNode;
 
 namespace ir {
    class OutputFile;
+   class StatementList;
 };
 
 /**
@@ -49,6 +51,10 @@ public:
    std::vector<std::unique_ptr<ir::OutputFile>> lower(const FastModuleNode*);
 
 private:
+   void placeConstants(const FastModuleNode& fmn, bool aClassReadsAConstant,
+                       std::unique_ptr<ir::StatementList> constants,
+                       std::unique_ptr<ir::StatementList>& moduleStatements, std::set<std::string>& extraIncludes,
+                       std::vector<std::unique_ptr<ir::OutputFile>>& files) const;
    bool hasErrors;
    std::string myMainFileName;
    bool myIsRootModule;

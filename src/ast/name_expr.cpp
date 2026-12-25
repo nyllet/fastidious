@@ -108,18 +108,30 @@ std::unique_ptr<ir::ExpressionNode> NameExpr::cloneAsIr() const {
    //FROM, which is the container the symbol holds
    const Symbol* const holder = getSymbol();
    const Type container = holder == nullptr ? Type(BuiltinType::Unknown) : holder->getType();
+   //a constant read in a function or a method, which may be written in a file of its own
+   const std::string definedIn
+      = holder != nullptr && holder->isModuleConstant() && mySymbolTable->getParent() != nullptr
+         ? mySymbolTable->getHeaderName()
+         : std::string();
+   const auto withHeader = [&definedIn](std::unique_ptr<ir::NameExpr> name) {
+      if (!definedIn.empty()) {
+         name->setRuntimeHeader(definedIn);
+      }
+      return name;
+   };
    if (mySubscription != nullptr) {
-      std::unique_ptr<ir::ExpressionNode> special = loweredReadByPosition(
-         container, *mySubscription, getType(),
-         [&generated, &container] { return std::make_unique<ir::NameExpr>(generated, container); });
+      std::unique_ptr<ir::ExpressionNode> special
+         = loweredReadByPosition(container, *mySubscription, getType(), [&generated, &container, &withHeader] {
+         return withHeader(std::make_unique<ir::NameExpr>(generated, container));
+      });
       if (special != nullptr) {
          return special;
       }
       //a dict is asked for its key by the type it stores, so a view standing as one
       //has to own its characters. An index is a number and passes through untouched
-      return std::make_unique<ir::NameExpr>(generated, getType(), loweredAsAnOwnedString(*mySubscription));
+      return withHeader(std::make_unique<ir::NameExpr>(generated, getType(), loweredAsAnOwnedString(*mySubscription)));
    }
-   return std::make_unique<ir::NameExpr>(generated, getType());
+   return withHeader(std::make_unique<ir::NameExpr>(generated, getType()));
 }
 
 namespace ir {

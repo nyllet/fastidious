@@ -64,8 +64,11 @@ namespace ir {
       bool hasMainFunction() const;
       bool hasMainIf() const;
       bool isRootModule() const;
+      /** A header this source defines what is in, so that reading those is no reason to include it. */
+      void setDefinedHere(std::string header);
 
    private:
+      std::string myDefinedHere;
       std::string myLeadingComment;
       std::string myDocString;
       std::unique_ptr<StatementList> myStatements;

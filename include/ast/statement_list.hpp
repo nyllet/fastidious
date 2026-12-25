@@ -34,6 +34,8 @@ namespace ir {
    public:
       void accept(CodeGeneratingVisitor*) const override;
       void append(std::unique_ptr<StatementNode>);
+      /** Every statement of another list moved onto the end of this one. */
+      void append(StatementList&& others);
       std::set<std::string> getSourceIncludes() const override;
       const std::vector<std::unique_ptr<StatementNode>>& getStatements() const;
       SymbolTable* getSymbolTable() const;
