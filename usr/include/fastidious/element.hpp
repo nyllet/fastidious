@@ -168,20 +168,11 @@ namespace fastidious {
       container = std::move(kept);
    }
 
-   /**
-    * @brief python's `del c[start:stop]`: the elements between two positions taken out.
-    *
-    * `erase()` moves the elements after them down by assigning, which an object of a
-    * class that ends cannot be, so the list is built again around them instead.
-    */
+   /** @brief python's `del c[start:stop]`: the elements between two positions taken out. */
    template <typename Container> void erase_slice(Container& container, std::optional<std::ptrdiff_t> start,
                                                   std::optional<std::ptrdiff_t> stop = std::nullopt) {
-      if constexpr (std::is_move_assignable_v<std::ranges::range_value_t<Container>>) {
-         const auto [from, to] = detail::sliceBounds(std::ssize(container), start, stop);
-         container.erase(std::ranges::next(container.begin(), from), std::ranges::next(container.begin(), to));
-      } else {
-         erase_slice(container, start, stop, 1);
-      }
+      const auto [from, to] = detail::sliceBounds(std::ssize(container), start, stop);
+      container.erase(std::ranges::next(container.begin(), from), std::ranges::next(container.begin(), to));
    }
 
    /**

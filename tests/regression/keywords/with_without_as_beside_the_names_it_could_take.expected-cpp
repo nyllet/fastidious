@@ -37,7 +37,14 @@ explicit Register(const std::string& name_);
 Register(const Register&) = delete;
 Register& operator=(const Register&) = delete;
 Register(Register&& other) noexcept : name(std::move(other.name)), moved_from(std::exchange(other.moved_from, true)) {}
-Register& operator=(Register&&) = delete;
+Register& operator=(Register&& other) noexcept {
+if (this != &other) {
+Register ending(std::move(*this));
+name = std::move(other.name);
+moved_from = std::exchange(other.moved_from, true);
+}
+return *this;
+}
 std::string name;
 
 private:
@@ -63,7 +70,14 @@ explicit TimedBlock(const std::string& name_);
 TimedBlock(const TimedBlock&) = delete;
 TimedBlock& operator=(const TimedBlock&) = delete;
 TimedBlock(TimedBlock&& other) noexcept : name(std::move(other.name)), moved_from(std::exchange(other.moved_from, true)) {}
-TimedBlock& operator=(TimedBlock&&) = delete;
+TimedBlock& operator=(TimedBlock&& other) noexcept {
+if (this != &other) {
+TimedBlock ending(std::move(*this));
+name = std::move(other.name);
+moved_from = std::exchange(other.moved_from, true);
+}
+return *this;
+}
 std::string name;
 
 private:

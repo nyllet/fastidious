@@ -672,18 +672,22 @@ void CodeGeneratingVisitor::visit(const ir::CallExpr* ce) {
 }
 
 /**
- * The move constructor of a class that ends, which leaves what it moved from inert.
+ * The move constructor and move assignment of a class that ends, which leave what they
+ * moved from inert.
  *
- * A std::vector moves its elements where it has to grow, and python runs __del__ once
- * per object - so the one a move left behind must not run it again over members it has
- * just handed away. Assigning over an object is a different thing and stays deleted.
+ * A std::vector moves its elements where it grows, erases or reorders, and python runs
+ * __del__ once per object - so the one a move left behind must not run it again over
+ * members it has just handed away. What an assignment moves over ends there, as python
+ * frees an object once nothing refers to it.
  */
 void CodeGeneratingVisitor::writeMoveConstructor(const ir::ClassDef* cd) {
    const std::string& name = cd->getName();
    std::string initialisers;
+   std::string assignments;
    //the order the class declares them in, which is what -Wreorder asks for
-   const auto append = [&initialisers](const ir::MemberVariable& member) {
+   const auto append = [&initialisers, &assignments](const ir::MemberVariable& member) {
       initialisers += member.name + "(std::move(other." + member.name + ")), ";
+      assignments += member.name + " = std::move(other." + member.name + ");\n";
    };
    for (const auto& i : cd->getMemberVariables()) {
       if (!i.isPrivate) {
@@ -695,9 +699,14 @@ void CodeGeneratingVisitor::writeMoveConstructor(const ir::ClassDef* cd) {
          append(i);
       }
    }
-   *currentStream.top() << name << "(" << name << "&& other) noexcept : " << initialisers << cd->getInertFlag()
-                        << "(std::exchange(other." << cd->getInertFlag() << ", true)) {}\n"
-                        << name << "& operator=(" << name << "&&) = delete;\n";
+   const std::string& inert = cd->getInertFlag();
+   *currentStream.top() << name << "(" << name << "&& other) noexcept : " << initialisers << inert
+                        << "(std::exchange(other." << inert << ", true)) {}\n"
+                        << name << "& operator=(" << name << "&& other) noexcept {\n"
+                        << "if (this != &other) {\n"
+                        << name << " ending(std::move(*this));\n"
+                        << assignments << inert << " = std::exchange(other." << inert << ", true);\n"
+                        << "}\nreturn *this;\n}\n";
 }
 
 /**

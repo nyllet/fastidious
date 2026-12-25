@@ -37,7 +37,15 @@ explicit Counter(const std::vector<int>& values_);
 Counter(const Counter&) = delete;
 Counter& operator=(const Counter&) = delete;
 Counter(Counter&& other) noexcept : values(std::move(other.values)), total(std::move(other.total)), moved_from(std::exchange(other.moved_from, true)) {}
-Counter& operator=(Counter&&) = delete;
+Counter& operator=(Counter&& other) noexcept {
+if (this != &other) {
+Counter ending(std::move(*this));
+values = std::move(other.values);
+total = std::move(other.total);
+moved_from = std::exchange(other.moved_from, true);
+}
+return *this;
+}
 std::vector<int> values;
 int total;
 
