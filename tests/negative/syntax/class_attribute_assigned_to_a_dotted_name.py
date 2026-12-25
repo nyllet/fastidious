@@ -6,7 +6,7 @@ E0602 undefined-variable.
 
 Two diagnostics come out, both while parsing, and they say different things:
 
-    illegal lvalue in assignment                       the grammar's own rule
+    an attribute is only ever set through 'self' ...   the assignment's own rule
     A class attribute must be assigned to a plain name ClassDef's constructor
 
 The second comes from `ClassDef`'s constructor, which checks that the left side of a

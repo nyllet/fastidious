@@ -1,0 +1,10 @@
+tests/negative/syntax/assigned_to_what_cannot_be.py:19.5-11 [ERROR] cannot assign to function call here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:20.5-7 [ERROR] cannot assign to literal here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:21.5-12 [ERROR] cannot assign to literal here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:22.5-10 [ERROR] cannot assign to None here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:23.5-10 [ERROR] cannot assign to True here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:24.5-34 [ERROR] cannot assign to conditional expression here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:25.5-16 [ERROR] cannot assign to f-string expression here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:26.5-20 [ERROR] cannot assign to expression here. Maybe you meant '==' instead of '='?
+tests/negative/syntax/assigned_to_what_cannot_be.py:27.5-19 [ERROR] the names a value is unpacked into are written without brackets, as in 'x, y = values'
+tests/negative/syntax/assigned_to_what_cannot_be.py:28.5-19 [ERROR] the names a value is unpacked into are written without brackets, as in 'x, y = values'

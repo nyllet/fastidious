@@ -1,1 +1,1 @@
-tests/negative/attributes/dynamic_attributes.py:32.5-11 [ERROR] illegal lvalue in assignment
+tests/negative/attributes/dynamic_attributes.py:33.5-11 [ERROR] 'point.y' is set through 'point', and an attribute is only ever set through 'self', in a method of its class: have such a method set it, or give the value to the constructor

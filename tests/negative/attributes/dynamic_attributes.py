@@ -4,10 +4,11 @@ python lets any object grow a new attribute at any time. fastidious does not, be
 a c++ class has the members it declares and no others, and the attributes a class has
 are collected from what `__init__` assigns to `self`.
 
-**The rule that refuses it is the one about lvalues**, not a rule about dynamism:
+**The rule that refuses it is about what may be assigned to**, not about dynamism:
 `obj.attr = value` is not an assignment fastidious parses at all, the single exception
-being `self.x` inside a method, which is how a class declares its members. So the
-diagnostic talks about the left hand side rather than about adding attributes.
+being `self.x` inside a method, which is how a class declares its members. The class
+of `point` is not known while parsing, so the diagnostic cannot say whether `y` is
+new, and says how an attribute is set instead.
 
 The expected diagnostic is checked in beside this file. fastidious reports one error
 and stops, so everything written above the assignment has to be something it already

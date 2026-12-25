@@ -19,16 +19,22 @@
 #include "ast/assign_statement_node.hpp"
 #include "ast/argument_list_node.hpp"
 #include "ast/binary_expr.hpp"
+#include "ast/bool_expr.hpp"
 #include "ast/call_expr.hpp"
+#include "ast/conditional_expr.hpp"
 #include "ast/expression_list.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/expression_statement.hpp"
+#include "ast/joined_string_expr.hpp"
 #include "ast/list_expr.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
+#include "ast/none_expr.hpp"
+#include "ast/number_expr.hpp"
 #include "ast/slice_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/subscript_expr.hpp"
+#include "ast/tuple_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
 #include "location.hh"
@@ -101,6 +107,49 @@ void AssignStatementNode::setNamesUnpackedAlongside(std::set<std::string> names)
    myNamesUnpackedAlongside = std::move(names);
 }
 
+namespace {
+
+   /**
+    * Why the target cannot be assigned to: python's SyntaxError where python refuses it,
+    * and for an attribute of anything but self, the rule that fastidious adds.
+    */
+   std::string unassignable(const ExpressionNode& target) {
+      if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(&target); access != nullptr) {
+         //the class of what is left of the dot is not known while parsing, so an
+         //attribute it has cannot be told from one it would be given here
+         const auto* const owner = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+         const auto* const attribute = dynamic_cast<const NameExpr*>(access->getRightExpression());
+         const std::string named = owner != nullptr && attribute != nullptr
+                                    ? "'" + owner->getName() + "." + attribute->getName() + "' is set through '"
+                                         + owner->getName() + "', and "
+                                    : "";
+         return named
+              + "an attribute is only ever set through 'self', in a method of its class: have such a method set "
+                "it, or give the value to the constructor";
+      }
+      if (dynamic_cast<const TupleExpr*>(&target) != nullptr || dynamic_cast<const ListExpr*>(&target) != nullptr) {
+         return "the names a value is unpacked into are written without brackets, as in 'x, y = values'";
+      }
+      std::string what = "expression";
+      if (dynamic_cast<const NoneExpr*>(&target) != nullptr) {
+         what = "None";
+      } else if (const auto* const truth = dynamic_cast<const BoolExpr*>(&target); truth != nullptr) {
+         what = truth->getValue() ? "True" : "False";
+      } else if (dynamic_cast<const CallExpr*>(&target) != nullptr) {
+         what = "function call";
+      } else if (dynamic_cast<const NumberExpr*>(&target) != nullptr
+                 || dynamic_cast<const StringExpr*>(&target) != nullptr) {
+         what = "literal";
+      } else if (dynamic_cast<const ConditionalExpr*>(&target) != nullptr) {
+         what = "conditional expression";
+      } else if (dynamic_cast<const JoinedStringExpr*>(&target) != nullptr) {
+         what = "f-string expression";
+      }
+      return "cannot assign to " + what + " here. Maybe you meant '==' instead of '='?";
+   }
+
+}
+
 AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable* const st, const yy::location& loc,
                                          std::unique_ptr<ExpressionNode> lhs, std::unique_ptr<ExpressionNode> en)
    : StatementNode(loc), leftExpression(std::move(lhs)), rightExpression(std::move(en)) {
@@ -131,7 +180,7 @@ AssignStatementNode::AssignStatementNode(yy::parser* const myparser, SymbolTable
       }
       return;
    }
-   myparser->error(loc, "illegal lvalue in assignment");
+   myparser->error(loc, unassignable(*leftExpression));
 }
 
 namespace {
