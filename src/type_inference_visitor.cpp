@@ -755,7 +755,12 @@ bool TypeInferenceVisitor::refuseNoneAssignment(const AssignStatementNode& asn, 
    }
    const auto* const assignee = dynamic_cast<const NameExpr*>(asn.getLeftExpression());
    const Symbol* const declared = assignee == nullptr ? nullptr : current_symbol_table->lookup(assignee->getName());
-   const Type allowed = annotation.is(BuiltinType::Unknown) && declared != nullptr ? declared->getType() : annotation;
+   //an attribute answers the type it was declared with in __init__
+   const bool attribute = dynamic_cast<const MemberAccessExpr*>(asn.getLeftExpression()) != nullptr;
+   const Type allowed = !annotation.is(BuiltinType::Unknown) ? annotation
+                      : declared != nullptr                  ? declared->getType()
+                      : attribute                            ? asn.getLeftExpression()->getType()
+                                                             : annotation;
    if (allowed.is(BuiltinType::Optional)) {
       return false;
    }
@@ -869,7 +874,7 @@ bool TypeInferenceVisitor::isWrittenOutAsAConstant() const {
    return current_symbol_table->isClassScope() || current_symbol_table->getParent() == nullptr;
 }
 
-/** 'self.x = <expression>' is what gives an instance attribute its type. */
+/** 'self.x = <expression>' is what gives an instance attribute its type, or 'self.x: T = <expression>'. */
 void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn) {
    const auto* const access = dynamic_cast<const MemberAccessExpr*>(asn.getLeftExpression());
    if (access == nullptr) {
@@ -885,7 +890,16 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
       return;
    }
    Symbol* const attribute = class_table->lookup(field->getName());
-   if (attribute == nullptr || !attribute->getType().is(BuiltinType::Unknown)) {
+   if (attribute == nullptr) {
+      return;
+   }
+   //an attribute has the one type it was declared with, and a second annotation would
+   //give the c++ member a second one
+   if (!attribute->getType().is(BuiltinType::Unknown)) {
+      if (!asn.getAnnotation().is(BuiltinType::Unknown)) {
+         report_error(asn.getLocation(), "Attribute \"" + field->getName() + "\" already defined on line "
+                                            + std::to_string(attribute->getFirstLocation().begin.line));
+      }
       return;
    }
    //'self.x += y' reads self.x first, which python raises AttributeError for when
@@ -899,7 +913,10 @@ void TypeInferenceVisitor::typeInstanceAttribute(const AssignStatementNode& asn)
       report_error(asn.getLocation(), "'" + class_table->getName() + "' has no attribute '" + field->getName() + "'");
       return;
    }
-   attribute->setType(asn.getRightExpression()->getType());
+   //an annotation says what the attribute holds where the value cannot - an empty list,
+   //or a None that a number will replace
+   const Type& annotation = asn.getAnnotation();
+   attribute->setType(annotation.is(BuiltinType::Unknown) ? asn.getRightExpression()->getType() : annotation);
 }
 
 void TypeInferenceVisitor::visit(const AssignStatementNode* asn) {

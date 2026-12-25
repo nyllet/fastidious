@@ -1,0 +1,104 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(attributes_declared_with_annotations LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+# a python dict becomes fastidious::dict, which is built on
+# Boost.MultiIndex - header only, so nothing is linked
+find_package(Boost REQUIRED)
+include_directories(${Boost_INCLUDE_DIRS})
+
+add_executable(attributes_declared_with_annotations ${SOURCES})
+
+==== include/Position.hpp
+#pragma once
+
+#include "fastidious/dict.hpp"
+#include <optional>
+#include <string>
+#include <vector>
+
+/** @brief A board, and the square a pawn last skipped over ... */
+class Position {
+public:
+/** @brief Declare everything, and set it up ... */
+explicit Position(int size);
+
+/** @brief Set the position up from the start ... */
+void reset(int size);
+
+/** @brief Move a pawn two squares, skipping one ... */
+void advance(int at);
+
+std::vector<std::string> squares;
+std::optional<int> skipped;
+fastidious::dict<std::string, int> counts;
+std::vector<double> weights;
+std::string turn;
+};
+
+==== src/attributes_declared_with_annotations.cpp
+#include "Position.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <iterator>
+/** @brief Attributes declared with an annotation, as in 'self.squares: list[str] = []' ... */
+
+/** @brief Set up, move, and print ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+Position position(argc + 3);
+position.advance(1);
+std::cout << fastidious::to_string(position.squares) << " " << fastidious::to_string(position.weights) << " " << position.turn << " " << static_cast<int>(std::ssize(position.counts)) << '\n';
+auto skipped = position.skipped;
+if (skipped.has_value()) {
+std::cout << skipped.value() << '\n';
+}
+
+
+}
+
+==== src/classes/Position.cpp
+#include "Position.hpp"
+#include "fastidious/dict.hpp"
+#include "fastidious/str.hpp"
+#include <optional>
+#include <string>
+#include <vector>
+
+Position::Position(int size)
+: squares({})
+, skipped(std::nullopt)
+, counts({})
+, weights(std::vector<double>{1, 2})
+, turn("w") {
+this->reset(size);
+
+}
+
+void Position::reset(int size) {
+this->squares = fastidious::repeat(std::vector<std::string>{"."}, size);
+this->squares.at(0) = "K";
+this->skipped = std::nullopt;
+this->counts["K"] = 1;
+this->weights.push_back(0.5);
+
+}
+
+void Position::advance(int at) {
+this->skipped = at + 1;
+this->turn = "b";
+
+}

@@ -1660,6 +1660,13 @@ assign_statement:
       std::unique_ptr<ExpressionNode> target = std::make_unique<NameExpr>(@1, driver.getCurrentSymbolTable(), std::move($1));
       $$ = std::make_unique<AssignStatementNode>(this, driver.getCurrentSymbolTable(), @1, std::move(target), std::move($5), std::move($3));
    }
+   | postfix_expression DOT NAME COLON type_hint EQUAL expression {
+      //'self.squares: list[str] = []', the annotation saying what an attribute holds
+      //where its value cannot, as python's PEP 526 has it
+      std::unique_ptr<ExpressionNode> attribute = std::make_unique<NameExpr>(@3, driver.getCurrentSymbolTable(), std::move($3));
+      std::unique_ptr<ExpressionNode> target = std::make_unique<MemberAccessExpr>(@1, std::move($1), std::move(attribute));
+      $$ = std::make_unique<AssignStatementNode>(this, driver.getCurrentSymbolTable(), @1, std::move(target), std::move($7), std::move($5));
+   }
    | postfix_expression PLUSEQUAL expression {
       $$ = augmented(*this, driver.getCurrentSymbolTable(), @1, std::move($1), BinaryOperation::Plus, std::move($3));
    }

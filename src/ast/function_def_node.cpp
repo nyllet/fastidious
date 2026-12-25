@@ -23,6 +23,7 @@
 #include "ast/bool_expr.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/comment_node.hpp"
+#include "ast/dict_expr.hpp"
 #include "ast/expression_statement.hpp"
 #include "ast/keyword_argument.hpp"
 #include "ast/list_expr.hpp"
@@ -34,6 +35,7 @@
 #include "ast/parameter_list.hpp"
 #include "ast/parameter_node.hpp"
 #include "ast/positional_argument.hpp"
+#include "ast/set_expr.hpp"
 #include "ast/statement_list.hpp"
 #include "ast/string_expr.hpp"
 #include "ast/tuple_expr.hpp"
@@ -393,6 +395,15 @@ namespace {
       }
       if (const auto* const tuple = dynamic_cast<const TupleExpr*>(expression); tuple != nullptr) {
          return tuple->getElements() != nullptr && any(*tuple->getElements());
+      }
+      if (const auto* const set = dynamic_cast<const SetExpr*>(expression); set != nullptr) {
+         return set->getElements() != nullptr && any(*set->getElements());
+      }
+      if (const auto* const dict = dynamic_cast<const DictExpr*>(expression); dict != nullptr) {
+         return dict->getElements() != nullptr
+             && std::ranges::any_of(*dict->getElements(), [&picks](const auto& entry) {
+            return mayHold(entry->getKey(), picks) || mayHold(entry->getValue(), picks);
+         });
       }
       return true;
    }

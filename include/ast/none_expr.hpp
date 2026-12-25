@@ -19,6 +19,8 @@
 #pragma once
 
 #include "ast/expression_node.hpp"
+#include <set>
+#include <string>
 
 namespace ir {
 
@@ -26,6 +28,8 @@ namespace ir {
    public:
       NoneExpr() = default;
       void accept(CodeGeneratingVisitor*) const override;
+      /** It is written as std::nullopt, everywhere else a None has been refused or dropped. */
+      std::set<std::string> getSourceIncludes() const override;
       Type getType() const override;
    };
 

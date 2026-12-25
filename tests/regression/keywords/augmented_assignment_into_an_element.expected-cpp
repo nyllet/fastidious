@@ -104,8 +104,8 @@ std::cout << fastidious::to_string(pairs) << '\n';
 #include <vector>
 
 Tally::Tally()
-: rows(std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}}) {
-this->seen = fastidious::dict<std::string, int>{{"a", 0}};
+: rows(std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}})
+, seen(fastidious::dict<std::string, int>{{"a", 0}}) {
 
 }
 

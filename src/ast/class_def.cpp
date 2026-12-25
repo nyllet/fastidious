@@ -281,9 +281,11 @@ namespace {
          if (std::ranges::any_of(members, [&name](const ir::MemberVariable& m) { return m.name == name; })) {
             continue; //assigned more than once, it is still one attribute
          }
-         members.push_back(ir::MemberVariable {.name = name,
-                                               .type = assignment->getRightExpression()->getType(),
-                                               .isPrivate = SymbolTable::isPrivateName(pythonName)});
+         const Type& annotation = assignment->getAnnotation();
+         members.push_back(ir::MemberVariable {
+            .name = name,
+            .type = annotation.is(BuiltinType::Unknown) ? assignment->getRightExpression()->getType() : annotation,
+            .isPrivate = SymbolTable::isPrivateName(pythonName)});
       }
    }
 

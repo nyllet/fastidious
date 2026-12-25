@@ -22,10 +22,16 @@
 #include "semantic_validator.hpp"
 #include "type_inference_visitor.hpp"
 #include <memory>
+#include <set>
+#include <string>
 
 namespace ir {
    void NoneExpr::accept(CodeGeneratingVisitor* cv) const {
       cv->visit(this);
+   }
+
+   std::set<std::string> NoneExpr::getSourceIncludes() const {
+      return {"<optional>"};
    }
 }
 
