@@ -1,0 +1,69 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(slices_with_bounds_worked_out_while_running LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(slices_with_bounds_worked_out_while_running ${SOURCES})
+
+==== src/slices_with_bounds_worked_out_while_running.cpp
+#include "fastidious/element.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <optional>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <vector>
+/** @brief Slices whose bounds count from the end, or are known only while running ... */
+std::vector<std::string> words();
+std::optional<int> positive(int number);
+
+inline constexpr std::string_view GREETING = "hello";
+
+/** @brief Some words, saying each time they are built ... */
+std::vector<std::string> words() {
+std::cout << "built" << '\n';
+return std::vector<std::string>{"alpha", "beta", "gamma", "delta"};
+
+}
+
+
+/** @brief The number where it is above zero, and None where it is not ... */
+std::optional<int> positive(int number) {
+if (number > 0) {
+return number;
+}
+
+return std::nullopt;
+
+}
+
+
+/** @brief Slice by bounds the program works out ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto count = argc;
+auto numbers = std::vector<int>{count, count + 1, count + 2, count + 3, count + 4};
+std::cout << fastidious::to_string(fastidious::slice(numbers, -2)) << " " << fastidious::to_string(fastidious::slice(numbers, 0, -1)) << " " << fastidious::to_string(fastidious::slice(numbers, 1, -1)) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, -100, 2)) << " " << fastidious::to_string(fastidious::slice(numbers, -1, -3)) << " " << fastidious::to_string(fastidious::slice(numbers, 0, -100)) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, count)) << " " << fastidious::to_string(fastidious::slice(numbers, 0, count)) << " " << fastidious::to_string(fastidious::slice(numbers, count, count + 2)) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, -count)) << " " << fastidious::to_string(fastidious::slice(numbers, count - 10, count + 10)) << '\n';
+std::cout << fastidious::to_string(std::ranges::to<std::vector>(numbers | std::views::take(2))) << " " << fastidious::to_string(fastidious::slice(numbers, count)) << '\n';
+std::cout << fastidious::slice(GREETING, -3) << " " << fastidious::slice(std::string("abcdef"), count, -count) << " " << fastidious::slice(GREETING, 0, -count) << "!" << '\n';
+std::cout << fastidious::to_string(fastidious::slice(words(), -2)) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, positive(count))) << " " << fastidious::to_string(fastidious::slice(numbers, 0, positive(count - 10))) << '\n';
+std::cout << fastidious::to_string(fastidious::slice(numbers, -2)) << " " << fastidious::to_repr(fastidious::slice(GREETING, 0, -count)) << '\n';
+
+}

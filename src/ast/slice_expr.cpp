@@ -17,8 +17,12 @@
  */
 
 #include "ast/slice_expr.hpp"
+#include "ast/argument_list_node.hpp"
+#include "ast/call_expr.hpp"
 #include "ast/expression_node.hpp"
 #include "ast/name_expr.hpp"
+#include "ast/none_expr.hpp"
+#include "ast/number_expr.hpp"
 #include "ast/string_expr.hpp"
 #include "builtin_types.hpp"
 #include "code_generating_visitor.hpp"
@@ -75,6 +79,12 @@ namespace ir {
 SliceExpr::SliceExpr(const yy::location& loc, std::unique_ptr<ExpressionNode> start,
                      std::unique_ptr<ExpressionNode> stop, std::unique_ptr<ExpressionNode> step)
    : ExpressionNode(loc), myStart(std::move(start)), myStop(std::move(stop)), myStep(std::move(step)) {
+   //python's None in a slice means the same as leaving that part out
+   for (std::unique_ptr<ExpressionNode>* const part : {&myStart, &myStop, &myStep}) {
+      if (dynamic_cast<const NoneExpr*>(part->get()) != nullptr) {
+         part->reset();
+      }
+   }
 }
 
 void SliceExpr::accept(SemanticValidator* sv) const {
@@ -116,17 +126,29 @@ Type SliceExpr::getType() const {
 }
 
 std::unique_ptr<ir::ExpressionNode> SliceExpr::cloneAsIr() const {
-   //TypeInferenceVisitor has refused every bound but a whole number written out that
-   //is not negative, so each is known here
-   const std::optional<long long> start = myStart == nullptr ? std::nullopt : writtenOutIndex(myStart.get());
-   const std::optional<long long> stop = myStop == nullptr ? std::nullopt : writtenOutIndex(myStop.get());
-   const long long from = start.value_or(0);
-   const std::optional<long long> dropped = from > 0 ? start : std::nullopt;
-   const std::optional<long long> taken
-      = stop.has_value() ? std::optional<long long>(std::max(*stop - from, 0LL)) : std::nullopt;
    //a literal is a char array, whose last element is the '\0' python's str does not hold
    std::unique_ptr<ir::ExpressionNode> container = dynamic_cast<const StringExpr*>(myContainer.get()) != nullptr
                                                     ? loweredAsAString(*myContainer)
                                                     : myContainer->cloneAsIr();
+   const std::optional<long long> start
+      = myStart == nullptr ? std::optional<long long>(0) : writtenOutIndex(myStart.get());
+   const std::optional<long long> stop = myStop == nullptr ? std::nullopt : writtenOutIndex(myStop.get());
+   const bool known = start.value_or(-1) >= 0 && (myStop == nullptr || stop.value_or(-1) >= 0);
+   if (!known) {
+      //where a bound counts from the end, or is not known until the program runs, the
+      //length it is measured against is not known either
+      std::unique_ptr<ir::NameExpr> called = std::make_unique<ir::NameExpr>("fastidious::slice", getType());
+      called->setRuntimeHeader("fastidious/element.hpp");
+      std::unique_ptr<ir::ArgumentListNode> arguments = std::make_unique<ir::ArgumentListNode>();
+      arguments->append(std::move(container));
+      arguments->append(myStart == nullptr ? std::make_unique<ir::NumberExpr>(0) : myStart->cloneAsIr());
+      if (myStop != nullptr) {
+         arguments->append(myStop->cloneAsIr());
+      }
+      return std::make_unique<ir::CallExpr>(std::move(called), std::move(arguments));
+   }
+   const std::optional<long long> dropped = *start > 0 ? start : std::nullopt;
+   const std::optional<long long> taken
+      = stop.has_value() ? std::optional<long long>(std::max(*stop - *start, 0LL)) : std::nullopt;
    return std::make_unique<ir::SliceExpr>(std::move(container), dropped, taken, getType());
 }

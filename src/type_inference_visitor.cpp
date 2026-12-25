@@ -5201,11 +5201,8 @@ void TypeInferenceVisitor::visit(const NameExpr* ne) {
 }
 
 /**
- * @brief Types a slice, and refuses what it cannot be written as yet.
- *
- * Only a list and a str, and only bounds that are whole numbers written out and not
- * negative: one counted from the end, or known only while running, is not written
- * yet, nor is a step.
+ * @brief Types a slice, and refuses what it cannot be written as yet: a step, and a
+ * slice of a tuple.
  */
 void TypeInferenceVisitor::visit(const SliceExpr* se) {
    se->getContainer()->accept(this);
@@ -5246,16 +5243,9 @@ void TypeInferenceVisitor::visit(const SliceExpr* se) {
       if (bound == nullptr) {
          continue;
       }
-      if (!bound->getType().is(BuiltinType::Int) && !bound->getType().is(BuiltinType::Unknown)) {
+      if (!bound->getType().is(BuiltinType::Int) && !bound->getType().is(BuiltinType::Optional)
+          && !bound->getType().is(BuiltinType::Unknown)) {
          report_error(bound->getLocation(), "slice indices must be integers or None or have an __index__ method");
-         continue;
-      }
-      const std::optional<long long> written = writtenOutIndex(bound);
-      if (!written.has_value()) {
-         report_error(bound->getLocation(),
-                      "a slice bound that is not a whole number written out is not supported yet");
-      } else if (*written < 0) {
-         report_error(bound->getLocation(), "a negative slice bound is not supported yet");
       }
    }
    if (se->getStep() != nullptr) {

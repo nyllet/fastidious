@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -65,6 +66,30 @@ namespace fastidious {
    template <typename Container> decltype(auto) at(Container&& container, std::ptrdiff_t index) {
       const std::ptrdiff_t wanted = index < 0 ? std::ssize(container) + index : index;
       return container.at(static_cast<std::size_t>(wanted));
+   }
+
+   /**
+    * @brief python's `c[start:stop]`: a copy of the elements between two positions.
+    *
+    * Each position counts from the end when it is negative and is clamped to the ends,
+    * as python clamps it, where `drop()` and `take()` would be undefined behaviour for a
+    * negative count. An absent one is the end it stands for, as python's None is. A
+    * slice of a str is a std::string, whatever it was taken of.
+    */
+   template <std::ranges::random_access_range Container> auto slice(const Container& container,
+                                                                    std::optional<std::ptrdiff_t> start,
+                                                                    std::optional<std::ptrdiff_t> stop = std::nullopt) {
+      const std::ptrdiff_t size = std::ssize(container);
+      const auto within
+         = [size](std::ptrdiff_t at) { return std::clamp(at < 0 ? at + size : at, std::ptrdiff_t {0}, size); };
+      const std::ptrdiff_t from = within(start.value_or(0));
+      const auto picked = container | std::views::drop(from)
+                        | std::views::take(std::max(within(stop.value_or(size)) - from, std::ptrdiff_t {0}));
+      if constexpr (std::same_as<std::ranges::range_value_t<Container>, char>) {
+         return std::ranges::to<std::string>(picked);
+      } else {
+         return std::ranges::to<std::vector>(picked);
+      }
    }
 
    /**
