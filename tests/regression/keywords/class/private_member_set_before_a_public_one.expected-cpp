@@ -1,0 +1,95 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(private_member_set_before_a_public_one LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(private_member_set_before_a_public_one ${SOURCES})
+
+==== include/Card.hpp
+#pragma once
+
+#include <string>
+
+/** @brief A card with a private pin ... */
+class Card {
+public:
+/** @brief Set the pin first ... */
+explicit Card(const std::string& owner_, int pin_);
+
+/** @brief Say what is on it ... */
+std::string describe() const;
+
+/** @brief Whether this is the card's pin ... */
+bool checks(int pin_) const;
+
+std::string owner;
+std::string label;
+
+private:
+int pin;
+std::string code;
+};
+
+==== src/classes/Card.cpp
+#include "Card.hpp"
+#include <string>
+
+std::string noted(const std::string& text);
+
+Card::Card(const std::string& owner_, int pin_)
+: owner(owner_)
+, pin(pin_)
+, code(noted("code")) {
+this->label = noted("label");
+
+}
+
+std::string Card::describe() const {
+return this->owner + " " + std::to_string(this->pin) + " " + this->code + " " + this->label;
+
+}
+
+bool Card::checks(int pin_) const {
+return pin_ == this->pin;
+
+}
+
+==== src/private_member_set_before_a_public_one.cpp
+#include "Card.hpp"
+#include <iostream>
+#include <string>
+/** @brief A private member set before a public one ... */
+std::string noted(const std::string& text);
+
+
+/** @brief Say what is being made ... */
+std::string noted(const std::string& text) {
+std::cout << "making " << text << '\n';
+return text;
+
+}
+
+
+/** @brief Make a card and describe it ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+Card card("ann", argc);
+std::cout << card.describe() << '\n';
+if (card.checks(1)) {
+std::cout << "that is the pin" << '\n';
+}
+
+
+}

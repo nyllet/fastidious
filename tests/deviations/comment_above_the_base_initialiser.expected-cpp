@@ -60,8 +60,8 @@ std::string breed;
 #include "Animal.hpp"
 #include <string>
 
-Animal::Animal(const std::string& name_) {
-this->name = name_;
+Animal::Animal(const std::string& name_)
+: name(name_) {
 
 }
 
@@ -83,8 +83,8 @@ return this->name + " greets " + other + ".";
 Dog::Dog(const std::string& name_, const std::string& breed_)
 // the base is built first
 // with only the name
-: Animal(name_) {
-this->breed = breed_;
+: Animal(name_)
+, breed(breed_) {
 
 }
 

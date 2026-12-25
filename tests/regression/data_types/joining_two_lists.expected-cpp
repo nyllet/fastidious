@@ -48,8 +48,8 @@ std::vector<std::string> names;
 std::vector<int> joined(const std::vector<int>& left, const std::vector<int>& right);
 void grow(std::vector<int>& values);
 
-Kennel::Kennel() {
-this->names = std::vector<std::string>{"rex"};
+Kennel::Kennel()
+: names(std::vector<std::string>{"rex"}) {
 
 }
 

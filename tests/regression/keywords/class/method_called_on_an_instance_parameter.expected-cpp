@@ -55,9 +55,9 @@ std::vector<int> tricks;
 
 void introduce(const Dog& dog);
 
-Dog::Dog(const std::string& name_) {
-this->name = name_;
-this->tricks = std::vector<int>{1, 2};
+Dog::Dog(const std::string& name_)
+: name(name_)
+, tricks(std::vector<int>{1, 2}) {
 
 }
 

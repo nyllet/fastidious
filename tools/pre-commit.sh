@@ -445,8 +445,9 @@ while IFS=$'\t' read -r _ file; do
     # filter aims this at the generated sources - the runtime headers are copied in
     # verbatim and are version controlled, not generated.
     #
-    # A copy of something only ever read is the other thing checked here: a person
-    # writing the c++ by hand would have bound a const reference instead.
+    # A copy of something only ever read is another thing checked here: a person
+    # writing the c++ by hand would have bound a const reference instead. So is a
+    # member a constructor assigns in its body, which a person would have initialised.
     #
     # The message says only what this script knows and clang-tidy cannot: which python
     # file the c++ was transpiled from. What was wrong with it is named by clang-tidy's
@@ -454,8 +455,8 @@ while IFS=$'\t' read -r _ file; do
     # place to keep in step with the checks - and was already wrong for anything but an
     # include.
     if ! clang-tidy -p . --quiet --header-filter='$^' \
-            --checks='-*,misc-include-cleaner,performance-unnecessary-copy-initialization' \
-            --warnings-as-errors='misc-include-cleaner,performance-unnecessary-copy-initialization' \
+            --checks='-*,misc-include-cleaner,performance-unnecessary-copy-initialization,cppcoreguidelines-prefer-member-initializer' \
+            --warnings-as-errors='misc-include-cleaner,performance-unnecessary-copy-initialization,cppcoreguidelines-prefer-member-initializer' \
             "${generated_sources[@]}"; then
         printf 'clang-tidy rejected the c++ transpiled from %s\n' "$file" >&2
         exit 1
@@ -754,13 +755,16 @@ tidy_every_file() {
 # clean, and a clean check is the one worth enforcing: what it catches is whatever
 # arrives next.
 #
+# cppcoreguidelines-prefer-member-initializer is the one fastidious also asks of the
+# constructors it writes, so its own are held to it too.
+#
 # portability-avoid-pragma-once is excluded because every header here uses
 # '#pragma once', which is a decision rather than an oversight. Whether a header's
 # diagnostics are reported at all is the clang-tidy default, and that default is not
 # the same everywhere - so the family has to be asked for with this one named out, or
 # the check passes on the machine it was written on and fails on somebody else's.
-export TIDY_ENFORCED='--warnings-as-errors=misc-include-cleaner,portability-*,readability-function-cognitive-complexity'
-export TIDY_CHECKS='--checks=-*,misc-include-cleaner,portability-*,-portability-avoid-pragma-once,readability-function-cognitive-complexity'
+export TIDY_ENFORCED='--warnings-as-errors=misc-include-cleaner,portability-*,readability-function-cognitive-complexity,cppcoreguidelines-prefer-member-initializer'
+export TIDY_CHECKS='--checks=-*,misc-include-cleaner,portability-*,-portability-avoid-pragma-once,readability-function-cognitive-complexity,cppcoreguidelines-prefer-member-initializer'
 if ! tidy_every_file "${tidy_sources[@]}" "$BUILD_DIR"/builtins.cpp; then
     echo "clang-tidy reported errors. bailing out" >&2
     exit 1

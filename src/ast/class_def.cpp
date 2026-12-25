@@ -329,6 +329,13 @@ namespace {
       if (functions == nullptr) {
          return lowered;
       }
+      //__init__ first, whatever is written above it: c++ initialises the members in the
+      //order they are declared, and the constructor's initialisers are written in its
+      const auto constructor
+         = std::ranges::find_if(*functions, [](const auto& method) { return method->getName() == "__init__"; });
+      if (constructor != functions->end()) {
+         collectMemberVariables((*constructor)->getStatements(), base, members);
+      }
       for (const auto& i : *functions) {
          if (i.get() == enterMethod) {
             continue;   //folded into the constructor below

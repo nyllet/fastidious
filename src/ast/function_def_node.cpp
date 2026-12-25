@@ -18,15 +18,26 @@
 
 #include <iterator>
 #include <algorithm>
+#include "ast/assign_statement_node.hpp"
+#include "ast/binary_expr.hpp"
+#include "ast/bool_expr.hpp"
 #include "ast/call_expr.hpp"
 #include "ast/comment_node.hpp"
 #include "ast/expression_statement.hpp"
+#include "ast/keyword_argument.hpp"
+#include "ast/list_expr.hpp"
 #include "ast/function_def_node.hpp"
 #include "ast/member_access_expr.hpp"
 #include "ast/name_expr.hpp"
+#include "ast/none_expr.hpp"
+#include "ast/number_expr.hpp"
 #include "ast/parameter_list.hpp"
 #include "ast/parameter_node.hpp"
+#include "ast/positional_argument.hpp"
 #include "ast/statement_list.hpp"
+#include "ast/string_expr.hpp"
+#include "ast/tuple_expr.hpp"
+#include "ast/unary_expr.hpp"
 #include "symbol_table.hpp"
 #include "builtin_types.hpp"
 #include "builtins.hpp"
@@ -336,16 +347,170 @@ namespace {
    }
 }
 
+namespace {
+
+   /** Whether any part of this is one the predicate picks, answered yes for any expression not recognised. */
+   template <typename Picks> bool mayHold(const ExpressionNode* expression, const Picks& picks) {
+      const auto any = [&picks](const auto& parts) {
+         return std::ranges::any_of(parts, [&picks](const auto& part) { return mayHold(part.get(), picks); });
+      };
+      if (expression == nullptr) {
+         return false;
+      }
+      if (picks(*expression)) {
+         return true;
+      }
+      if (dynamic_cast<const NumberExpr*>(expression) != nullptr
+          || dynamic_cast<const StringExpr*>(expression) != nullptr
+          || dynamic_cast<const BoolExpr*>(expression) != nullptr
+          || dynamic_cast<const NoneExpr*>(expression) != nullptr) {
+         return false;
+      }
+      if (const auto* const name = dynamic_cast<const NameExpr*>(expression); name != nullptr) {
+         return mayHold(name->getSubscript(), picks);
+      }
+      if (const auto* const access = dynamic_cast<const MemberAccessExpr*>(expression); access != nullptr) {
+         return mayHold(access->getLeftExpression(), picks) || mayHold(access->getRightExpression(), picks);
+      }
+      if (const auto* const call = dynamic_cast<const CallExpr*>(expression); call != nullptr) {
+         return mayHold(call->getExpression(), picks)
+             || (call->getArguments() != nullptr && any(call->getArguments()->getArguments()));
+      }
+      if (const auto* const positional = dynamic_cast<const PositionalArgument*>(expression); positional != nullptr) {
+         return mayHold(positional->getArgument(), picks);
+      }
+      if (const auto* const keyword = dynamic_cast<const KeywordArgument*>(expression); keyword != nullptr) {
+         return mayHold(keyword->getExpression(), picks);
+      }
+      if (const auto* const binary = dynamic_cast<const BinaryExpr*>(expression); binary != nullptr) {
+         return mayHold(binary->getLeftExpression(), picks) || mayHold(binary->getRightExpression(), picks);
+      }
+      if (const auto* const unary = dynamic_cast<const UnaryExpr*>(expression); unary != nullptr) {
+         return mayHold(unary->getExpression(), picks);
+      }
+      if (const auto* const list = dynamic_cast<const ListExpr*>(expression); list != nullptr) {
+         return list->getElements() != nullptr && any(*list->getElements());
+      }
+      if (const auto* const tuple = dynamic_cast<const TupleExpr*>(expression); tuple != nullptr) {
+         return tuple->getElements() != nullptr && any(*tuple->getElements());
+      }
+      return true;
+   }
+
+   bool readsSelf(const ExpressionNode* expression) {
+      return mayHold(expression, [](const ExpressionNode& part) {
+         const auto* const name = dynamic_cast<const NameExpr*>(&part);
+         return name != nullptr && name->getName() == "self";
+      });
+   }
+
+   bool callsAnything(const ExpressionNode* expression) {
+      return mayHold(expression,
+                     [](const ExpressionNode& part) { return dynamic_cast<const CallExpr*>(&part) != nullptr; });
+   }
+
+   /**
+    * @brief The attribute a 'self.x = ...' at the top of __init__ sets, where c++ can initialise it instead.
+    *
+    * Not one the base declares, which only the base's constructor initialises, nor one
+    * set twice, nor a value reading the object, whose members may not be built yet.
+    * c++ initialises the public members before the private ones, so a public one set
+    * after a private one is taken only where neither could do anything to notice.
+    */
+   std::optional<std::string> memberToInitialise(const StatementNode& statement, const SymbolTable& declaring,
+                                                 const std::vector<ir::MemberInitialiser>& initialised,
+                                                 const std::vector<const ExpressionNode*>& privateValues) {
+      const auto* const assignment = dynamic_cast<const AssignStatementNode*>(&statement);
+      const auto* const access
+         = assignment == nullptr ? nullptr : dynamic_cast<const MemberAccessExpr*>(assignment->getLeftExpression());
+      if (access == nullptr || assignment->isAugmented() || readsSelf(assignment->getRightExpression())) {
+         return std::nullopt;
+      }
+      const auto* const owner = dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      const auto* const field = dynamic_cast<const NameExpr*>(access->getRightExpression());
+      if (owner == nullptr || field == nullptr || owner->getName() != "self" || field->getSubscript() != nullptr) {
+         return std::nullopt;
+      }
+      const SymbolTable* const base = declaring.getBaseClass();
+      if (base != nullptr && base->lookupMember(field->getName()) != nullptr) {
+         return std::nullopt;
+      }
+      const std::string member = SymbolTable::generatedNameFor(field->getName());
+      if (std::ranges::any_of(initialised, [&member](const auto& earlier) { return earlier.member == member; })) {
+         return std::nullopt;
+      }
+      const bool overtakes = !SymbolTable::isPrivateName(field->getName()) && !privateValues.empty();
+      if (overtakes
+          && (callsAnything(assignment->getRightExpression()) || std::ranges::any_of(privateValues, callsAnything))) {
+         return std::nullopt;
+      }
+      return field->getName();
+   }
+
+}
+
+/**
+ * @brief The members __init__ sets first, as the initialisers c++ writes them as.
+ *
+ * Answers where the body goes on from. A comment on a line of its own goes with the
+ * assignment below it, and stays in the body where no assignment follows.
+ */
+std::size_t FunctionDefNode::memberInitialisers(std::size_t from, const SymbolTable* declaring,
+                                                std::vector<ir::MemberInitialiser>& into) const {
+   if (declaring == nullptr || name != "__init__") {
+      return from;
+   }
+   const auto& statements = myStatements->getStatements();
+   std::size_t bodyFrom = from;
+   std::string comment;
+   std::vector<const ExpressionNode*> privateValues;
+   for (std::size_t i = from; i < statements.size(); ++i) {
+      const StatementNode& statement = *statements[i];
+      if (!statement.getComment().empty()) {
+         comment += (comment.empty() ? "" : "\n") + statement.getComment();
+      }
+      if (dynamic_cast<const CommentNode*>(&statement) != nullptr) {
+         continue;
+      }
+      const std::optional<std::string> attribute = memberToInitialise(statement, *declaring, into, privateValues);
+      if (!attribute) {
+         break;
+      }
+      const bool isPrivate = SymbolTable::isPrivateName(*attribute);
+      if (isPrivate) {
+         privateValues.push_back(dynamic_cast<const AssignStatementNode&>(statement).getRightExpression());
+      }
+      std::unique_ptr<ir::StatementNode> lowered = statement.cloneAsIr();
+      const auto* const assignment = dynamic_cast<const ir::AssignStatementNode*>(lowered.get());
+      if (assignment == nullptr) {
+         break;
+      }
+      const ir::ExpressionNode* const value = assignment->getRightExpression();
+      into.push_back({.member = SymbolTable::generatedNameFor(*attribute),
+                      .isPrivate = isPrivate,
+                      .assignment = std::move(lowered),
+                      .value = value,
+                      .comment = std::exchange(comment, {})});
+      bodyFrom = i + 1;
+   }
+   return bodyFrom;
+}
+
 std::unique_ptr<ir::FunctionDefNode> FunctionDefNode::cloneAsIrFunctionDef() const {
    const std::optional<std::size_t> basePosition = baseInitialiserPosition();
    const SymbolTable* const declaring = classDeclaring(mySymbolTable, isClassMember);
+   std::vector<ir::MemberInitialiser> initialisers;
+   const std::size_t bodyFrom = memberInitialisers(basePosition ? *basePosition + 1 : 0, declaring, initialisers);
    //__str__ is the operator<< where a class has both, and __repr__ what a container writes
    const bool besideAStr
       = declaring != nullptr && name == "__repr__" && declaring->lookupInThisScope("__str__") != nullptr;
    std::unique_ptr<ir::FunctionDefNode> retval = std::make_unique<ir::FunctionDefNode>(
       besideAStr ? std::string("repr") : SymbolTable::generatedNameFor(name),
       parameterList == nullptr ? nullptr : parameterList->cloneAsIr(isClassMember, mySymbolTable), myReturnType,
-      docstring, myStatements->cloneAsIr(basePosition ? *basePosition + 1 : 0));
+      docstring, myStatements->cloneAsIr(bodyFrom));
+   for (ir::MemberInitialiser& initialiser : initialisers) {
+      retval->addMemberInitialiser(std::move(initialiser));
+   }
    if (basePosition) {
       std::string comment;
       for (const auto& i : myStatements->getStatements() | std::views::take(*basePosition + 1)) {
@@ -399,6 +564,14 @@ namespace ir {
       myBaseHeader = std::move(header);
       myBaseArguments = std::move(arguments);
       myBaseComment = std::move(comment);
+   }
+
+   const std::vector<MemberInitialiser>& FunctionDefNode::getMemberInitialisers() const {
+      return myMemberInitialisers;
+   }
+
+   void FunctionDefNode::addMemberInitialiser(MemberInitialiser initialiser) {
+      myMemberInitialisers.push_back(std::move(initialiser));
    }
 
    const std::string& FunctionDefNode::getInertFlag() const {
@@ -513,6 +686,10 @@ namespace ir {
          const std::set<std::string> base_includes = myBaseArguments->getSourceIncludes();
          retval.insert(base_includes.begin(), base_includes.end());
       }
+      for (const MemberInitialiser& initialiser : myMemberInitialisers) {
+         const std::set<std::string> assigned = initialiser.assignment->getSourceIncludes();
+         retval.insert(assigned.begin(), assigned.end());
+      }
       return retval;
    }
 }
@@ -537,6 +714,10 @@ namespace ir {
    }
 
    void FunctionDefNode::runAfterwards(std::unique_ptr<StatementList> enter) {
+      if (myStatements->getStatements().empty()) {
+         myStatements = std::move(enter);
+         return;
+      }
       auto body = std::make_unique<StatementList>();
       body->setSymbolTable(myStatements->getSymbolTable());
       body->append(std::make_unique<Block>(std::move(myStatements)));

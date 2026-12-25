@@ -36,8 +36,8 @@ long long count;
 ==== src/classes/Holder.cpp
 #include "Holder.hpp"
 
-Holder::Holder() {
-this->count = 36809551617;
+Holder::Holder()
+: count(36809551617) {
 
 }
 

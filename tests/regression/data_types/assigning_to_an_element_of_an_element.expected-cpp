@@ -92,8 +92,8 @@ std::cout << board.marked() << '\n';
 
 void fill(std::vector<std::vector<int>>& grid, int value);
 
-Board::Board() {
-this->rows = std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}};
+Board::Board()
+: rows(std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}}) {
 
 }
 

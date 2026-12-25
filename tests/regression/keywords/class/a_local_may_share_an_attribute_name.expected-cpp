@@ -65,8 +65,8 @@ std::cout << Dog::species << '\n';
 #include <string>
 #include <string_view>
 
-Dog::Dog(const std::string& name_) {
-this->name = name_;
+Dog::Dog(const std::string& name_)
+: name(name_) {
 
 }
 

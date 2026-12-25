@@ -109,8 +109,8 @@ std::string name;
 std::string introduce(const Animal& animal);
 std::string greet_twice(Greeter& greeter);
 
-Animal::Animal(const std::string& name_) {
-this->name = name_;
+Animal::Animal(const std::string& name_)
+: name(name_) {
 
 }
 
@@ -134,8 +134,8 @@ std::string introduce(const Animal& animal);
 std::string greet_twice(Greeter& greeter);
 
 CountingGreeter::CountingGreeter(const std::string& name_)
-: Greeter(name_) {
-this->count = 0;
+: Greeter(name_)
+, count(0) {
 
 }
 
@@ -155,8 +155,8 @@ std::string introduce(const Animal& animal);
 std::string greet_twice(Greeter& greeter);
 
 Dog::Dog(const std::string& name_, const std::string& breed_)
-: Animal(name_) {
-this->breed = breed_;
+: Animal(name_)
+, breed(breed_) {
 
 }
 
@@ -178,8 +178,8 @@ return Animal::speak() + " " + this->speak();
 std::string introduce(const Animal& animal);
 std::string greet_twice(Greeter& greeter);
 
-Greeter::Greeter(const std::string& name_) {
-this->name = name_;
+Greeter::Greeter(const std::string& name_)
+: name(name_) {
 
 }
 

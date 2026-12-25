@@ -50,9 +50,9 @@ std::tuple<std::string, std::string> pair;
 
 void grow(std::vector<int>& values, const std::tuple<int, int>& pair);
 
-Bag::Bag() {
-this->names = std::vector<std::string>{"a"};
-this->pair = std::tuple<std::string, std::string>{"x", "y"};
+Bag::Bag()
+: names(std::vector<std::string>{"a"})
+, pair(std::tuple<std::string, std::string>{"x", "y"}) {
 
 }
 

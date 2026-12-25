@@ -63,9 +63,9 @@ int at;
 #include <ostream>
 #include <string>
 
-Card::Card(const std::string& rank_, const std::string& suit_) {
-this->rank = rank_;
-this->suit = suit_;
+Card::Card(const std::string& rank_, const std::string& suit_)
+: rank(rank_)
+, suit(suit_) {
 
 }
 
@@ -84,8 +84,8 @@ return "Card(" + fastidious::to_repr(this->rank) + ", " + fastidious::to_repr(th
 #include <ostream>
 #include <string>
 
-Pip::Pip(int at_) {
-this->at = at_;
+Pip::Pip(int at_)
+: at(at_) {
 
 }
 

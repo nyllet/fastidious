@@ -185,6 +185,7 @@ private:
    void writeDeclarations(const ir::FunctionDefList*);
    void writeDeclarationOf(const ir::AssignStatementNode&, const ir::NameExpr& target);
    void writeFunctionDefinition(const ir::FunctionDefNode*);
+   void writeInitialisers(const ir::FunctionDefNode&);
    void writeLambda(const ir::FunctionDefNode&);
    void writeCaptures(const Symbol* owner, const SymbolTable* around);
    void writeFunctionSignature(const ir::FunctionDefNode*);

@@ -103,8 +103,8 @@ std::cout << fastidious::to_string(pairs) << '\n';
 #include <string>
 #include <vector>
 
-Tally::Tally() {
-this->rows = std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}};
+Tally::Tally()
+: rows(std::vector<std::vector<int>>{std::vector<int>{0, 0}, std::vector<int>{0, 0}}) {
 this->seen = fastidious::dict<std::string, int>{{"a", 0}};
 
 }

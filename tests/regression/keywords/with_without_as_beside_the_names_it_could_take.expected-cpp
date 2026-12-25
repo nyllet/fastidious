@@ -75,13 +75,9 @@ bool moved_from {false};
 #include <iostream>
 #include <string>
 
-Register::Register(const std::string& name_) {
-{
-this->name = name_;
-}
-{
+Register::Register(const std::string& name_)
+: name(name_) {
 std::cout << "enter " << this->name << '\n';
-}
 
 }
 
@@ -98,13 +94,9 @@ std::cout << "exit " << this->name << '\n';
 #include <iostream>
 #include <string>
 
-TimedBlock::TimedBlock(const std::string& name_) {
-{
-this->name = name_;
-}
-{
+TimedBlock::TimedBlock(const std::string& name_)
+: name(name_) {
 std::cout << "start " << this->name << '\n';
-}
 
 }
 

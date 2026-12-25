@@ -51,39 +51,50 @@ def main() -> None:
     print(my_dog.bark())    # Output: Rex says woof!
 ```
 
-and it writes a small CMake project: `include/Dog.hpp`, `src/dog.cpp` and a
-`CMakeLists.txt` to build them.
+and it writes a small CMake project: `include/Dog.hpp`, `src/classes/Dog.cpp`,
+`src/dog.cpp` and a `CMakeLists.txt` to build them.
 
 ```cpp
 #pragma once
 
 #include <string>
+#include <string_view>
 
 /**
  * @brief A dog defined as a class
  */
 class Dog {
  public:
-  static inline const std::string species = "Canis familiaris";
-  explicit Dog(const std::string& name, int age) {
-    this->name = name;
-    this->age = age;
-  }
+  static constexpr std::string_view species = "Canis familiaris";
+  explicit Dog(const std::string& name_, int age_);
 
   /**
    * @brief Create and return a woof
    */
-  std::string bark() { return this->name + " says woof!"; }
+  std::string bark() const;
 
   std::string name;
   int age;
 };
 ```
 
+```cpp
+#include "Dog.hpp"
+#include <string>
+
+Dog::Dog(const std::string& name_, int age_) : name(name_), age(age_) {}
+
+std::string Dog::bark() const {
+  return this->name + " says woof!";
+}
+```
+
 Note what carried over: the docstrings became Doxygen comments, the class attribute
-became `static inline const`, the type annotations became real C++ types, the f-string
-became string concatenation, and the trailing comments are still on the lines they
-belonged to. That is the whole point — the output is meant to be read.
+became a `static constexpr` constant, the type annotations became real C++ types, the
+attributes `__init__` sets became the constructor's member initialisers, the f-string
+became string concatenation, a method that changes nothing became `const`, and in
+`src/dog.cpp` the trailing comments are still on the lines they belonged to. That is the
+whole point — the output is meant to be read.
 
 Docstrings become Doxygen comments, and the two conventions line up: PEP 257 asks for
 a one-line summary, a blank line, then the details, which is exactly the shape Doxygen

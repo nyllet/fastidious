@@ -1574,6 +1574,37 @@ std::string CodeGeneratingVisitor::renderedMainBody(const ir::StatementList& bod
    return written;
 }
 
+/**
+ * @brief A constructor's base and members, built before its body runs.
+ *
+ * The members go in the order the class declares them, the public ones first, which
+ * is the order c++ builds them in whatever is written and what -Wreorder asks for.
+ */
+void CodeGeneratingVisitor::writeInitialisers(const ir::FunctionDefNode& fdn) {
+   const char* separator = ": ";
+   if (!fdn.getBaseName().empty()) {
+      *currentStream.top() << '\n';
+      writeLeadingComment(fdn.getBaseComment());
+      *currentStream.top() << separator << fdn.getBaseName() << '(';
+      fdn.getBaseArguments()->accept(this);
+      *currentStream.top() << ')';
+      separator = ", ";
+   }
+   for (const bool wantPrivate : {false, true}) {
+      for (const ir::MemberInitialiser& initialiser : fdn.getMemberInitialisers()) {
+         if (initialiser.isPrivate != wantPrivate) {
+            continue;
+         }
+         *currentStream.top() << '\n';
+         writeLeadingComment(initialiser.comment);
+         *currentStream.top() << separator << initialiser.member << '(';
+         initialiser.value->accept(this);
+         *currentStream.top() << ')';
+         separator = ", ";
+      }
+   }
+}
+
 void CodeGeneratingVisitor::writeFunctionDefinition(const ir::FunctionDefNode* fdn) {
    //a body is not module level, however it was reached
    const bool enclosingModuleLevel = writingModuleLevel;
@@ -1595,13 +1626,7 @@ void CodeGeneratingVisitor::writeFunctionDefinition(const ir::FunctionDefNode* f
       std::tie(streamName, selfName) = streamOperatorNames(*fdn);
    }
    writeFunctionSignature(fdn);
-   if (!fdn->getBaseName().empty()) {
-      *currentStream.top() << '\n';
-      writeLeadingComment(fdn->getBaseComment());
-      *currentStream.top() << ": " << fdn->getBaseName() << '(';
-      fdn->getBaseArguments()->accept(this);
-      *currentStream.top() << ')';
-   }
+   writeInitialisers(*fdn);
    *currentStream.top() << " {\n";
    if (!fdn->getInertFlag().empty()) {
       //this object was moved from: it holds nothing now, and python runs __del__ once

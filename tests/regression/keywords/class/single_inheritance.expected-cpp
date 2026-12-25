@@ -79,8 +79,8 @@ std::string age() const;
 #include "Animal.hpp"
 #include <string>
 
-Animal::Animal(const std::string& name_) {
-this->name = name_;
+Animal::Animal(const std::string& name_)
+: name(name_) {
 
 }
 
@@ -100,8 +100,8 @@ return this->name + " greets " + other + ".";
 #include <string>
 
 Dog::Dog(const std::string& name_, const std::string& breed_)
-: Animal(name_) {
-this->breed = breed_;
+: Animal(name_)
+, breed(breed_) {
 
 }
 

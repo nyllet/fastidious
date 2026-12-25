@@ -44,8 +44,8 @@ std::vector<std::vector<int>> rows;
 #include "Board.hpp"
 #include <vector>
 
-Board::Board() {
-this->rows = std::vector<std::vector<int>>{std::vector<int>{1, 2}, std::vector<int>{3, 4}};
+Board::Board()
+: rows(std::vector<std::vector<int>>{std::vector<int>{1, 2}, std::vector<int>{3, 4}}) {
 
 }
 

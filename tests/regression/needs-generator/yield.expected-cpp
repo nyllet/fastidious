@@ -49,8 +49,8 @@ std::generator<int> count_up(int limit);
 std::generator<std::string> words_until_empty(std::string last, std::vector<std::string> words);
 std::generator<std::string> first_letters(std::vector<std::string> words);
 
-Countdown::Countdown(int start_) {
-this->start = start_;
+Countdown::Countdown(int start_)
+: start(start_) {
 
 }
 

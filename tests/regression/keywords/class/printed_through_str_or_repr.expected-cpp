@@ -76,9 +76,9 @@ double degrees;
 #include <ostream>
 #include <string>
 
-Point::Point(int x_, int y_) {
-this->x = x_;
-this->y = y_;
+Point::Point(int x_, int y_)
+: x(x_)
+, y(y_) {
 
 }
 
@@ -93,8 +93,8 @@ return out << "Point(" << std::to_string(point.x) << ", " << std::to_string(poin
 #include <string>
 
 Reading::Reading(double degrees_, const std::string& place_)
-: Temperature(degrees_) {
-this->place = place_;
+: Temperature(degrees_)
+, place(place_) {
 
 }
 
@@ -103,8 +103,8 @@ this->place = place_;
 #include "fastidious/format.hpp"
 #include <ostream>
 
-Temperature::Temperature(double degrees_) {
-this->degrees = degrees_;
+Temperature::Temperature(double degrees_)
+: degrees(degrees_) {
 
 }
 

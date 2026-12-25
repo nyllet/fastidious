@@ -40,6 +40,17 @@ namespace ir {
    class FunctionDefNode;
    using FunctionDefList = std::vector<std::unique_ptr<FunctionDefNode>>;
 
+   /** A member a constructor initialises before its body runs, and what it is given. */
+   struct MemberInitialiser {
+      std::string member;
+      bool isPrivate {false};
+      /** The assignment python wrote, kept so that the value below has an owner. */
+      std::unique_ptr<StatementNode> assignment;
+      const ExpressionNode* value {nullptr};
+      /** Whatever was written above and beside the assignment. */
+      std::string comment;
+   };
+
    class FunctionDefNode : public StatementNode {
    public:
       FunctionDefNode() = delete;
@@ -97,10 +108,13 @@ namespace ir {
       /**
        * @brief Run __enter__'s statements after __init__'s own.
        *
-       * Each body is put in a block of its own, since python gives each method its
-       * own locals and the two may well declare the same name.
+       * Each body is put in a block of its own where both have statements, since
+       * python gives each method its own locals and the two may well declare the
+       * same name.
        */
       void runAfterwards(std::unique_ptr<StatementList> enter);
+      const std::vector<MemberInitialiser>& getMemberInitialisers() const;
+      void addMemberInitialiser(MemberInitialiser);
       /** The base a constructor builds before its body runs, or empty. */
       const std::string& getBaseName() const;
       const ArgumentListNode* getBaseArguments() const;
@@ -128,6 +142,7 @@ namespace ir {
       std::string myBaseHeader;
       std::unique_ptr<ArgumentListNode> myBaseArguments;
       std::string myBaseComment;
+      std::vector<MemberInitialiser> myMemberInitialisers;
       std::string name;
       std::unique_ptr<ParameterList> parameterList;
       Type myReturnType;
@@ -172,6 +187,8 @@ public:
 private:
    /** Where the base initialiser stands among the statements, or none. */
    std::optional<std::size_t> baseInitialiserPosition() const;
+   std::size_t memberInitialisers(std::size_t from, const SymbolTable* declaring,
+                                  std::vector<ir::MemberInitialiser>& into) const;
    bool isClassMember;
    bool myIsStatic {false};
    bool myIsNested {false};

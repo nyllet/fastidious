@@ -45,9 +45,9 @@ std::string suit;
 #include <ostream>
 #include <string>
 
-Card::Card(const std::string& rank_, const std::string& suit_) {
-this->rank = rank_;
-this->suit = suit_;
+Card::Card(const std::string& rank_, const std::string& suit_)
+: rank(rank_)
+, suit(suit_) {
 
 }
 

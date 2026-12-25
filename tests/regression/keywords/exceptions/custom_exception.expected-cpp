@@ -54,8 +54,8 @@ std::string check_value(int value);
 std::string check_name(const std::string& name);
 
 CustomError::CustomError(const std::string& message_)
-: std::runtime_error(message_) {
-this->message = message_;
+: std::runtime_error(message_)
+, message(message_) {
 
 }
 

@@ -55,7 +55,7 @@ std::cout << Circle::limit << '\n';
 #include "Circle.hpp"
 #include <string>
 
-Circle::Circle(const std::string& name_) {
-this->name = name_;
+Circle::Circle(const std::string& name_)
+: name(name_) {
 
 }

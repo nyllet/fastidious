@@ -1,7 +1,8 @@
 """An __enter__ with a variable of its own
 
-The constructor runs __enter__'s body after __init__'s, each in a block of its
-own, so `running` lives in the second block and is gone once it ends.
+The constructor runs __enter__'s body after __init__'s. Here __init__ only sets
+members, which the constructor initialises before its body, so `running` is a
+local of the body and nothing else there could clash with it.
 """
 
 
