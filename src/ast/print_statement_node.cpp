@@ -80,7 +80,8 @@ namespace ir {
       for (const auto& i : myExpressions) {
          const std::set<std::string> tmp = streamedIncludesOf(i.get());
          retval.insert(tmp.begin(), tmp.end());
-         const Type type = i->getType();
+         const Type printed = i->getType();
+         const Type type = printed.is(BuiltinType::Optional) ? printed.getValueType() : printed;
          //an element read out of a dict arrives typed as the dict, a subscript
          //answering the container's type - so what is printed is really whatever the
          //dict holds, and format.hpp is what prints that. tests/backlog/README.md

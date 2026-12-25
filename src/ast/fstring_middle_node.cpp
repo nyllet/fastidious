@@ -275,7 +275,8 @@ namespace ir {
       }
       //what a placeholder needs is whatever it is converted WITH, so these are the
       //branches writeExpression() takes for one
-      const Type type = myExpression->getType();
+      const Type written = myExpression->getType();
+      const Type type = written.is(BuiltinType::Optional) ? written.getValueType() : written;
       if (needsTheFormatHeader(type)) {
          retval.insert("\"fastidious/format.hpp\"");
       } else if (type.is(BuiltinType::Float)) {

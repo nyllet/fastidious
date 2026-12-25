@@ -176,21 +176,19 @@ void CodeGeneratingVisitor::copyRuntimeHeader(const std::string& include) {
  * differently than python does, or where it cannot be concatenated as it is.
  */
 void CodeGeneratingVisitor::writeExpression(const ir::ExpressionNode* expression, bool forConcatenation) {
-   const Type type = expression->getType();
+   //what reaches here as an optional has been checked, TypeInferenceVisitor refusing
+   //one nothing proved holds a value - so the value is written rather than the box
+   //round it, converted as the value would be. A program that printed the word "None"
+   //would be pretending to have something, where a container of optionals still says
+   //None for an element, which is what python says of the same list
+   const bool unwrapped = expression->getType().is(BuiltinType::Optional);
+   const Type type = unwrapped ? expression->getType().getValueType() : expression->getType();
    const char* conversion = nullptr;
    //a dict is here and a bool is not, which is what separates this from the question
    //of naming the header: a bool streams as a plain 1 or 0 on its own
    if (type.is(BuiltinType::List) || type.is(BuiltinType::Set) || type.is(BuiltinType::Tuple)
        || type.is(BuiltinType::Dict)) {
       conversion = "fastidious::to_string("; //c++ streams none of these containers
-   } else if (type.is(BuiltinType::Optional)) {
-      //what reaches here has been checked, TypeInferenceVisitor refusing an optional
-      //nothing proved holds a value - so the value is written rather than the box
-      //round it. A program that printed the word "None" would be pretending to have
-      //something, where a container of optionals still says None for an element,
-      //which is what python says of the same list
-      writeUnwrapped(expression);
-      return;
    } else if (type.is(BuiltinType::Float)) {
       //the shortest text that reads back as the same value is what python prints,
       //and python keeps a whole number looking like a float on top of that - 2.0 is
@@ -210,7 +208,11 @@ void CodeGeneratingVisitor::writeExpression(const ir::ExpressionNode* expression
    if (conversion != nullptr) {
       *currentStream.top() << conversion;
    }
-   expression->accept(this);
+   if (unwrapped) {
+      writeUnwrapped(expression);
+   } else {
+      expression->accept(this);
+   }
    if (conversion != nullptr) {
       *currentStream.top() << ')';
    }
