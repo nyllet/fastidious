@@ -318,6 +318,7 @@ private:
    void refuseNegativeShiftCount(const BinaryExpr& be);
    void refuseInversionOfWhatIsNoInt(const UnaryExpr& ue);
    void validateSubscript(const Type& container, const ExpressionNode& index, const yy::location& where);
+   void refuseCopyThatDiffers(const CallExpr& ce);
    void walkSliceParts(const SliceExpr& se);
    bool refuseSliceOfADict(const SliceExpr& se);
    void refuseSliceIndices(const SliceExpr& se);

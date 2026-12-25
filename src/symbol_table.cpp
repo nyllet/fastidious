@@ -177,6 +177,34 @@ Symbol* SymbolTable::insert(const yy::location& loc, const std::string& name) {
    return {};
 }
 
+namespace {
+
+   /** Whether a value of this type can be changed, and would be changed for both where shared. */
+   bool canChange(const Type& type) {
+      if (type.is(BuiltinType::List) || type.is(BuiltinType::Dict) || type.is(BuiltinType::Set)
+          || type.is(BuiltinType::Instance)) {
+         return true;
+      }
+      return std::ranges::any_of(type.getParameters(), canChange);
+   }
+
+}
+
+[[nodiscard]] bool SymbolTable::holdsWhatAShallowCopyShares(const Type& copied) const {
+   if (!copied.is(BuiltinType::Instance)) {
+      return std::ranges::any_of(copied.getParameters(), canChange);
+   }
+   for (const SymbolTable* scope = findClass(copied.getClassName()); scope != nullptr; scope = scope->base_class_) {
+      for (const auto& [name, symbol] : scope->symbols_) {
+         if (symbol != nullptr && !symbol->isFunction() && !symbol->isClassAttribute()
+             && canChange(symbol->getType())) {
+            return true;
+         }
+      }
+   }
+   return false;
+}
+
 [[nodiscard]] const SymbolTable* SymbolTable::findClass(const std::string& name) const {
    if (parent_ != nullptr) {
       return parent_->findClass(name); //the search always starts at the root

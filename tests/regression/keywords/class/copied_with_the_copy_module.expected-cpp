@@ -1,0 +1,116 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(copied_with_the_copy_module LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(copied_with_the_copy_module ${SOURCES})
+
+==== include/Board.hpp
+#pragma once
+
+#include <string>
+#include <vector>
+
+/** @brief Squares that change as pieces are put down ... */
+class Board {
+public:
+/** @brief Empty squares ... */
+explicit Board(int size);
+
+/** @brief A board that can change without changing this one ... */
+Board copied() const;
+
+/** @brief Put a piece down ... */
+void place(int at, const std::string& piece);
+
+std::vector<std::string> squares;
+};
+
+==== include/Point.hpp
+#pragma once
+
+
+/** @brief Two numbers, which nothing can change inside ... */
+class Point {
+public:
+/** @brief Set them ... */
+explicit Point(int x_, int y_);
+
+int x;
+int y;
+};
+
+==== src/classes/Board.cpp
+#include "Board.hpp"
+#include "fastidious/str.hpp"
+#include <string>
+#include <vector>
+
+Board::Board(int size)
+: squares(fastidious::repeat(std::vector<std::string>{"."}, size)) {
+
+}
+
+Board Board::copied() const {
+return *this;
+
+}
+
+void Board::place(int at, const std::string& piece) {
+this->squares.at(at) = piece;
+
+}
+
+==== src/classes/Point.cpp
+#include "Point.hpp"
+
+Point::Point(int x_, int y_)
+: x(x_)
+, y(y_) {
+
+}
+
+==== src/copied_with_the_copy_module.cpp
+#include "Board.hpp"
+#include "Point.hpp"
+#include "fastidious/format.hpp"
+#include <iostream>
+#include <vector>
+/** @brief Objects and lists copied with the copy module ... */
+
+
+
+/** @brief Copy, and change the copies ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+auto count = argc;
+Board board(count + 3);
+auto after = board.copied();
+after.place(1, "K");
+auto other = board;
+other.place(2, "Q");
+std::cout << fastidious::to_string(board.squares) << " " << fastidious::to_string(after.squares) << " " << fastidious::to_string(other.squares) << '\n';
+Point point(count, count + 1);
+auto same = point;
+std::cout << same.x << " " << same.y << '\n';
+auto numbers = std::vector<int>{count, count + 1};
+auto more = numbers;
+more.push_back(0);
+auto grid = std::vector<std::vector<int>>{std::vector<int>{count}, std::vector<int>{count + 1}};
+auto deeper = grid;
+deeper.at(0).push_back(9);
+std::cout << fastidious::to_string(numbers) << " " << fastidious::to_string(more) << " " << fastidious::to_string(grid) << " " << fastidious::to_string(deeper) << '\n';
+
+}

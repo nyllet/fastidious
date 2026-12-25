@@ -61,6 +61,12 @@ public:
    /** Whether the class of this name declares a method of that name. */
    [[nodiscard]] bool classDeclares(const std::string& name, const std::string& method) const;
 
+   /**
+    * Whether a copy of this type made by python's copy.copy would share something that
+    * can change with the original - a list, a dict, a set or an object - where a c++
+    * copy copies all of it.
+    */
+   [[nodiscard]] bool holdsWhatAShallowCopyShares(const Type& copied) const;
    /** The class that ends inside this type, or empty. @see classEndsWithADestructor */
    [[nodiscard]] std::string classThatEndsIn(const Type& type) const;
    Symbol* insert(const yy::location& loc, const std::string& name);

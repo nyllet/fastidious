@@ -125,6 +125,8 @@ public:
    std::unique_ptr<ir::ArgumentListNode> loweredArgumentList() const;
    std::unique_ptr<ir::ExpressionNode> cloneAsIr() const override;
    const ExpressionNode* getExpression() const;
+   /** "copy" or "deepcopy" where this is python's copy.copy or copy.deepcopy, and empty otherwise. */
+   std::string copyFunction() const;
    Type getType() const override;
    /** The Callable this calls, where it calls a value rather than a function: Unknown otherwise. */
    Type getCalledCallable() const;

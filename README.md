@@ -443,7 +443,9 @@ container being false
 name, a literal such as `"abc"[i]`, a call such as `line.split()[0]` or another subscript
 such as `grid[1][0]` - read with `at()`, which raises as python does, and an element of
 an element written into, as in `grid[0][1] = value`,
-`str | None` as `std::optional` with `is None` and a `None` default, `import`
+`str | None` as `std::optional` with `is None` and a `None` default, `copy.deepcopy()` as
+a c++ copy, and `copy.copy()` where what it copies holds nothing that can change (a
+shallow copy shares the lists inside, which a c++ copy does not), `import`
 (fastidious follows the import graph and transpiles the whole project),
 comments carried through to the output, and generated code that compiles
 cleanly under `-Wall -Wextra -Werror` and passes cppcheck.

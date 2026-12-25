@@ -3040,6 +3040,45 @@ void TypeInferenceVisitor::refuseWrongCallableArguments(const CallExpr& call) {
    }
 }
 
+/**
+ * @brief Refuses a copy that c++ would make otherwise than python.
+ *
+ * A c++ copy copies everything an object holds, which is python's copy.deepcopy; so
+ * copy.copy is refused where what it shares can change. An object of a class that
+ * ends has no copy at all to give.
+ */
+void TypeInferenceVisitor::refuseCopyThatDiffers(const CallExpr& ce) {
+   const std::string function = ce.copyFunction();
+   if (function.empty()) {
+      return;
+   }
+   const std::size_t given = ce.getArguments() == nullptr ? 0 : ce.getArguments()->getArguments().size();
+   if (given != 1) {
+      //mypy's words
+      report_error(ce.getLocation(), given == 0 ? "Missing positional argument \"x\" in call to \"" + function + "\""
+                                                : "Too many arguments for \"" + function + "\"");
+      return;
+   }
+   const auto* const positional
+      = dynamic_cast<const PositionalArgument*>(ce.getArguments()->getArguments().front().get());
+   if (positional == nullptr) {
+      report_error(ce.getLocation(), "copy." + function + "() takes the value it copies by position");
+      return;
+   }
+   const Type copied = positional->getArgument()->getType();
+   if (const std::string ends = current_symbol_table->classThatEndsIn(copied); !ends.empty()) {
+      report_error(ce.getLocation(), "a '" + ends
+                                        + "' ends with a destructor, so it has only one owner in c++ and no copy "
+                                          "to give");
+      return;
+   }
+   if (function == "copy" && current_symbol_table->holdsWhatAShallowCopyShares(copied)) {
+      report_error(ce.getLocation(),
+                   "copy.copy shares the lists, dicts, sets and objects inside what it copies, where the c++ "
+                   "copy copies them too, as copy.deepcopy does: use copy.deepcopy");
+   }
+}
+
 void TypeInferenceVisitor::visit(const CallExpr* ce) {
    //the member access this call is about, while it is walked: a method's name means
    //the call everywhere else, and the two have to be told apart at the one node - the
@@ -3063,6 +3102,7 @@ void TypeInferenceVisitor::visit(const CallExpr* ce) {
       orderIsUnspecified = enclosingOrder;
    }
    refuseWrongArity(*ce);
+   refuseCopyThatDiffers(*ce);
    refuseCallingAValue(*ce);
    refuseWrongCallableArguments(*ce);
    refuseFunctionsTheMethodDoesNotTake(*ce);

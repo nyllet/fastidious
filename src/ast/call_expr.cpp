@@ -1388,7 +1388,27 @@ namespace {
 
 }
 
+std::string CallExpr::copyFunction() const {
+   const auto* const name = dynamic_cast<const NameExpr*>(myExpression.get());
+   const auto* const method = dynamic_cast<const MemberAccessExpr*>(myExpression.get());
+   for (const std::string function : {"copy", "deepcopy"}) {
+      if ((name != nullptr && name->getName() == function && importedFrom(*name, "copy"))
+          || (method != nullptr && isModuleFunction(*method, "copy", function))) {
+         return function;
+      }
+   }
+   return {};
+}
+
 std::unique_ptr<ir::ExpressionNode> CallExpr::cloneAsIr() const {
+   //a c++ object is copied by naming it where a new one is made; TypeInferenceVisitor
+   //has refused the copies that would differ from python's
+   if (const ExpressionNode* const copied = walkedArgumentOf(myArguments.get());
+       copied != nullptr && !copyFunction().empty()) {
+      const auto* const self = dynamic_cast<const NameExpr*>(copied);
+      return self != nullptr && self->getName() == "self" ? std::make_unique<ir::NameExpr>("*this", getType())
+                                                          : copied->cloneAsIr();
+   }
    if (std::unique_ptr<ir::ExpressionNode> generator = loweredGenerator(*myExpression, myArguments.get(), getType())) {
       return generator;
    }
@@ -1658,6 +1678,10 @@ void CallExpr::noteDeclaredType(const Type& declared) const {
 Type CallExpr::getType() const {
    if (!myDeclaredType.is(BuiltinType::Unknown)) {
       return myDeclaredType;
+   }
+   if (!copyFunction().empty()) {
+      const ExpressionNode* const copied = walkedArgumentOf(myArguments.get());
+      return copied == nullptr ? Type() : copied->getType();
    }
    const auto* const callee = dynamic_cast<const NameExpr*>(myExpression.get());
    if (callee != nullptr) {

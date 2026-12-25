@@ -562,6 +562,16 @@ void SemanticValidator::visit([[maybe_unused]] const BoolExpr* node) {
 
 void SemanticValidator::visit(const CallExpr* ce) {
    permitSuperMethodCall(*ce);
+   if (!ce->copyFunction().empty() && ce->getArguments() != nullptr && ce->getArguments()->getArguments().size() == 1) {
+      const auto* const positional
+         = dynamic_cast<const PositionalArgument*>(ce->getArguments()->getArguments().front().get());
+      const auto* const copied
+         = positional == nullptr ? nullptr : dynamic_cast<const NameExpr*>(positional->getArgument());
+      if (copied != nullptr && copied->getName() == "self") {
+         selvesCopied.insert(copied);
+         selfWasUsed = true;
+      }
+   }
    //the callee is walked whichever shape it has. A member access was skipped here once,
    //and skipping it means the receiver is never seen: 'self.helper()' is a use of self
    //that nothing would notice, so a method whose only use of the instance is a call on
@@ -3682,7 +3692,8 @@ void SemanticValidator::visit(const NameExpr* ne) {
    //front of a member - so a bare one reaches the generated c++ as a name c++ never
    //declared. __enter__'s 'return self' is the exception: lowering drops it, a
    //constructor having nothing to return
-   if (ne->getName() == "self" && ne != receiverBeingWalked && !selvesRunOnThroughTheClass.contains(ne)) {
+   if (ne->getName() == "self" && ne != receiverBeingWalked && !selvesRunOnThroughTheClass.contains(ne)
+       && !selvesCopied.contains(ne)) {
       report_error(ne->getLocation(),
                    "'self' is the object itself rather than one of its values: write "
                    "'self.<attribute>' or call a method on it");

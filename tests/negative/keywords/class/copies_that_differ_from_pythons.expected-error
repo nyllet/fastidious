@@ -1,0 +1,5 @@
+tests/negative/keywords/class/copies_that_differ_from_pythons.py:37.15-23 [ERROR] copy.copy shares the lists, dicts, sets and objects inside what it copies, where the c++ copy copies them too, as copy.deepcopy does: use copy.deepcopy
+tests/negative/keywords/class/copies_that_differ_from_pythons.py:38.13-21 [ERROR] copy.copy shares the lists, dicts, sets and objects inside what it copies, where the c++ copy copies them too, as copy.deepcopy does: use copy.deepcopy
+tests/negative/keywords/class/copies_that_differ_from_pythons.py:39.12-24 [ERROR] a 'Noisy' ends with a destructor, so it has only one owner in c++ and no copy to give
+tests/negative/keywords/class/copies_that_differ_from_pythons.py:40.15-23 [ERROR] Missing positional argument "x" in call to "copy"
+tests/negative/keywords/class/copies_that_differ_from_pythons.py:41.11-19 [ERROR] Too many arguments for "copy"

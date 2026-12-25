@@ -335,6 +335,8 @@ private:
    std::set<const NameExpr*> supersOfABaseMethodCall;
    //'self' as the object of 'Animal.speak(self)', where it is the one thing it may be
    std::set<const NameExpr*> selvesRunOnThroughTheClass;
+   //'self' handed to copy.copy or copy.deepcopy, which c++ copies as '*this'
+   std::set<const NameExpr*> selvesCopied;
    //whether a 'super()' in the body being walked was refused already, which says all
    //there is to say about a base initialiser standing anywhere but first
    bool superWasRefused {false};

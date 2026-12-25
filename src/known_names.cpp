@@ -45,8 +45,10 @@ namespace {
       std::string_view name;
       bool isAFunction {false};
    };
-   constexpr std::array<ModuleName, 7> supportedFromModules {{{"collections.abc", "Callable", false},
+   constexpr std::array<ModuleName, 9> supportedFromModules {{{"collections.abc", "Callable", false},
                                                               {"collections.abc", "Iterator", false},
+                                                              {"copy", "copy", true},
+                                                              {"copy", "deepcopy", true},
                                                               {"os", "getenv", true},
                                                               {"os", "remove", true},
                                                               {"random", "choice", true},
