@@ -21,7 +21,7 @@ add_executable(module_constants_read_by_a_class ${SOURCES})
 ==== include/Rank.hpp
 #pragma once
 
-#include "module_constants_read_by_a_class.hpp"
+#include "modules/module_constants_read_by_a_class.hpp"
 #include <string>
 #include <vector>
 
@@ -39,7 +39,7 @@ std::string empty;
 std::vector<std::string> squares;
 };
 
-==== include/module_constants_read_by_a_class.hpp
+==== include/modules/module_constants_read_by_a_class.hpp
 #pragma once
 
 #include <string>
@@ -55,7 +55,7 @@ inline const auto PIECES = std::tuple<std::string, std::string, std::string>{"ki
 ==== src/classes/Rank.cpp
 #include "Rank.hpp"
 #include "fastidious/str.hpp"
-#include "module_constants_read_by_a_class.hpp"
+#include "modules/module_constants_read_by_a_class.hpp"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -76,7 +76,7 @@ std::cout << fastidious::join("", this->squares) << " " << this->WIDTH << " " <<
 
 ==== src/module_constants_read_by_a_class.cpp
 #include "Rank.hpp"
-#include "module_constants_read_by_a_class.hpp"
+#include "modules/module_constants_read_by_a_class.hpp"
 #include <iostream>
 /** @brief Constants of the module read by a class, in its methods and in its own attributes ... */
 int board_size();

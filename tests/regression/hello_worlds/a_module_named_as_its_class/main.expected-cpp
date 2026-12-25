@@ -1,0 +1,86 @@
+==== CMakeLists.txt
+cmake_minimum_required(VERSION <the cmake this ran under>)
+
+project(main LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# CMAKE_CXX_FLAGS is written last, so anything passed to cmake overrides these
+# rather than being overridden by them: a compiler newer than the one this was
+# generated with may warn about something new, and
+#     cmake -DCMAKE_CXX_FLAGS=-Wno-error ..
+# is then what turns that back into a warning, without editing this file
+set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wshadow -Werror -O2 -march=native ${CMAKE_CXX_FLAGS}")
+
+include_directories(include)
+file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
+
+add_executable(main ${SOURCES})
+
+==== include/Counter.hpp
+#pragma once
+
+
+/** @brief Counts up from where it is told ... */
+class Counter {
+public:
+/** @brief Start counting ... */
+explicit Counter(int start);
+
+/** @brief Count one more, and answer the count ... */
+int step();
+
+int value;
+};
+
+==== include/modules/counter.hpp
+#pragma once
+
+#include "Counter.hpp"
+
+/** @brief A module declaring a class of its own name, and a constant and a function beside it ... */
+inline constexpr auto START = 1;
+Counter fresh();
+
+==== src/classes/Counter.cpp
+#include "Counter.hpp"
+
+Counter fresh();
+
+Counter::Counter(int start)
+: value(start) {
+
+}
+
+int Counter::step() {
+this->value += 1;
+return this->value;
+
+}
+
+==== src/counter.cpp
+#include "Counter.hpp"
+#include "modules/counter.hpp"
+/** @brief A module declaring a class of its own name, and a constant and a function beside it ... */
+/** @brief A counter at the start ... */
+Counter fresh() {
+return Counter(START);
+
+}
+
+==== src/main.cpp
+#include "Counter.hpp"
+#include "modules/counter.hpp"
+#include <iostream>
+/** @brief A module and the class it declares, named alike but for their case ... */
+
+
+
+/** @brief Count with a counter built here, and one the module builds ... */
+int main(int argc, [[maybe_unused]] char** argv) {
+Counter mine(argc);
+std::cout << mine.step() << " " << mine.step() << '\n';
+std::cout << fresh().step() << '\n';
+
+}

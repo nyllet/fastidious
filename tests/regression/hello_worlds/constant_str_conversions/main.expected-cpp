@@ -43,7 +43,7 @@ std::string relabelled(const std::string& text_) const;
 std::string text;
 };
 
-==== include/labels.hpp
+==== include/modules/labels.hpp
 #pragma once
 
 #include <string>
@@ -108,7 +108,7 @@ return this->text + " to " + text_;
 #include "fastidious/dict.hpp"
 #include "fastidious/format.hpp"
 #include "fastidious/str.hpp"
-#include "labels.hpp"
+#include "modules/labels.hpp"
 #include <format>
 #include <iostream>
 #include <iterator>
@@ -229,7 +229,7 @@ std::cout << static_cast<int>(std::ssize(LABEL)) << '\n';
 }
 
 ==== src/main.cpp
-#include "labels.hpp"
+#include "modules/labels.hpp"
 #include <iostream>
 /** @brief Read a str constant of another module in every position that stores one ... */
 

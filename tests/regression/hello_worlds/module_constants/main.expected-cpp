@@ -18,7 +18,7 @@ file(GLOB SOURCES "src/*.cpp" "src/classes/*.cpp")
 
 add_executable(main ${SOURCES})
 
-==== include/thresholds.hpp
+==== include/modules/thresholds.hpp
 #pragma once
 
 #include <string_view>
@@ -29,7 +29,7 @@ inline constexpr std::string_view LABEL = "capped";
 int capped(int value);
 
 ==== src/main.cpp
-#include "thresholds.hpp"
+#include "modules/thresholds.hpp"
 #include <iostream>
 /** @brief Read a constant that another module declares ... */
 
@@ -44,7 +44,7 @@ return 0;
 }
 
 ==== src/thresholds.cpp
-#include "thresholds.hpp"
+#include "modules/thresholds.hpp"
 /** @brief The threshold another module reads, and a function that applies it ... */
 /** @brief Answer the limit when the value has reached it, otherwise the value ... */
 int capped(int value) {
