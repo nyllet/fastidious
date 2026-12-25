@@ -410,8 +410,10 @@ namespace ir {
    }
 
    std::set<std::string> ConstructStatement::getSourceIncludes() const {
-      //the class's own header is added by the module, which knows every class it wrote
-      return myArguments->getSourceIncludes();
+      //a class another module declares is included by what builds one, not by its module
+      std::set<std::string> includes = myArguments->getSourceIncludes();
+      includes.insert('"' + myClassName + ".hpp\"");
+      return includes;
    }
 
    const std::string& ConstructStatement::getVariableName() const {

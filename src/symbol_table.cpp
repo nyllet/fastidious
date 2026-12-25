@@ -217,7 +217,19 @@ namespace {
    if (parent_ != nullptr) {
       return parent_->findClass(name); //the search always starts at the root
    }
-   return findClassBelow(name);
+   if (const SymbolTable* const own = findClassBelow(name); own != nullptr) {
+      return own;
+   }
+   const auto imported = std::ranges::find(imported_classes_, name, &SymbolTable::table_name_);
+   return imported == imported_classes_.end() ? nullptr : *imported;
+}
+
+void SymbolTable::importClass(const SymbolTable* declared) {
+   if (parent_ != nullptr) {
+      parent_->importClass(declared);
+      return;
+   }
+   imported_classes_.push_back(declared);
 }
 
 [[nodiscard]] const SymbolTable* SymbolTable::findClassBelow(const std::string& name) const {

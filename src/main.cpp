@@ -214,6 +214,10 @@ namespace {
          if (declared != nullptr && here != nullptr) {
             here->setType(declared->getType());
          }
+         if (const SymbolTable* const body = exporter->second->symbols->findClass(imported->getImportedName());
+             body != nullptr) {
+            module.symbols->importClass(body);
+         }
       }
    }
 
@@ -407,7 +411,7 @@ namespace {
          if (!modulePassesTheChecks(*module.fast, module.symbols, module.path.native())) {
             return 1;
          }
-         LoweringPass lowering(module.name, module.isRoot);
+         LoweringPass lowering(module.name, module.isRoot, module.symbols);
          std::vector<std::unique_ptr<ir::OutputFile>> lowered = lowering.lower(module.fast);
          if (lowering.has_errors()) {  // this should not happen because of the code being
                             // transpiled since all errors should have been caught

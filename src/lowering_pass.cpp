@@ -16,7 +16,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <algorithm>
 #include <cstddef>
 #include <iostream>
 #include "ast/assign_statement_node.hpp"
@@ -24,6 +23,7 @@
 #include "ast/comment_node.hpp"
 #include "ast/fast_module_node.hpp"
 #include "ast/function_def_node.hpp"
+#include "ast/import_statement.hpp"
 #include "ast/statement_list.hpp"
 #include "ast/statement_node.hpp"
 #include "known_names.hpp"
@@ -77,22 +77,17 @@ namespace {
 }
 
 namespace {
-   /** A base nothing but its derived classes names, whose headers include it already. */
-   bool reachedOnlyThroughDerivedClasses(const ClassDef& definition,
-                                         const std::vector<std::unique_ptr<StatementNode>>& written) {
+   /** A class the module's own code names, building one or declaring something one. */
+   bool namedOutsideAClass(const ClassDef& definition) {
       const SymbolTable* const body = definition.getSymbolTable();
-      const bool derivedFrom = std::ranges::any_of(written, [body](const auto& statement) {
-         const auto* const other = dynamic_cast<const ClassDef*>(statement.get());
-         return other != nullptr && other->getSymbolTable()->getBaseClass() == body;
-      });
       const Symbol* const declared
          = body->getParent() == nullptr ? nullptr : body->getParent()->lookupInThisScope(definition.getName());
-      return derivedFrom && declared != nullptr && !declared->isNamedOutsideAClass();
+      return declared != nullptr && declared->isNamedOutsideAClass();
    }
 }
 
-LoweringPass::LoweringPass(std::string mainFileName, bool isRootModule)
-   : hasErrors(false), myMainFileName(std::move(mainFileName)), myIsRootModule(isRootModule) {
+LoweringPass::LoweringPass(std::string mainFileName, bool isRootModule, const SymbolTable* symbols)
+   : hasErrors(false), myMainFileName(std::move(mainFileName)), myIsRootModule(isRootModule), mySymbols(symbols) {
 }
 
 bool LoweringPass::has_errors() const {
@@ -124,6 +119,24 @@ void LoweringPass::placeConstants(const FastModuleNode& fmn, bool aClassReadsACo
       std::make_unique<ir::ModuleHeader>(fmn.getMainDocString(), std::move(declarations), std::move(constants))));
 }
 
+/**
+ * What this module imports from the project it must be able to declare. An imported
+ * class has a header of its own, which what builds or names one includes.
+ */
+std::set<std::string> LoweringPass::importedHeaders(const FastModuleNode& fmn) const {
+   std::set<std::string> headers;
+   for (const auto& statement : fmn.getStatements()->getStatements()) {
+      const auto* const imported = dynamic_cast<const ImportStatement*>(statement.get());
+      if (imported == nullptr || isStandardLibraryModule(imported->getModuleName())
+          || (mySymbols != nullptr && !imported->getImportedName().empty()
+              && mySymbols->findClass(imported->getImportedName()) != nullptr)) {
+         continue;
+      }
+      headers.insert('"' + imported->getModuleName() + ".hpp\"");
+   }
+   return headers;
+}
+
 std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModuleNode* fmn) {
    std::vector<std::unique_ptr<ir::OutputFile>> retval;
    if (fmn == nullptr) {
@@ -132,13 +145,7 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
       return retval;
    }
    std::unique_ptr<ir::StatementList> moduleStatements = std::make_unique<ir::StatementList>();
-   std::set<std::string> extraIncludes;
-   //what this module imports from the project it must be able to declare
-   for (const std::string& imported : fmn->getImportedModules()) {
-      if (!isStandardLibraryModule(imported)) {
-         extraIncludes.insert('"' + imported + ".hpp\"");
-      }
-   }
+   std::set<std::string> extraIncludes = importedHeaders(*fmn);
    //an imported module's constants are DEFINED in its header rather than in its source,
    //so that a module reading one can see it, and so are the root module's where one of
    //its classes reads one from a source of its own. 'inline' is what keeps that one
@@ -175,7 +182,9 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
       std::unique_ptr<ir::StatementNode> header = statement->cloneAsIr();
       aClassReadsAConstant = aClassReadsAConstant || header->getSourceIncludes().contains(ownHeader);
       retval.push_back(std::make_unique<ir::OutputFile>("include/" + headerName, std::move(header)));
-      if (!reachedOnlyThroughDerivedClasses(*cd, written)) {
+      //an imported module's source includes a class where it uses one, as the module
+      //importing it does
+      if (myIsRootModule && namedOutsideAClass(*cd)) {
          extraIncludes.insert('"' + headerName + '"');
       }
       std::unique_ptr<ir::ClassSource> source = cd->cloneAsIrSource(moduleFunctionDeclarations(fmn));
@@ -201,6 +210,9 @@ std::vector<std::unique_ptr<ir::OutputFile>> LoweringPass::lower(const FastModul
    if (myIsRootModule && !aClassReadsAConstant) {
       moduleNode->setDefinedHere(ownHeader);
    }
-   retval.push_back(std::make_unique<ir::OutputFile>("src/" + myMainFileName + ".cpp", std::move(moduleNode)));
+   //a module that declares only classes and constants has nothing left to define
+   if (myIsRootModule || !moduleFunctionDeclarations(fmn)->empty()) {
+      retval.push_back(std::make_unique<ir::OutputFile>("src/" + myMainFileName + ".cpp", std::move(moduleNode)));
+   }
    return retval;
 }

@@ -24,6 +24,7 @@
 #include <vector>
 
 class FastModuleNode;
+class SymbolTable;
 
 namespace ir {
    class OutputFile;
@@ -46,11 +47,12 @@ namespace ir {
  */
 class LoweringPass {
 public:
-   LoweringPass(std::string mainFileName, bool isRootModule);
+   LoweringPass(std::string mainFileName, bool isRootModule, const SymbolTable* symbols);
    bool has_errors() const;
    std::vector<std::unique_ptr<ir::OutputFile>> lower(const FastModuleNode*);
 
 private:
+   std::set<std::string> importedHeaders(const FastModuleNode& fmn) const;
    void placeConstants(const FastModuleNode& fmn, bool aClassReadsAConstant,
                        std::unique_ptr<ir::StatementList> constants,
                        std::unique_ptr<ir::StatementList>& moduleStatements, std::set<std::string>& extraIncludes,
@@ -58,4 +60,5 @@ private:
    bool hasErrors;
    std::string myMainFileName;
    bool myIsRootModule;
+   const SymbolTable* mySymbols;
 };

@@ -62,6 +62,8 @@ public:
     */
    [[nodiscard]] bool classEndsWithADestructor(const std::string& name) const;
    [[nodiscard]] const SymbolTable* findClass(const std::string& name) const;
+   /** A class another module declares and this one imports, found as its own classes are. */
+   void importClass(const SymbolTable* declared);
    /** Whether the class of this name declares a method of that name. */
    [[nodiscard]] bool classDeclares(const std::string& name, const std::string& method) const;
 
@@ -181,6 +183,7 @@ private:
    const SymbolTable* base_class_ {};
    std::string base_class_name_;
    std::vector<std::unique_ptr<SymbolTable>> children_;
+   std::vector<const SymbolTable*> imported_classes_;
    std::vector<std::pair<yy::location, const SymbolTable*>> coverings_;
    std::string table_name_;
    std::string module_name_;
