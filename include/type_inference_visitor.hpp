@@ -299,6 +299,7 @@ private:
    void refuseWrongArgumentTypes(const CallExpr& call, const Symbol& declared, std::size_t carried,
                                  const std::string& named);
    void refuseUnprovenOptional(const ExpressionNode& used);
+   void forgetWhatAnAssignmentUndoes(const AssignStatementNode& asn);
    void refuseUnprintableOptional(const ExpressionNode& printed);
    [[nodiscard]] std::string unprintableClassIn(const Type& type, bool asAnElement) const;
    void refuseUnprintableObject(const ExpressionNode& printed);

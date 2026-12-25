@@ -1,0 +1,3 @@
+tests/negative/keywords/class/an_attribute_read_after_its_check_is_undone.py:21.19-22 [ERROR] 'self.skipped' may be None, so it cannot be used as an 'int': check it first, as in 'if self.skipped is not None:'
+tests/negative/keywords/class/an_attribute_read_after_its_check_is_undone.py:27.23-26 [ERROR] 'self.skipped' may be None, so it cannot be used as an 'int': check it first, as in 'if self.skipped is not None:'
+tests/negative/keywords/class/an_attribute_read_after_its_check_is_undone.py:36.15-22 [ERROR] 'position.skipped' may be None, so it cannot be used as an 'int': check it first, as in 'if position.skipped is not None:'

@@ -178,6 +178,31 @@ namespace {
    }
 
    /**
+    * What a check that an optional holds a value is remembered by: a name, or an
+    * attribute reached through one, as in 'board.skipped'. Empty for anything else.
+    */
+   std::string provenKey(const ExpressionNode& expression) {
+      if (const auto* const name = dynamic_cast<const NameExpr*>(&expression); name != nullptr) {
+         return name->getName();
+      }
+      const auto* const access = dynamic_cast<const MemberAccessExpr*>(&expression);
+      const auto* const owner
+         = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getLeftExpression());
+      const auto* const field
+         = access == nullptr ? nullptr : dynamic_cast<const NameExpr*>(access->getRightExpression());
+      if (owner == nullptr || field == nullptr || owner->getSubscript() != nullptr
+          || field->getSubscript() != nullptr) {
+         return {};
+      }
+      return owner->getName() + "." + field->getName();
+   }
+
+   /** Whether a proof keyed so is undone by giving a value to the name assigned. */
+   bool undoneBy(const std::string& key, const std::string& assigned) {
+      return key == assigned || key.starts_with(assigned + ".");
+   }
+
+   /**
     * @brief Tells a container literal what a declaration said it holds.
     *
     * `values: list[float] = [1, 2]` is a list of float to python and to mypy, where the
@@ -258,9 +283,9 @@ namespace {
       const ExpressionNode* const asked = comparison == nullptr ? nullptr : comparison->optionalComparedWithNone();
       if (asked != nullptr) {
          const bool provenWhenTrue = comparison->getOperation() == BinaryOperation::IsNot;
-         const auto* const tested = dynamic_cast<const NameExpr*>(asked);
-         if (tested != nullptr && provenWhenTrue == whereTheConditionHolds) {
-            return {tested->getName()};
+         std::string tested = provenKey(*asked);
+         if (!tested.empty() && provenWhenTrue == whereTheConditionHolds) {
+            return {std::move(tested)};
          }
          return {};
       }
@@ -268,9 +293,9 @@ namespace {
       if (negation != nullptr && negation->getOperation() == UnaryOperation::Not) {
          return optionalsProven(*negation->getExpression(), !whereTheConditionHolds);
       }
-      const auto* const bare = dynamic_cast<const NameExpr*>(&condition);
-      if (bare != nullptr && bare->getType().is(BuiltinType::Optional) && whereTheConditionHolds) {
-         return {bare->getName()};
+      std::string bare = provenKey(condition);
+      if (!bare.empty() && condition.getType().is(BuiltinType::Optional) && whereTheConditionHolds) {
+         return {std::move(bare)};
       }
       return {};
    }
@@ -295,8 +320,10 @@ namespace {
          if (const auto* const assignment = dynamic_cast<const AssignStatementNode*>(statement.get());
              assignment != nullptr) {
             const auto* const target = dynamic_cast<const NameExpr*>(assignment->getLeftExpression());
-            if (target != nullptr && target->getSubscript() == nullptr) {
-               found.insert(target->getName());
+            if (target == nullptr || target->getSubscript() == nullptr) {
+               if (std::string key = provenKey(*assignment->getLeftExpression()); !key.empty()) {
+                  found.insert(std::move(key));
+               }
             }
          } else if (const auto* const conditional = dynamic_cast<const IfStatement*>(statement.get());
                     conditional != nullptr) {
@@ -329,7 +356,9 @@ namespace {
    void forgetWhatALoopReassigns(const StatementList* body, std::set<std::string>& proven) {
       std::set<std::string> assigned;
       collectAssignedNames(body, assigned);
-      std::erase_if(proven, [&](const std::string& name) { return assigned.contains(name); });
+      std::erase_if(proven, [&assigned](const std::string& key) {
+         return std::ranges::any_of(assigned, [&key](const std::string& name) { return undoneBy(key, name); });
+      });
    }
 
    /**
@@ -980,15 +1009,7 @@ void TypeInferenceVisitor::walkAssignment(const AssignStatementNode* asn) {
       validateSliceAssignment(*sliced, *asn->getRightExpression(), asn->getLocation());
       return;
    }
-   //a check proved something of the value the name held, and the name holds another
-   //one now
-   if (const auto* const target = dynamic_cast<const NameExpr*>(asn->getLeftExpression());
-       target != nullptr && target->getSubscript() == nullptr) {
-      optionalsProvenPresent.erase(target->getName());
-      if (const Symbol* const assigned = current_symbol_table->lookup(target->getName()); assigned != nullptr) {
-         reassignedInBlock.insert(assigned);
-      }
-   }
+   forgetWhatAnAssignmentUndoes(*asn);
    //Whether the value fits the annotation belongs to this pass rather than to
    //SemanticValidator, which runs first. A right hand side that is a *name* has no type
    //until the lines below give it one, so a check asking there would answer for a
@@ -2114,23 +2135,39 @@ void TypeInferenceVisitor::refuseWrongPrintKeyword(const KeywordArgument& keywor
                 keyword.getKeyword() + " must be None or a string, not " + describe(given));
 }
 
+/** A check proved something of the value a name or attribute held, and it holds another one now. */
+void TypeInferenceVisitor::forgetWhatAnAssignmentUndoes(const AssignStatementNode& asn) {
+   if (dynamic_cast<const MemberAccessExpr*>(asn.getLeftExpression()) != nullptr) {
+      optionalsProvenPresent.erase(provenKey(*asn.getLeftExpression()));
+   }
+   const auto* const target = dynamic_cast<const NameExpr*>(asn.getLeftExpression());
+   if (target == nullptr || target->getSubscript() != nullptr) {
+      return;
+   }
+   std::erase_if(optionalsProvenPresent, [target](const std::string& key) { return undoneBy(key, target->getName()); });
+   if (const Symbol* const assigned = current_symbol_table->lookup(target->getName()); assigned != nullptr) {
+      reassignedInBlock.insert(assigned);
+   }
+}
+
 void TypeInferenceVisitor::refuseUnprovenOptional(const ExpressionNode& used) {
    if (!used.getType().is(BuiltinType::Optional)) {
       return;
    }
    //a print or a call wraps its argument, so the name has to be reached through that
-   const NameExpr* const name = nameInside(used);
-   if (name != nullptr && optionalsProvenPresent.contains(name->getName())) {
+   const ExpressionNode* const inside = expressionInside(used);
+   const std::string key = inside == nullptr ? std::string() : provenKey(*inside);
+   if (!key.empty() && optionalsProvenPresent.contains(key)) {
       return;
    }
    const std::string held = describeWithArticle(used.getType().getValueType());
-   if (name == nullptr) {
+   if (key.empty()) {
       report_error(used.getLocation(), "this may be None, so it cannot be used as " + held
                                           + ": put it in a name and check that with 'is not None' first");
       return;
    }
-   report_error(used.getLocation(), "'" + name->getName() + "' may be None, so it cannot be used as " + held
-                                       + ": check it first, as in 'if " + name->getName() + " is not None:'");
+   report_error(used.getLocation(), "'" + key + "' may be None, so it cannot be used as " + held
+                                       + ": check it first, as in 'if " + key + " is not None:'");
 }
 
 /**
@@ -2658,9 +2695,9 @@ void TypeInferenceVisitor::refuseWrongArgumentTypes(const CallExpr& call, const 
       const std::size_t parameter = position + carried;
       Type carriedByTheArgument = given[position]->getType();
       //a proven optional is passed as what it holds, lowering reaching through value()
-      const NameExpr* const argumentName = nameInside(*given[position]);
-      if (carriedByTheArgument.is(BuiltinType::Optional) && argumentName != nullptr
-          && optionalsProvenPresent.contains(argumentName->getName())) {
+      const ExpressionNode* const argument = expressionInside(*given[position]);
+      if (carriedByTheArgument.is(BuiltinType::Optional) && argument != nullptr
+          && optionalsProvenPresent.contains(provenKey(*argument))) {
          carriedByTheArgument = carriedByTheArgument.getValueType();
       }
       if (parameter >= wanted.size()) {

@@ -443,7 +443,8 @@ container being false
 name, a literal such as `"abc"[i]`, a call such as `line.split()[0]` or another subscript
 such as `grid[1][0]` - read with `at()`, which raises as python does, and an element of
 an element written into, as in `grid[0][1] = value`,
-`str | None` as `std::optional` with `is None` and a `None` default, an attribute declared
+`str | None` as `std::optional` with `is None` and a `None` default, checked on a name or
+on an attribute reached through one, an attribute declared
 with an annotation, as in `self.squares: list[str] = []`, `copy.deepcopy()` as
 a c++ copy, and `copy.copy()` where what it copies holds nothing that can change (a
 shallow copy shares the lists inside, which a c++ copy does not), `import`
